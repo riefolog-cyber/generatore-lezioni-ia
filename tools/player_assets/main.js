@@ -1175,7 +1175,8 @@ function buildFinishPanel() {
                                  errori: p.errori,
                                  tempo_min: Math.round(p.tempo_s / 6) / 10 }) });
         const j = await r.json().catch(() => ({}));
-        cbtn.textContent = (r.ok && j.ok) ? '✓ Inviato in classifica!' : '✗ Invio fallito (aperto da file? usa il server)';
+        cbtn.textContent = (r.ok && j.ok) ? '✓ Inviato in classifica!'
+          : '✗ ' + (j.error || 'Invio fallito (aperto da file? usa il server)');
       } catch (e) {
         cbtn.textContent = '✗ Invio fallito (nessun server)';
       }

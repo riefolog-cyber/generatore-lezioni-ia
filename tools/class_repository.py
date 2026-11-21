@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import hmac
+import shutil
 import sqlite3
 import threading
 import time
@@ -154,6 +155,62 @@ def list_results(json_path: Path) -> list[dict]:
                  "errori": int(r.get("errori") or 0)} for r in rows]
     finally:
         conn.close()
+
+
+def _nome_unico(dest_dir: Path, base_name: str) -> Path:
+    """Percorso libero: due copie nello stesso istante non si sovrascrivono."""
+    p = dest_dir / base_name
+    i = 2
+    while p.exists():
+        p = dest_dir / f"{base_name}-{i}"
+        i += 1
+    return p
+
+
+def _trim_backup(dest_dir: Path, keep: int) -> None:
+    """Tiene solo le ultime `keep` copie, contando DB e JSON separatamente."""
+    for pattern in ("classifica-*.sqlite3", "classifica-*.json"):
+        copie = sorted(dest_dir.glob(pattern), key=lambda p: p.name)
+        for p in copie[:max(0, len(copie) - keep)]:
+            try:
+                p.unlink()
+            except OSError:
+                pass
+
+
+def backup(json_path: Path, dest_dir: Path, keep: int = 20) -> list[Path]:
+    """Copia datata dell'archivio (DB + JSON di compatibilita').
+
+    Il reset e' irreversibile. Il DB si copia con l'API `backup` di sqlite3 e
+    non con shutil: il journal e' in WAL, quindi copiare il solo .sqlite3
+    lascerebbe fuori le scritture non ancora consolidate.
+    """
+    json_path = Path(json_path)
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    # nanosecondi nel nome: i nomi restano ordinabili cronologicamente e due
+    # backup ravvicinati non collidono (con i soli secondi si sovrascrivevano)
+    stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1_000_000_000:09d}"
+    fatti = []
+    db = db_path_for(json_path)
+    if db.is_file():
+        dst = _nome_unico(dest_dir, f"classifica-{stamp}.sqlite3")
+        src = sqlite3.connect(str(db), timeout=10)
+        try:
+            out = sqlite3.connect(str(dst))
+            try:
+                src.backup(out)
+            finally:
+                out.close()
+        finally:
+            src.close()
+        fatti.append(dst)
+    if json_path.is_file():
+        dst = _nome_unico(dest_dir, f"classifica-{stamp}.json")
+        shutil.copy2(json_path, dst)
+        fatti.append(dst)
+    _trim_backup(dest_dir, max(1, int(keep)))
+    return fatti
 
 
 def reset(json_path: Path) -> None:

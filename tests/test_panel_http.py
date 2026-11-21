@@ -308,6 +308,7 @@ def classe(monkeypatch, tmp_path):
     (lesson / "index.html").write_text("<html></html>", encoding="utf-8")
     monkeypatch.setattr(panel, "BASE", tmp_path)
     monkeypatch.setattr(panel, "CLASSIFICA_FILE", tmp_path / "classifica.json")
+    monkeypatch.setattr(panel, "_INVII", {})   # il freno è globale al modulo
     return lesson
 
 
@@ -350,3 +351,29 @@ def test_invio_classifica_interpreta_completata_false(server, classe):
     rows = {c["lesson"]: c["rows"]
             for c in panel._classifica_view()["classifiche"]}["Prova_lesson"]
     assert rows[0]["completata"] is False
+
+
+def test_invii_ripetuti_dallo_stesso_studente_vengono_frenati(server, classe):
+    """Un tablet in loop non deve poter svuotare la classifica degli altri.
+
+    Il DB tiene MAX_ROWS righe TOTALI e `_trim` cancella le più vecchie: senza
+    freno, centinaia di invii dello stesso alunno facevano sparire i risultati
+    di tutta la classe.
+    """
+    import panel
+
+    def invia(nome):
+        return _invia(server, {
+            "lesson": "Prova_lesson", "studente": nome, "punti": 9,
+            "totale": 10, "completata": True, "errori": 1, "tempo_min": 2.0})
+
+    for _ in range(panel.INVII_MAX):
+        status, data = invia("Alice")
+        assert status == 200, data
+    status, corpo = invia("Alice")
+    assert status == 429
+    j = json.loads(corpo)
+    assert j["ok"] is False and j["error"]
+
+    status, data = invia("Bob")     # un altro studente non paga il conto di Alice
+    assert status == 200, data

@@ -190,11 +190,16 @@ def _history_clear():
 
 
 def _classifica_reset():
-    """Azzera la classifica di classe (pulsante nel pannello)."""
-    try:
-        _class_repo_reset(CLASSIFICA_FILE)
-    except OSError:
-        pass
+    """Azzera la classifica, conservando prima una copia datata.
+
+    Il reset e' irreversibile e la gestione backup e' stata rimossa dal
+    pannello (5a22940): se la copia non riesce si solleva e la classifica NON
+    viene azzerata — meglio un errore che i dati di tutte le lezioni persi.
+    """
+    from class_repository import backup as _class_repo_backup
+    copia = _class_repo_backup(CLASSIFICA_FILE, BASE / "backup")
+    _class_repo_reset(CLASSIFICA_FILE)
+    return copia
 
 
 class _UploadTooBig(Exception):
@@ -260,6 +265,39 @@ def _classifica_add(lesson, studente, punti, totale, completata, tempo_min,
     """Aggiunge un risultato (chiamato anche da client LAN: nessun segreto)."""
     _class_repo_add(CLASSIFICA_FILE, lesson, studente, punti, totale,
                     completata, tempo_min, errori)
+
+
+# Freno agli invii: /api/classifica è pubblica per definizione (sono gli
+# studenti a inviare) e il database tiene MAX_ROWS righe TOTALI, quindi un
+# tablet in loop — o un player che invia a ogni render — cancellerebbe i
+# risultati degli altri con _trim. Limite per (lezione, studente): 5 invii al
+# minuto, stesso schema di _rate_ok.
+_INVII = {}
+_INVII_LOCK = threading.Lock()
+INVII_MAX = 5
+INVII_WINDOW = 60
+
+
+def _invio_ok(lesson, studente):
+    """True se (lezione, studente) non ha gia' inviato troppe volte adesso.
+
+    La chiave è (lezione, nome in minuscolo): omonimi condividono il freno,
+    ma `classifica_score.ordina` li considera già un solo studente.
+    """
+    now = time.time()
+    key = (str(lesson), str(studente).lower())
+    with _INVII_LOCK:
+        lst = [t for t in _INVII.get(key, []) if now - t < INVII_WINDOW]
+        if len(lst) >= INVII_MAX:
+            _INVII[key] = lst
+            return False
+        lst.append(now)
+        _INVII[key] = lst
+        if len(_INVII) > 512:
+            for k in [k for k, v in _INVII.items()
+                      if not any(now - t < INVII_WINDOW for t in v)]:
+                _INVII.pop(k, None)
+        return True
 
 
 def _classifica_view():
@@ -1707,8 +1745,15 @@ class PanelHandler(_RangeHandler):
 
     def _post_reset_classifica(self, parsed):
         # PIN già verificato sopra per tutte le POST
-        _classifica_reset()
-        self._json({"ok": True})
+        try:
+            copia = _classifica_reset()
+        except Exception as e:  # noqa: BLE001
+            _flog(f"reset classifica: {e}")
+            self._json({"ok": False,
+                        "error": "Backup non riuscito: classifica NON azzerata."},
+                       500)
+            return
+        self._json({"ok": True, "backup": [p.name for p in copia]})
 
     # -- metodi delle rotte POST con contratto proprio -------------------------
     def _post_settings(self, parsed):
@@ -1791,6 +1836,13 @@ class PanelHandler(_RangeHandler):
             errori = _int_clamp(d.get("errori"), 0, 999)
             if totale <= 0:
                 raise ValueError("Nessuna attivita' registrata")
+            # il freno si consuma solo su un invio valido: una richiesta
+            # malformata non deve rubare lo slot a quella corretta
+            if not _invio_ok(lesson.name, studente):
+                self._json({"ok": False,
+                            "error": "Hai gia' inviato piu' volte: attendi un minuto."},
+                           429)
+                return
             _classifica_add(lesson.name, studente, punti, totale,
                             _bool_valore(d.get("completata")), tempo_min, errori)
             self._json({"ok": True})

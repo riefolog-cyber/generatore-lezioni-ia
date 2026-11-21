@@ -62,3 +62,4 @@ qr_focus_check/
 # report di classe prodotti dagli export
 report_classe.csv
 report_classe.html
+backup/

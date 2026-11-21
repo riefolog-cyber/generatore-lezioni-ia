@@ -12,7 +12,9 @@ Ognuno di questi test descrive un difetto vero, non uno stile:
   - `lezione_in_classe.json` era leggi-modifica-scrivi senza lock: condividere
     una lezione mentre si avvia il timer perdeva uno dei due campi;
   - `player_version()` deve cambiare quando cambia CSS o JS del player, altrimenti
-    il service worker continua a servire la grafica vecchia.
+    il service worker continua a servire la grafica vecchia;
+  - un archivio creato senza la colonna `errori` (chi aggiorna da una versione
+    vecchia) e la copia di sicurezza prima di un reset irreversibile.
 """
 import inspect
 import threading
@@ -158,3 +160,74 @@ def test_player_version_cambia_con_css_e_js(monkeypatch):
     monkeypatch.setattr(pa, "main_js", lambda: js_reale() + "\n// ritocco\n")
     monkeypatch.setattr(pt, "_PLAYER_VERSION", None)
     assert pt.player_version() != con_css
+
+
+def test_migrazione_archivio_vecchio_aggiunge_la_colonna_errori(tmp_path):
+    """Un DB creato prima della classifica su errori non deve rompersi.
+
+    `CREATE TABLE IF NOT EXISTS` non tocca una tabella esistente: senza la
+    migrazione, il primo invio di uno studente dopo l'aggiornamento moriva con
+    "no such column: errori" e la classifica smetteva di funzionare in classe.
+    """
+    import sqlite3
+
+    from tools import class_repository as repo
+
+    json_path = tmp_path / "classifica.json"
+    conn = sqlite3.connect(str(repo.db_path_for(json_path)))
+    try:
+        conn.executescript("""
+            CREATE TABLE risultati (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                t TEXT NOT NULL, lesson TEXT NOT NULL, studente TEXT NOT NULL,
+                punti INTEGER NOT NULL, totale INTEGER NOT NULL,
+                pct INTEGER NOT NULL, completata INTEGER NOT NULL,
+                tempo_min REAL NOT NULL
+            );
+        """)
+        conn.execute("INSERT INTO risultati"
+                     "(t, lesson, studente, punti, totale, pct, completata, tempo_min) "
+                     "VALUES('2026-01-01 10:00', 'Vecchia_lesson', 'Old', 7, 10, 70, 1, 4.0)")
+        conn.commit()
+    finally:
+        conn.close()
+
+    repo.add_result(json_path, "Vecchia_lesson", "Alice", 9, 10, True, 2.5, 3)
+    righe = {r["studente"]: r for r in repo.list_results(json_path)}
+    assert righe["Old"]["errori"] == 0          # migrata, non persa
+    assert righe["Alice"]["errori"] == 3
+    assert righe["Alice"]["tempo_min"] == 2.5
+
+
+def test_reset_classifica_salva_una_copia_prima_di_azzerare(tmp_path, monkeypatch):
+    """Il reset è irreversibile: la copia deve esistere e contenere i dati."""
+    import sqlite3
+
+    import panel
+
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CLASSIFICA_FILE", tmp_path / "classifica.json")
+    panel._classifica_add("X_lesson", "Alice", 9, 10, True, 2.0, 1)
+
+    copie = panel._classifica_reset()
+    db_backup = [p for p in copie if p.suffix == ".sqlite3"]
+    assert db_backup, "il reset non ha conservato il database"
+    conn = sqlite3.connect(str(db_backup[0]))
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM risultati").fetchone()[0] == 1
+    finally:
+        conn.close()
+    assert panel._classifica_view()["classifiche"] == []
+
+
+def test_backup_tiene_solo_le_ultime_copie(tmp_path):
+    """La cartella di backup non deve crescere senza limite."""
+    from tools import class_repository as repo
+
+    json_path = tmp_path / "classifica.json"
+    repo.add_result(json_path, "L", "A", 1, 2, True, 1.0, 0)
+    dest = tmp_path / "backup"
+    for _ in range(4):
+        repo.backup(json_path, dest, keep=2)
+    assert len(list(dest.glob("classifica-*.sqlite3"))) == 2
+    assert len(list(dest.glob("classifica-*.json"))) == 2
