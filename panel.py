@@ -226,6 +226,35 @@ def _int_clamp(value, lo, hi, default=0):
     return max(lo, min(hi, v))
 
 
+def _float_clamp(value, lo, hi, default=0.0):
+    """Numero decimale in [lo, hi], `default` su qualsiasi input.
+
+    Il tempo impiegato è un decimale (il player lo invia al decimo di minuto) e
+    la classifica lo confronta con gli errori: arrotondarlo a minuti interi
+    buttava via proprio la differenza che l'indice deve misurare. Con
+    `round(0.5) == 0` (arrotondamento bancario di Python) mezzo minuto spariva.
+    """
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return default
+    if v != v:                       # NaN: non è un tempo, non entrare in classifica
+        return default
+    return max(lo, min(hi, v))
+
+
+def _bool_valore(value):
+    """Booleano da JSON ma anche dalle stringhe che un client può mandare.
+
+    `bool("false")` è True: il campo dice se lo studente ha concluso il
+    percorso e in `classifica_score.ordina` chi non ha finito va in coda, quindi
+    una stringa sbagliata spostava lo studente in classifica.
+    """
+    if isinstance(value, str):
+        return value.strip().lower() not in ("", "0", "false", "no", "off")
+    return bool(value)
+
+
 def _classifica_add(lesson, studente, punti, totale, completata, tempo_min,
                     errori=0):
     """Aggiunge un risultato (chiamato anche da client LAN: nessun segreto)."""
@@ -358,7 +387,7 @@ def start_job(fn, kind, source):
     return _JOBS.start(fn, kind, source)
 
 
-def _verifica_prodotto(out, ok, single):
+def _verifica_prodotto(out, single):
     """Alza se la build non ha prodotto una lezione, anche se è tornata senza
     eccezioni.
 
@@ -366,18 +395,19 @@ def _verifica_prodotto(out, ok, single):
     `ok=False`: il runner la leggeva come job riuscito e il log annunciava
     "✔ JOB COMPLETATO" senza che un solo file fosse stato scritto. Il segnale
     che distingue le due situazioni è `lesson-data.js`, scritto solo a
-    fine percorso: senza, la lezione non esiste.
+    fine percorso.
+
+    La verifica guarda il PRODOTTO e non la flag `ok` della build: la versione
+    precedente usciva con `if ok: return`, quindi un percorso che restituiva
+    ok=True senza aver scritto niente annunciava di nuovo un successo vuoto.
     """
     if single:                       # modalità file unico: la cartella sparisce
         return
     cartella = Path(str(out))
     if cartella.suffix == ".html" or (cartella / "lesson-data.js").is_file():
         return
-    nome = cartella.name
-    if ok:
-        return
     raise RuntimeError(
-        f"Nessuna lezione generata: «{nome}» esiste gia'. "
+        f"Nessuna lezione generata: «{cartella.name}» esiste gia'. "
         "Per sostituirla spunta «Rigenera anche le lezioni gia' esistenti» "
         "e riavvia la richiesta.")
 
@@ -912,7 +942,7 @@ class PanelHandler(_RangeHandler):
             raise RuntimeError(
                 "Generazione saltata: un'altra generazione e' gia' in corso. "
                 "Riprova fra poco.")
-        _verifica_prodotto(out, ok, single)
+        _verifica_prodotto(out, single)
         return out, ok
 
     def _require_teacher(self):
@@ -1095,7 +1125,7 @@ class PanelHandler(_RangeHandler):
             raise RuntimeError(
                 "Generazione saltata: un'altra generazione e' gia' in corso. "
                 "Riprova fra poco.")
-        _verifica_prodotto(out, ok, single)
+        _verifica_prodotto(out, single)
         return out, ok
 
     def _start(self, parsed):
@@ -1754,14 +1784,15 @@ class PanelHandler(_RangeHandler):
                 or "Anonimo"
             punti = _int_clamp(d.get("punti"), 0, 999)
             totale = _int_clamp(d.get("totale"), 0, 999)
-            tempo_min = _int_clamp(d.get("tempo_min"), 0, 600)
+            # decimale: il tempo è metà dell'indice, non un conteggio di minuti
+            tempo_min = _float_clamp(d.get("tempo_min"), 0.0, 600.0)
             # errori: senza questo numero la classifica non puo' essere la media
             # di errori e tempo, ma solo un ordine sui minuti
             errori = _int_clamp(d.get("errori"), 0, 999)
             if totale <= 0:
                 raise ValueError("Nessuna attivita' registrata")
             _classifica_add(lesson.name, studente, punti, totale,
-                            bool(d.get("completata")), tempo_min, errori)
+                            _bool_valore(d.get("completata")), tempo_min, errori)
             self._json({"ok": True})
         except ValueError as e:
             # errori di input: il messaggio e' utile e non rivela nulla

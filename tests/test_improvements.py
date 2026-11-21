@@ -615,15 +615,15 @@ def test_pannello_non_dichiara_completato_una_lezione_non_prodotta(tmp_path):
     vuota = tmp_path / "Alpha_lesson"
     vuota.mkdir()
     with pytest.raises(RuntimeError) as exc:
-        panel._verifica_prodotto(vuota, False, False)
+        panel._verifica_prodotto(vuota, False)
     assert "Rigenera" in str(exc.value)
 
     # lezione generata con avvisi: lesson-data.js c'e', quindi non e' un errore
     (vuota / "lesson-data.js").write_text("window.LESSON_DATA = {};", encoding="utf-8")
-    panel._verifica_prodotto(vuota, False, False)
+    panel._verifica_prodotto(vuota, False)
 
     # modalita' file unico: la cartella viene rimossa di proposito
-    panel._verifica_prodotto(tmp_path / "Alpha_singola.html", False, True)
+    panel._verifica_prodotto(tmp_path / "Alpha_singola.html", True)
 
 
 def test_piu_fonti_producono_una_sola_lezione(tmp_path, monkeypatch):

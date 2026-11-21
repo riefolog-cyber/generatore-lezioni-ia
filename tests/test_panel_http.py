@@ -187,7 +187,22 @@ def avvio_falso(server, monkeypatch):
     return partiti
 
 
-def test_build_unisce_piuo_link_in_una_lezione(server, avvio_falso):
+def _prodotto(tmp_path, nome):
+    """Cartella lezione valida: `_verifica_prodotto` guarda il PRODOTTO.
+
+    Le build finte di questi test restituivano un nome di cartella che non
+    esisteva; una build vera che dice ok=True scrive sempre lesson-data.js, e
+    il pannello ora pretende di vederlo (altrimenti annuncia un successo
+    vuoto).
+    """
+    out = tmp_path / nome
+    out.mkdir(exist_ok=True)
+    (out / "lesson-data.js").write_text("window.LESSON_DATA = {};\n",
+                                        encoding="utf-8")
+    return str(out)
+
+
+def test_build_unisce_piuo_link_in_una_lezione(server, avvio_falso, tmp_path):
     """Sezione 2, piu' link: UNA sola generazione che li unisce.
 
     Non una lezione per link: il materiale viene letto da ogni fonte e
@@ -198,7 +213,8 @@ def test_build_unisce_piuo_link_in_una_lezione(server, avvio_falso):
     usate = []
     monkey = new_lesson.build_from_sources
     new_lesson.build_from_sources = lambda srcs, **kw: (
-        usate.append(list(srcs)) or ("Lezione_multipla_lesson", True))
+        usate.append(list(srcs))
+        or (_prodotto(tmp_path, "Lezione_multipla_lesson"), True))
     try:
         links = ["https://uno.example/a", "https://due.example/b", "https://tre.example/c"]
         status, j = _build(server, {"sources": links})
@@ -213,14 +229,14 @@ def test_build_unisce_piuo_link_in_una_lezione(server, avvio_falso):
         new_lesson.build_from_sources = monkey
 
 
-def test_build_accetta_piuo_link_incollati_in_un_link(server, avvio_falso):
+def test_build_accetta_piuo_link_incollati_in_un_link(server, avvio_falso, tmp_path):
     """Il caso reale: due indirizzi incollati insieme separati da uno spazio."""
     import new_lesson
     partiti = avvio_falso
     usate = []
     monkey = new_lesson.build_from_sources
     new_lesson.build_from_sources = lambda srcs, **kw: (
-        usate.append(list(srcs)) or ("Due_lesson", True))
+        usate.append(list(srcs)) or (_prodotto(tmp_path, "Due_lesson"), True))
     try:
         status, j = _build(server, {"source": "https://uno.example/a https://due.example/b"})
         assert status == 200, j
@@ -231,13 +247,13 @@ def test_build_accetta_piuo_link_incollati_in_un_link(server, avvio_falso):
         new_lesson.build_from_sources = monkey
 
 
-def test_build_link_inutilizzabile_non_blocca_gli_altri(server, avvio_falso):
+def test_build_link_inutilizzabile_non_blocca_gli_altri(server, avvio_falso, tmp_path):
     import new_lesson
     partiti = avvio_falso
     usate = []
     monkey = new_lesson.build_from_sources
     new_lesson.build_from_sources = lambda srcs, **kw: (
-        usate.append(list(srcs)) or ("Due_lesson", True))
+        usate.append(list(srcs)) or (_prodotto(tmp_path, "Due_lesson"), True))
     try:
         status, j = _build(server, {"sources": ["https://uno.example/a",
                                                 "non-e-un-link", "https://due.example/b"]})
@@ -249,14 +265,14 @@ def test_build_link_inutilizzabile_non_blocca_gli_altri(server, avvio_falso):
         new_lesson.build_from_sources = monkey
 
 
-def test_build_un_solo_link_resta_una_generazione_singola(server, avvio_falso):
+def test_build_un_solo_link_resta_una_generazione_singola(server, avvio_falso, tmp_path):
     """Un link sola deve fare esattamente il percorso di prima."""
     import new_lesson
     partiti = avvio_falso
     usate = []
     monkey = new_lesson.build_from_source
     new_lesson.build_from_source = lambda src, **kw: (
-        usate.append(src) or ("Una_lesson", True))
+        usate.append(src) or (_prodotto(tmp_path, "Una_lesson"), True))
     try:
         status, j = _build(server, {"source": "https://uno.example/a"})
         assert status == 200, j
@@ -273,3 +289,64 @@ def test_build_senza_link_utilizzabili_rifiuta(server, avvio_falso):
     status, j = _build(server, {"sources": ["non-e-un-link"]})
     assert status == 400
     assert j["started"] is False and j["reason"]
+
+
+# ------------------------------------------------- invio del risultato (LAN)
+@pytest.fixture
+def classe(monkeypatch, tmp_path):
+    """Una lezione vera su disco + classifica in una cartella temporanea.
+
+    `POST /api/classifica` non aveva alcun test end-to-end: i test chiamavano
+    `panel._classifica_add` direttamente, quindi la conversione dei campi
+    fatta dall'endpoint (ed era lì il bug: i minuti venivano arrotondati a
+    interi) non veniva esercitata da nessuno.
+    """
+    import panel
+
+    lesson = tmp_path / "Prova_lesson"
+    lesson.mkdir()
+    (lesson / "index.html").write_text("<html></html>", encoding="utf-8")
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CLASSIFICA_FILE", tmp_path / "classifica.json")
+    return lesson
+
+
+def _invia(server, body):
+    return _req(server, "POST", "/api/classifica",
+                body=json.dumps(body).encode("utf-8"),
+                headers={"Content-Type": "application/json",
+                         "Origin": f"http://127.0.0.1:{server}",
+                         "Sec-Fetch-Site": "same-origin"})
+
+
+def test_invio_classifica_mantiene_i_decimi_di_minuto(server, classe):
+    """La classifica è metà errori e metà tempo: il tempo non si arrotonda.
+
+    Il player invia al decimo di minuto, la colonna SQLite è REAL, il campo
+    manuale accetta decimali. L'endpoint faceva `_int_clamp(..., 0, 600)`: con
+    `round(0.5) == 0` un alunno che finiva in 30 secondi risultava a 0 minuti
+    e metà del criterio spariva.
+    """
+    status, data = _invia(server, {
+        "lesson": "Prova_lesson", "studente": "Alice", "punti": 9,
+        "totale": 10, "completata": True, "errori": 2, "tempo_min": 0.5})
+    assert status == 200, data
+
+    import panel
+    rows = {c["lesson"]: c["rows"]
+            for c in panel._classifica_view()["classifiche"]}["Prova_lesson"]
+    assert rows[0]["tempo_min"] == 0.5
+    assert rows[0]["errori"] == 2
+
+
+def test_invio_classifica_interpreta_completata_false(server, classe):
+    """`"false"` non deve diventare True: chi non ha finito va in coda."""
+    status, data = _invia(server, {
+        "lesson": "Prova_lesson", "studente": "Alice", "punti": 8,
+        "totale": 10, "completata": "false", "errori": 1, "tempo_min": 2.5})
+    assert status == 200, data
+
+    import panel
+    rows = {c["lesson"]: c["rows"]
+            for c in panel._classifica_view()["classifiche"]}["Prova_lesson"]
+    assert rows[0]["completata"] is False

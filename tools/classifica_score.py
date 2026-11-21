@@ -94,10 +94,12 @@ def ordina(rows, per_studente=True):
     return sorted(migliore.values(), key=chiave)
 
 
-def punta(rows, punteggio=None):
-    """Restituisce le righe con `indice` e `media` calcolati e pronte da
-    ordinare. `punteggio` (0-100) e' l'indice già presente nelle righe: se manca
-    o non e' numerico si ricalcola dal numero di errori e dai minuti.
+def punta(rows):
+    """Restituisce le righe con `indice` e `media` calcolati e pronte da ordinare.
+
+    L'indice si ricalcola SEMPRE da errori e minuti: una versione precedente
+    accettava un `punteggio` unico per tutte le righe, che avrebbe assegnato lo
+    stesso indice a ogni studente della classe.
     """
     out = []
     for r in rows:
@@ -113,13 +115,7 @@ def punta(rows, punteggio=None):
         out.append(r)
     max_errori, max_tempo = estremi(out)
     for r in out:
-        if punteggio is not None:
-            try:
-                r["indice"] = round(max(0.0, min(100.0, float(punteggio))), 1)
-            except (TypeError, ValueError):
-                r["indice"] = indice(r["errori"], r["tempo_min"], max_errori, max_tempo)
-        else:
-            r["indice"] = indice(r["errori"], r["tempo_min"], max_errori, max_tempo)
+        r["indice"] = indice(r["errori"], r["tempo_min"], max_errori, max_tempo)
         # media leggibile: penalita' 0-100, dove 0 e' il massimo della classe
         r["media"] = round(100.0 - r["indice"], 1)
     return out

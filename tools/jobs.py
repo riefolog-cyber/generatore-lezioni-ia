@@ -67,13 +67,21 @@ class LogWriter:
             self.write(line)
 
     def flush(self):
-        """Svuota la riga parziale del thread corrente.
+        """Svuota la riga parziale del THREAD CORRENTE.
 
         Il log in memoria è già visibile al pannello: flush non serve per
         la durata, ma `print(..., flush=True)` senza newline finale deve
         comunque comparire.
+
+        Solo il buffer del thread corrente: con `flush_all()` qui, un worker
+        della sintesi che stampava con flush=True emetteva la riga a metà di
+        un ALTRO worker, e il resto di quella riga arrivava come voce separata
+        — esattamente la riga spezzata che il buffer per-thread evita.
         """
-        self.flush_all()
+        key = threading.get_ident()
+        buf = self._bufs.pop(key, "")
+        if buf:
+            self._emit(buf)
         return None
 
     def flush_all(self):

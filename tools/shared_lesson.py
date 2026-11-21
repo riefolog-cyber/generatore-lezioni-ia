@@ -12,10 +12,17 @@ stessa fine, altrimenti chi apre la lezione un minuto dopo avrebbe tempo
 in più e la classe non sarebbe più sincronizzata.
 """
 import json
+import threading
 import time
 from pathlib import Path
 
 MINUTI_MAX = 180          # 3 ore: oltre non è un'attività, è una lezione intera
+
+# `set_shared` e `set_timer` sono leggi-modifica-scrivi dello STESSO file e il
+# pannello è un ThreadingHTTPServer: condividere una lezione nello stesso
+# istante in cui si avvia il timer perdeva uno dei due campi. Stesso schema di
+# class_repository._WRITE_LOCK.
+_SCRITTURA_LOCK = threading.Lock()
 
 
 def _path(base: Path) -> Path:
@@ -34,7 +41,17 @@ def _leggi(base: Path) -> dict:
 def _scrivi(base: Path, stato: dict) -> None:
     tmp = _path(base).with_suffix(".tmp")
     tmp.write_text(json.dumps(stato, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(_path(base))
+    # Su Windows `os.replace` può fallire con PermissionError se in quell'istante
+    # un altro processo (antivirus, indicizzatore) ha il file aperto: è
+    # transitorio, quindi si ritenta brevemente invece di far fallire il
+    # salvataggio del docente o dell'orario di fine attività.
+    for _ in range(5):
+        try:
+            tmp.replace(_path(base))
+            return
+        except PermissionError:
+            time.sleep(0.02)
+    tmp.replace(_path(base))        # ultimo tentativo: se fallisce, l'errore esce
 
 
 def _nome_valido(base: Path, name: str) -> bool:
@@ -64,9 +81,10 @@ def set_shared(base: Path, name: str):
     name = (name or "").strip()
     if name and not _nome_valido(base, name):
         raise ValueError("Lezione non trovata.")
-    stato = _leggi(base)
-    stato["lesson"] = name
-    _scrivi(base, stato)
+    with _SCRITTURA_LOCK:
+        stato = _leggi(base)
+        stato["lesson"] = name
+        _scrivi(base, stato)
     return name
 
 
@@ -111,10 +129,11 @@ def set_timer(base: Path, minuti) -> dict:
         raise ValueError("Minuti non validi.")
     if minuti < 0 or minuti > MINUTI_MAX:
         raise ValueError(f"Timer fuori range (1-{MINUTI_MAX} minuti).")
-    stato = _leggi(base)
-    stato["timer"] = {
-        "minuti": minuti,
-        "scadenza": int(time.time() * 1000) + minuti * 60_000 if minuti else 0,
-    }
-    _scrivi(base, stato)
+    with _SCRITTURA_LOCK:
+        stato = _leggi(base)
+        stato["timer"] = {
+            "minuti": minuti,
+            "scadenza": int(time.time() * 1000) + minuti * 60_000 if minuti else 0,
+        }
+        _scrivi(base, stato)
     return get_timer(base)

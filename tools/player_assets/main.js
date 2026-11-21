@@ -385,15 +385,16 @@ function avviaTimerClasse() {
     .then(j => { if (j && j.scadenza) setClassEndsAt(j.scadenza); })
     .catch(() => {});
   // risincronizza: il docente puo' avviare o prolungare il timer mentre questa
-  // pagina e' gia' aperta. 15 s bastano (il conto e' locale, non ricalcolato
-  // dal server a ogni tick) e non tengono la radio del tablet accesa.
+  // pagina e' gia' aperta. Il conto e' locale (non ricalcolato dal server a
+  // ogni tick), quindi 60 s bastano: con 25 tablet in classe erano ~100
+  // richieste al minuto al server Python, ora ~25.
   setInterval(() => {
     if (document.hidden) return;
     fetch('/api/class_timer', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
       .then(j => { if (j) setClassEndsAt(j.scadenza || 0); })
       .catch(() => {});
-  }, 15000);
+  }, 60000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       fetch('/api/class_timer', { cache: 'no-store' })
