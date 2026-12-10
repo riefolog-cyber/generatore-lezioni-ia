@@ -6,7 +6,6 @@ Bloccanti (senza questi non si parte):  Python >= 3.10, python-docx.
 Avvisi (il flusso continua, con qualità ridotta): PDF, YouTube, Whisper.
 """
 import importlib.metadata
-import shutil
 import sys
 from pathlib import Path
 

@@ -87,6 +87,7 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
     def _cache_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
         path = (getattr(self, "path", "") or "").split("?", 1)[0].lower()
         if path.endswith(".mp3"):
             self.send_header("Cache-Control", "private, no-cache")
@@ -111,6 +112,17 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
             return False
 
     def send_header(self, keyword, value):
+        # Una sola Cache-Control e un solo nosniff per risposta: il pannello
+        # (che eredita questo handler) ne manda gia' una sua via _json, e due
+        # intestazioni omonime finivano ai client come valori duplicati.
+        low = keyword.lower()
+        if low in ("cache-control", "x-content-type-options"):
+            sent = getattr(self, "_hdr_sent", None)
+            if sent is None:
+                sent = self._hdr_sent = set()
+            if low in sent:
+                return
+            sent.add(low)
         # Con il gzip attivo Content-Length deve valere la lunghezza del corpo
         # COMPRESSO, non quella del file. Si corregge qui, sul percorso
         # standard di SimpleHTTPRequestHandler: costruire le intestazioni a

@@ -236,6 +236,11 @@ function setLessonMode(next) {
     if (examTimer) { clearInterval(examTimer); examTimer = null; }
   }
 }
+function _examClock(txt) {
+  const v = document.getElementById('examTimerVal');
+  if (v) { v.textContent = txt; return; }
+  const t2 = _safe('examTimer'); if (t2) t2.textContent = txt;
+}
 function fmtExam(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
@@ -247,13 +252,13 @@ function startExam() {
   results = {}; celebrated = false; examDone = false; examOrder = shuffle(activeIdx.slice());
   examPos = 0; examEndsAt = Date.now() + 15 * 60 * 1000;
   const timer = _safe('examTimer'), banner = _safe('examBanner');
-  if (timer) { timer.hidden = false; timer.textContent = '⏱ 15:00'; }
+  if (timer) { timer.hidden = false; } _examClock('15:00');
   if (banner) { banner.hidden = false; banner.textContent = 'Esame: un tentativo, ordine casuale e feedback nascosto fino alla fine.'; }
   go(examOrder[0]);
   if (examTimer) clearInterval(examTimer);
   examTimer = setInterval(() => {
     const left = examEndsAt - Date.now();
-    if (timer) timer.textContent = '⏱ ' + fmtExam(left);
+    _examClock(fmtExam(left));
     if (left <= 0 && !examDone) finishExam();
   }, 1000);
 }
@@ -262,7 +267,7 @@ function finishExam() {
   examDone = true;
   if (examTimer) { clearInterval(examTimer); examTimer = null; }
   const timer = _safe('examTimer'), banner = _safe('examBanner');
-  if (timer) timer.textContent = '⏱ 00:00';
+  _examClock('00:00');
   if (banner) { banner.hidden = false; banner.textContent = 'Esame terminato. Il punteggio è disponibile nel riepilogo.'; }
   go(LAST);
 }
@@ -605,7 +610,7 @@ function paintMap() {
       MODNAV.forEach(m => {
         const st = el('div', 'st');
         st.appendChild(el('div', 'stico', (slides[m.i] && slides[m.i].icon) || '📘'));
-        st.appendChild(el('div', 'stlab', 'M' + m.n + ' · ' + m.label.slice(0, 22)));
+        st.appendChild(el('div', 'stlab', 'M' + m.n + ' · ' + m.label));
         st.onclick = () => go(m.i);
         st.title = m.label;
         map.appendChild(st);
@@ -1155,7 +1160,7 @@ function render(i) {
   // La narrazione resta come testo da leggere sotto il contenuto della slide.
   if (s.narration) {
     const nar = el('div', 'narrazione');
-    nar.appendChild(el('span', 'narlab', '📖 Spiegazione'));
+    nar.appendChild(el('span', 'narlab', 'Spiegazione'));
     nar.appendChild(el('p', null, s.narration));
     box.appendChild(nar);
   }

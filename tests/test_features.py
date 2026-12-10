@@ -361,3 +361,21 @@ def test_history_clear_svuota_la_cronologia(tmp_path, monkeypatch):
     assert _j.loads((tmp_path / "job_history.json").read_text(encoding="utf-8")) == []
 
 
+
+
+def test_zip_bomba_documento_rifiutato(tmp_path):
+    """Un .pptx da pochi KB compressi ma 26 MB decompressi non deve essere
+    aperto in memoria: _zip_guard controlla le dimensioni decompresse."""
+    import zipfile
+
+    import sources
+
+    fake = tmp_path / "bomba.pptx"
+    with zipfile.ZipFile(str(fake), "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("ppt/slides/slide1.xml", b"x" * (26 * 1024 * 1024))
+    assert fake.stat().st_size < 1024 * 1024  # compresso e' piccolo: e' questo il trucco
+    try:
+        sources.extract_pptx(fake)
+        raise AssertionError("la zip bomba deve essere rifiutata prima della lettura")
+    except ValueError as e:
+        assert "troppo grande" in str(e)

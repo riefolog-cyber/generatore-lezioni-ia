@@ -43,7 +43,6 @@ import sys
 import threading
 import time
 import urllib.request
-import wave
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent

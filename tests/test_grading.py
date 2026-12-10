@@ -687,47 +687,6 @@ window.addEventListener('load', () => setTimeout(() => {
 """
 
 
-def _ordine_stabile(lezione):
-    """(primo, secondo, terzo) letti nella stessa sessione."""
-    if not CHROME:
-        _browser_obligatorio()
-    import html as _h
-    import re
-
-    import start_lesson
-
-    root = Path(tempfile.mkdtemp())
-    shutil.copytree(lezione, root / "l")
-    L = root / "l"
-    (L / "ordine.js").write_text(ORDINE_JS, encoding="utf-8")
-    idx = (L / "index.html").read_text(encoding="utf-8")
-    idx = idx.replace('</body>', '<pre id="r">PENDING</pre>\n'
-                                 '<script src="ordine.js"></script>\n</body>')
-    (L / "index.html").write_text(idx, encoding="utf-8")
-    handler = functools.partial(start_lesson._RangeHandler, directory=str(root))
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    out_f = tempfile.NamedTemporaryFile(suffix=".html", delete=False)
-    out_f.close()
-    try:
-        with open(out_f.name, "w", encoding="utf-8") as fo:
-            subprocess.run(
-                chrome_args(8000) + ["--dump-dom",
-                                 f"http://127.0.0.1:{httpd.server_address[1]}/l/index.html"],
-                stdout=fo, stderr=subprocess.DEVNULL, timeout=60)
-    finally:
-        httpd.shutdown()
-        shutil.rmtree(root, ignore_errors=True)
-    dom = Path(out_f.name).read_text(encoding="utf-8", errors="replace")
-    m = re.search(r'<pre id="r">(.*?)</pre>', dom, re.S)
-    testo = (m.group(1) if m else "").strip()
-    assert testo and testo != "PENDING", f"nessun risultato (DOM {len(dom)} byte)"
-    if testo.startswith("ERRORE"):
-        pytest.fail(testo)
-    d = json.loads(_h.unescape(testo))
-    return d["primo"], d["secondo"], d["terzo"]
-
-
 def test_risposta_sbagliata_crea_il_segnalibro(lezione):
     """Il segnalibro 'da rivedere' era solo manuale (tasto S): gli errori non
     finivano mai nel percorso di ripasso, cioe' il ripasso non guardava dove

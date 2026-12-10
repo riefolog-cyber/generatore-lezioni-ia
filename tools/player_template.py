@@ -74,6 +74,13 @@ def _accent_from_title(titolo):
       accent2    — la tinta complementare per i gradienti
       accent-ink — il colore di TESTO da mettere SOPRA l'accent
 
+    La tinta non e' piu' libera su tutto il cerchio cromatico: l'hash sceglie
+    solo DENTRO la famiglia del marchio (rosa -> arancio -> ambra, come il
+    gradiente del pannello: #e5566f -> #ff8a3d). Prima ogni lezione usciva con
+    un colore a caso (una verde, una viola, una azzurra) e player e pannello
+    non sembravano lo stesso prodotto. Ora la variazione resta (ogni lezione
+    ha la sua posizione nella famiglia), ma la gamma e' una sola.
+
     Il principio: **la vivacità dipende dalla saturazione, la leggibilità dalla
     luminosità**. Le due cose vanno regolate separatamente. Prima la versione
     corretta del contrasto fissava anche la saturazione a 0,5 durante
@@ -87,10 +94,10 @@ def _accent_from_title(titolo):
     schiacciamento del colore).
     """
     h = int(hashlib.sha1((titolo or 'lezione').encode('utf-8')).hexdigest(), 16)
-    hue = h % 360
+    hue = 335 + (h % 50)             # famiglia del marchio: 335..360/0..24
     sat = 0.74                       # vivace, ma non neon: niente frange sui proiettori
-    lum = 0.62
-    r, g, b = colorsys.hls_to_rgb(hue / 360, lum, sat)
+    lum = 0.60
+    r, g, b = colorsys.hls_to_rgb((hue % 360) / 360, lum, sat)
     a = '#%02x%02x%02x' % (int(r * 255), int(g * 255), int(b * 255))
     r2, g2, b2 = colorsys.hls_to_rgb(((hue + 40) % 360) / 360, lum - 0.08, sat * 0.92)
     a2 = '#%02x%02x%02x' % (int(r2 * 255), int(g2 * 255), int(b2 * 255))
@@ -222,11 +229,11 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
   <span id="score" class="hchip" hidden>⭐ 0/0</span>
   <span id="streak" class="hchip streak" hidden>🔥</span>
   <span id="rvw" class="hchip" hidden>🔖</span>
-  <span id="examTimer" class="hchip" hidden>⏱ --:--</span>
-  <button id="btnModeExam" class="hbtn" title="Modalità esame: domande casuali e timer"><span class="ico">⏱</span><span class="lbl">Esame</span></button>
-  <button id="btnFullTop" class="hbtn" title="Schermo intero (F11)" aria-pressed="false"><span class="ico">⛶</span><span class="lbl">Schermo</span></button>
+  <span id="examTimer" class="hchip" hidden><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2h6"/><path d="M12 2v3"/><circle cx="12" cy="14" r="8"/><path d="M12 10v4l2.5 2.5"/></svg></span><span id="examTimerVal">--:--</span></span>
+  <button id="btnModeExam" class="hbtn" title="Modalità esame: domande casuali e timer"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2h6"/><path d="M12 2v3"/><circle cx="12" cy="14" r="8"/><path d="M12 10v4l2.5 2.5"/></svg></span><span class="lbl">Esame</span></button>
+  <button id="btnFullTop" class="hbtn" title="Schermo intero (F11)" aria-pressed="false"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></span><span class="lbl">Schermo</span></button>
   <div id="actmenu">
-    <button id="btnAtt" class="hbtn" title="Accessibilità e strumenti di lavoro" aria-haspopup="true" aria-expanded="false"><span class="ico">⚙</span><span class="lbl">Attività</span><span class="caret">▾</span></button>
+    <button id="btnAtt" class="hbtn" title="Accessibilità e strumenti di lavoro" aria-haspopup="true" aria-expanded="false"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/></svg></span><span class="lbl">Attività</span><span class="caret">▾</span></button>
     <div id="actdrop" hidden>
       <button id="btnBes" class="abb" aria-pressed="false" title="Modalità BES/DSA: meno opzioni, una attività alla volta, testo più grande, senza contatori">
         <span class="abic">♿</span><span class="abtx">Modalità BES/DSA</span></button>
@@ -237,12 +244,12 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
       </div>
     </div>
   </div>
-  <button id="btnSearch" class="hbtn" title="Cerca nella lezione (F)"><span class="ico">🔍</span></button>
+  <button id="btnSearch" class="hbtn" title="Cerca nella lezione (F)"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span></button>
   <div id="hmenu">
-    <button id="btnMenu" class="hbtn" title="Altre azioni: stampa, schermo intero, tema, badge" aria-haspopup="true" aria-expanded="false"><span class="ico">☰</span><span class="caret">▾</span></button>
+    <button id="btnMenu" class="hbtn" title="Altre azioni: stampa, schermo intero, tema, badge" aria-haspopup="true" aria-expanded="false"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span><span class="caret">▾</span></button>
     <div id="hdrop" hidden>
       <button id="btnPrint" title="Stampa / PDF della lezione intera"><span class="ic">🖨</span><span>Stampa / PDF</span></button>
-      <button id="btnFull" title="Schermo intero / torna alla finestra (F11)"><span class="ic">⛶</span><span>Schermo intero</span></button>
+      <button id="btnFull" title="Schermo intero / torna alla finestra (F11)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></span><span>Schermo intero</span></button>
       <button id="btnTheme" title="Tema chiaro / scuro"><span class="ic">☀️</span><span>Tema chiaro / scuro</span></button>
       <button id="btnBadges" title="I tuoi badge collezionabili"><span class="ic">🏅</span><span>Badge</span></button>
     </div>

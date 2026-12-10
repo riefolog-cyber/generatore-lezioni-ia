@@ -247,25 +247,6 @@ def _ripara_testo(text):
     return text.strip("\n")
 
 
-def _pulisci_estratto(ext):
-    """Applica la pulizia a titolo, intestazioni e paragrafi di una fonte."""
-    if not isinstance(ext, dict):
-        return ext
-    titolo = _ripara_testo(ext.get("title") or "")
-    ext["title"] = titolo or ext.get("title")
-    sezioni = []
-    for s in ext.get("sections") or []:
-        if not isinstance(s, dict):
-            continue
-        if s.get("heading"):
-            s["heading"] = _ripara_testo(str(s["heading"])) or None
-        s["paras"] = [p for p in (_ripara_testo(str(p)) for p in (s.get("paras") or [])) if p]
-        if s["paras"] or s.get("heading"):
-            sezioni.append(s)
-    ext["sections"] = sezioni
-    return ext
-
-
 def _whisper_model_name():
     try:
         from common import load_config
@@ -391,11 +372,42 @@ def _clean_xml_text(value):
     return re.sub(r"\s+", " ", value or "").strip()
 
 
+_ZIP_MAX_ENTRY = 25 * 1024 * 1024    # decompresso: oltre, non e' un documento
+_ZIP_MAX_TOTAL = 150 * 1024 * 1024
+
+
+def _zip_guard(path):
+    """Rifiuta ZIP 'bomba': entry decompressa enorme o totale sproporzionato.
+
+    I formati docx/pptx/epub sono ZIP e l'upload e' limitato sul file
+    COMPRESSO: poche decine di KB di zeri comprimono in un file da 100 MB
+    che, aperto in memoria (python-docx, XML), esaurisce la RAM del pannello.
+    `ZipInfo.file_size` e' la dimensione DECOMPRESSA dichiarata: si controlla
+    prima di leggere qualsiasi entry.
+    """
+    import zipfile
+    try:
+        with zipfile.ZipFile(str(path)) as zf:
+            totale = 0
+            for info in zf.infolist():
+                if info.file_size > _ZIP_MAX_ENTRY:
+                    raise ValueError(
+                        f"Documento troppo grande da aprire: "
+                        f"{info.filename} supera {_ZIP_MAX_ENTRY // (1024 * 1024)} MB.")
+                totale += info.file_size
+                if totale > _ZIP_MAX_TOTAL:
+                    raise ValueError("Documento troppo grande da aprire (contenuto oltre "
+                                     f"{_ZIP_MAX_TOTAL // (1024 * 1024)} MB).")
+    except zipfile.BadZipFile:
+        raise  # lo gestisce il chiamante come "non e' un documento valido"
+
+
 def extract_pptx(path):
     """Estrae il testo delle slide usando solo zipfile/XML standard."""
     import xml.etree.ElementTree as ET
     import zipfile
     sections, title = [], None
+    _zip_guard(path)
     with zipfile.ZipFile(str(path)) as zf:
         names = sorted((n for n in zf.namelist()
                         if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
@@ -419,6 +431,7 @@ def extract_epub(path):
     import xml.etree.ElementTree as ET
     import zipfile
     sections, title = [], None
+    _zip_guard(path)
     with zipfile.ZipFile(str(path)) as zf:
         names = [n for n in zf.namelist()
                  if n.lower().endswith((".xhtml", ".html", ".htm"))]
@@ -506,6 +519,7 @@ def extract_audio(path):
 def extract_docx(path):
     """Estrae titolo + sezioni (heading -> paragrafi) da un .docx (python-docx)."""
     from docx import Document
+    _zip_guard(path)
     d = Document(str(path))
     title, sections, cur = None, [], None
 

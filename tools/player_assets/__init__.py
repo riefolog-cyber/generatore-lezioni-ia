@@ -16,11 +16,13 @@ deriva dal titolo della lezione.
 
 `main.js` viene anche validato con `node --check` dalla suite di test.
 """
+from functools import lru_cache
 from pathlib import Path
 
 _DIR = Path(__file__).resolve().parent
 
 
+@lru_cache(maxsize=4)
 def _leggi(nome):
     return (_DIR / nome).read_text(encoding="utf-8")
 

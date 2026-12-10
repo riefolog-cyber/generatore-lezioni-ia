@@ -573,6 +573,7 @@ def _state():
         "materials": _materials(), "lessons": lessons, "archived": archived,
         "singles": _single_files(), "deps": _deps(),
         "lan_ip": lan_ip(), "port": RUNTIME_PORT,
+        "lan_bind": os.environ.get("LEZIONI_LAN") == "1",
         "lan_warning": lan_warning(),
         "max_upload_mb": MAX_UPLOAD_MB,
         "pipeline_stantia": _pipeline_mtime() != _PIPELINE_MTIME_START,
@@ -768,6 +769,8 @@ class PanelHandler(_RangeHandler):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)

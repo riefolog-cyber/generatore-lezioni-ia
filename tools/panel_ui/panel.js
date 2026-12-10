@@ -162,7 +162,9 @@ async function refresh() {
     serverRetryStep = 0;
     if (s.pipeline_stantia) $('#stale').hidden = false;
     $('#statusline').innerHTML =
-      `Porta ${esc(s.port)} · server locale` + (s.lan_ip ? ` · da tablet/telefono: <span id="lan">http://${esc(s.lan_ip)}:${esc(s.port)}/</span>` : '');
+      `Porta ${esc(s.port)} · server locale` +
+      (s.lan_bind && s.lan_ip ? ` · da tablet/telefono: <span id="lan">http://${esc(s.lan_ip)}:${esc(s.port)}/</span>`
+        : ' · solo su questo PC — per la rete di classe riavvia con LEZIONI_LAN=1');
     $('#deps').innerHTML = depChips(s.deps);
     $('#uptxt').textContent = 'Più file insieme · .docx, .pdf, .txt, .md, .html · massimo ' +
       (s.max_upload_mb || 100) + ' MB per file';
