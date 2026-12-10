@@ -19,10 +19,8 @@ Le guardie non sono un dettaglio estetico, sono il contratto di sicurezza:
 
   - `localhost`     l'endpoint è riservato a chi è già sul PC del docente.
                     E' il default di quasi tutte le API.
-  - `pin_classe`    serve anche dalla rete di classe, ma solo con il PIN
-                    docente (dati degli studenti, export della classifica).
-  - `pubblica`      raggiungibile da chiunque sulla rete (hub, lezione
-                    condivisa): niente dati del docente.
+  - `pin_classe` / `pubblica` esistono solo come valori riconosciuti dal
+    registro: nessuna rotta attuale li usa (classifica e timer rimossi).
 
 La tabella è l'unica fonte di verità: `panel.py` la interroga e, se un path
 risulta sconosciuto, il test `test_panel_routes.py` lo segnala.
@@ -68,16 +66,10 @@ class Route:
         return f"Route({self.method!r}, {self.guardia!r})"
 
 
-# Rotte raggiungibili anche dalla rete di classe: sono le uniche due che
-# mostrano dati degli studenti, e quindi chiedono il PIN docente.
-PINNED = PIN_CLASSE
-# Il resto delle API del pannello lavora sulla configurazione e sul filesystem
-# del docente: mai dalla rete di classe.
+# Tutte le API del pannello lavorano sulla configurazione e sul filesystem
+# del docente: solo localhost, nessuna eccezione sulla rete di classe.
 LOCAL = LOCALHOST
-
 GET_ROUTES = {
-    "/api/classifica": Route("classifica", PINNED, "classifica di classe"),
-    "/api/classifica_export": Route("classifica_export", PINNED, "export classifica"),
     "/api/state": Route("stato", LOCAL, "stato del lavoro in corso"),
     "/api/log": Route("log", LOCAL, "log in tempo reale"),
     "/api/build": Route("build", LOCAL, "genera da file/link"),
@@ -90,11 +82,6 @@ GET_ROUTES = {
     "/api/logs_download": Route("logs_download", LOCAL, "scarica i log"),
     "/api/lesson_data": Route("lesson_data", LOCAL, "dati di una slide"),
     "/api/settings": Route("settings", LOCAL, "impostazioni pubbliche"),
-    # PUBBLICA perche' e' l'unica rotta che anche il PLAYER dello studente deve
-    # poter leggere: contiene solo l'orario di fine dell'attivita' (timestamp),
-    # non un dato del docente ne' un risultato. Senza, il conto alla rovescia
-    # del pannello non arriverebbe alle pagine degli alunni.
-    "/api/class_timer": Route("class_timer", PUBBLICA, "timer di classe"),
 }
 
 # POST: ogni rotta e' una mutazione e passa dal controllo PIN del docente
@@ -102,11 +89,6 @@ GET_ROUTES = {
 # errore, perché hanno un contratto proprio (413 sull'upload, 409 su
 # cancel_job, doppio controllo del PIN su settings).
 POST_ROUTES = {
-    # L'UNICA rotta aperta alla rete di classe: lo studente invia il proprio
-    # risultato. Valori sanitizzati e limitati, nessun dato del docente, e resta
-    # comunque sotto il controllo origine in do_POST.
-    "/api/classifica": Route("classifica_post", PUBBLICA, "invio del risultato",
-                             err=None),
     "/api/build": Route("build", LOCAL, "genera da file/link",
                         err="started", rate_limit=True),
     "/api/build_text": Route("build_text", LOCAL, "genera da testo incollato",
@@ -122,9 +104,6 @@ POST_ROUTES = {
     "/api/save_slide": Route("save_slide", LOCAL, "salva una slide"),
     "/api/clear_history": Route("clear_history", LOCAL, "svuota la cronologia", err=None),
     "/api/refresh_player": Route("refresh_player", LOCAL, "aggiorna il player", err=None),
-    "/api/reset_classifica": Route("reset_classifica", LOCAL, "azzera la classifica", err=None),
-    "/api/class_timer": Route("class_timer", LOCAL, "avvia/ferma il timer di classe",
-                              err=None),
 }
 
 

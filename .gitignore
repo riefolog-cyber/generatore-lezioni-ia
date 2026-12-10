@@ -17,8 +17,6 @@ __pycache__/
 *.lock
 !requirements.lock
 .llm_cache/
-# cache audio TTS: rigenerabile, ma puo' valere centinaia di MB
-.tts_cache/
 .generazione.lock
 _generated.json
 .progress.json
@@ -27,8 +25,6 @@ job_history.json
 # e' morto prima della cancellazione
 _incollato_*.txt
 .opencode/
-classifica.json
-classifica.sqlite3
 lezione_in_classe.json
 archivio_backup/
 
@@ -58,10 +54,8 @@ prova_*.py
 _tmp*
 *_test_*.py
 
-# copia di debug del player generata a mano per provare la modalita' attivita':
-# non e' la sorgente (quella e' tools/player_assets/) e non va nel repo
-qr_focus_check/
-
 # report di classe prodotti dagli export
 report_classe.csv
 report_classe.html
+# output di prova dei test whisper (mai nel repo)
+out.json

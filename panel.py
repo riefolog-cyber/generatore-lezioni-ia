@@ -6,14 +6,13 @@ Sostituisce l'avvio da terminale con una pagina grafica nel browser:
     PPTX, EPUB, testo e audio MP3/M4A/WAV) con pulsante "Carica e genera";
   - trascrizione locale dell'audio con Whisper, se installato;
   - generazione da URL (sito web o video YouTube);
-  - opzioni: rigenera anche se esiste (--force), bozza senza LLM (--bozza),
-    rigenera solo l'audio di una lezione già generata (--reaudio);
+  - opzioni: rigenera anche se esiste (--force), bozza senza LLM (--bozza);
   - console di log in tempo reale durante la generazione;
   - elenco delle lezioni generate con pulsante "Apri".
 
 Sicurezza (vedi tools/http_safety.py):
-  - le API /api/* rispondono SOLO alle richieste da localhost; dalla LAN si
-    raggiungono solo le lezioni, l'indice e l'invio della classifica;
+  - le API /api/* rispondono SOLO alle richieste da localhost; dalla rete si
+    raggiungono solo le lezioni e l'indice (bind LAN solo con LEZIONI_LAN=1);
   - l'header Host deve essere un indirizzo di QUESTA macchina: senza questo
     controllo, un sito visitato dal docente potrebbe puntare il proprio
     dominio a 127.0.0.1 (DNS-rebinding) e comandare il pannello;
@@ -22,14 +21,13 @@ Sicurezza (vedi tools/http_safety.py):
   - se in Impostazioni è impostato un PIN docente, è richiesto per TUTTE le
     operazioni che modificano qualcosa (con PIN vuoto l'unica barriera resta
     il controllo di loopback);
-  - la classifica (nomi, puni) e il suo export CSV sono protetti dal PIN quando
-    la richiesta arriva dalla LAN, perché sono dati di minori;
   - i file del progetto (config.json, sorgenti, .git…) non vengono mai serviti.
 
 Uso:  python panel.py        (avvia il pannello e apre il browser)
       python panel.py --port 9000
 """
 import functools
+import hmac
 import http.server
 import importlib.util
 import io
@@ -53,8 +51,6 @@ sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE))
 
 from common import load_config, write_text_atomic  # noqa: E402
-from class_repository import add_result as _class_repo_add, authorized as _class_repo_authorized  # noqa: E402
-from class_repository import list_results as _class_repo_list, reset as _class_repo_reset  # noqa: E402
 from http_safety import (  # noqa: E402
     LOOPBACK_HOSTS, host_allowed, same_origin_post, safe_request_path)
 from sources import MAX_BUILD_LINKS, SUPPORTED_EXT, is_url, split_links  # noqa: E402
@@ -190,93 +186,12 @@ def _history_clear():
         pass
 
 
-def _classifica_reset():
-    """Azzera la classifica di classe (pulsante nel pannello)."""
-    try:
-        _class_repo_reset(CLASSIFICA_FILE)
-    except OSError:
-        pass
-
-
 class _UploadTooBig(Exception):
     """File caricato dal pannello oltre il limite (risponde HTTP 413)."""
 
 
-# ------------------------------------------------------------------ classifica di classe
-# Gli studenti (anche da tablet sulla LAN) inviano il risultato del percorso;
-# il pannello lo accumula in classifica.json e mostra la classifica per lezione.
-CLASSIFICA_FILE = BASE / "classifica.json"
-# il limite delle righe su disco vive in class_repository.MAX_ROWS: qui era
-# duplicato (_CLASSIFICA_MAX = 500) e mai usato, quindi due numeri da tenere
-# allineati senza che nessuno dei due venisse letto
-_CLASSIFICA_PANEL = 50         # righe mostrate in classifica per lezione
-
-
-def _int_clamp(value, lo, hi, default=0):
-    """Intero tra `lo` e `hi`, ripiegando su `default` su qualsiasi input.
-
-    `int("abc")` sollevava ValueError e la risposta allo studente conteneva il
-    messaggio interno di Python ("invalid literal for int() with base 10"):
-    un dettaglio della macchina del docente, consegnato dalla rete di classe.
-    Un campo malformato vale 0, e i limiti tengono fuori i valori assurdi.
-    """
-    try:
-        v = int(round(float(value)))
-    except (TypeError, ValueError):
-        return default
-    return max(lo, min(hi, v))
-
-
-def _classifica_add(lesson, studente, punti, totale, completata, tempo_min,
-                    errori=0):
-    """Aggiunge un risultato (chiamato anche da client LAN: nessun segreto)."""
-    _class_repo_add(CLASSIFICA_FILE, lesson, studente, punti, totale,
-                    completata, tempo_min, errori)
-
-
-def _classifica_view():
-    """Classifica per lezione ordinata dall'indice: la MEDIA degli errori e
-    del tempo impiegato per concludere le attivita'.
-
-    La formula e' in tools/classifica_score.py: qui si raggruppa per lezione e
-    si restituisce gia' ordinata, con `indice` (0-100, 100 = nessun errore e il
-    tempo piu' rapido) e `media` (la penalita' 0-100) accanto ai dati grezzi.
-    """
-    from tools import classifica_score
-    try:
-        rows = _class_repo_list(CLASSIFICA_FILE)
-    except Exception:
-        rows = []
-    by_lesson = {}
-    for r in rows:
-        if isinstance(r, dict) and r.get("lesson"):
-            by_lesson.setdefault(str(r["lesson"]), []).append(r)
-    out = []
-    for lesson in sorted(by_lesson):
-        ranked = classifica_score.ordina(classifica_score.punta(by_lesson[lesson]))
-        out.append({"lesson": lesson, "rows": ranked[:_CLASSIFICA_PANEL]})
-    return {"classifiche": out}
-
-
-def _csv_cell(value):
-    """Cella CSV sicura: neutralizza la CSV/formula injection.
-
-    Un valore che inizia con = + - @ (o che contiene ; " o a capo) viene
-    quotato: senza questo, il nome di uno studente come
-    `=cmd|'/C calc'!A0` verrebbe eseguito da Excel all'apertura del file
-    che il docente scarica.
-    """
-    s = str(value)
-    if s and s[0] in "=+-@\t\r":
-        s = "'" + s
-    if ";" in s or '"' in s or "\n" in s:
-        s = '"' + s.replace('"', '""') + '"'
-    return s
-
-
 # ------------------------------------------------------------------ cache whitelist lezioni
-# La whitelist delle lezioni viene valutata a ogni richiesta (anche per gli mp3
-# durante la riproduzione). Un piccolo TTL evita glob su disco a ogni asset;
+# La whitelist delle lezioni viene valutata a ogni richiesta . Un piccolo TTL evita glob su disco a ogni asset;
 # l'invalidazione esplicita (dopo upload/generazione/ri-audio) rende le novità
 # subito disponibili senza aspettare la scadenza.
 LESSONS_CACHE_TTL = 2.0
@@ -723,9 +638,8 @@ class PanelHandler(_RangeHandler):
 
         Prima era una catena di 16 `if path == "/api/..."`: ogni rotta era
         definita in un punto solo ma la lista viveva incastrata nel codice, e il
-        path `/api/reaudio` compariva sia qui sia in do_POST. Il registro è ora
-        l'unica fonte di verità e le guardie (localhost / PIN) sono dichiarate
-        per rotta invece che dedotte dalla posizione nell'if.
+        path compariva sia qui sia in do_POST. Il registro è ora l'unica
+        fonte di verità e la guardia (solo localhost) è dichiarata per rotta.
         """
         from tools import panel_routes
 
@@ -733,18 +647,7 @@ class PanelHandler(_RangeHandler):
         if rotta is None:
             self.send_error(404, "API sconosciuta")
             return
-        if rotta.guardia == panel_routes.PIN_CLASSE:
-            # dalla rete di classe i dati degli studenti (nome, punti) sono
-            # visibili solo con il PIN docente
-            if not _loopback(self) and not self._teacher_allowed():
-                self._reject(403, "PIN docente richiesto per questa API.")
-                return
-        elif rotta.guardia == panel_routes.PUBBLICA:
-            # raggiungibile anche dalla rete: al momento solo il timer di classe,
-            # che e' un orario di fine e non un dato del docente. Il controllo
-            # Host (anti DNS-rebinding) e' gia' passato in do_GET.
-            pass
-        elif not _loopback(self):
+        if not _loopback(self):
             self._reject(403, "API riservate a localhost")
             return
         getattr(self, "_api_" + rotta.method)(query)
@@ -752,12 +655,6 @@ class PanelHandler(_RangeHandler):
     # -- implementazioni delle rotte GET (una per rotta del registro) ----------
     def _api_stato(self, query):
         return self._json(_state())
-
-    def _api_classifica(self, query):
-        return self._json(_classifica_view())
-
-    def _api_classifica_export(self, query):
-        return self._classifica_export(query)
 
     def _api_build(self, query):
         return self._start(self._parse_build())
@@ -788,23 +685,6 @@ class PanelHandler(_RangeHandler):
         from tools.panel_settings import public_config
         return self._json({"settings": public_config(),
                            "runtime_port": RUNTIME_PORT})
-
-    def _api_class_timer(self, query):
-        """Timer di classe: l'unica GET aperta alla rete di classe.
-
-        Espone solo `{minuti, scadenza, attivo, residuo}`: l'orario di fine
-        dell'attivita'. Nessun dato del docente, nessun risultato degli studenti
-        (quelli restano dietro PIN_classe), quindi il player puo' leggerlo per
-        mostrare il conto alla rovescia. Se il file non esiste, semplicemente
-        non c'e' un timer.
-        """
-        from tools.shared_lesson import get_timer
-        try:
-            return self._json(get_timer(BASE))
-        except Exception as e:  # noqa: BLE001
-            _flog(f"class_timer GET: {e}")
-            return self._json({"minuti": 0, "scadenza": 0, "attivo": False,
-                               "residuo": 0})
 
     def _api_log(self, query):
         s = _JOBS.snapshot()          # copia coerente sotto lock
@@ -843,8 +723,11 @@ class PanelHandler(_RangeHandler):
         })
 
     def _teacher_allowed(self):
-        return _class_repo_authorized(
-            CONFIG.get("pin_docente"), self.headers.get("X-Teacher-Pin"))
+        expected = str(CONFIG.get("pin_docente") or "").strip()
+        if not expected:
+            return True
+        return hmac.compare_digest(
+            expected, str(self.headers.get("X-Teacher-Pin") or "").strip())
 
     def _genera_e_verifica(self, src, force, bozza, single, profilo,
                            text=None, title=None):
@@ -1408,17 +1291,6 @@ class PanelHandler(_RangeHandler):
             self._reject(403, "Host non consentito.")
             return
         parsed = urllib.parse.urlparse(self.path)
-        # UNA SOLA API aperta alla LAN: gli studenti inviano il risultato del
-        # percorso (nessun dato sensibile, valori sanitized e limitati). Resta
-        # comunque soggetta al controllo origine: altrimenti un qualsiasi sito
-        # potrebbe far inviare righe arbitrarie. Le rotte sono nel registro
-        # (tools/panel_routes.py, guardia PUBBLICA), ma questa va gestita PRIMA
-        # del blocco sotto perché salta i controlli di loopback e PIN docente.
-        if parsed.path == "/api/classifica":
-            if not self._origin_ok():
-                self._reject(403, "Origine non consentita.")
-                return
-            return self._classifica_post()
         if not _loopback(self):
             self._reject(403, "API riservate a localhost")
             return
@@ -1453,10 +1325,6 @@ class PanelHandler(_RangeHandler):
         if rotta is None:
             self.send_error(404, "API sconosciuta")
             return
-        if rotta.guardia == panel_routes.PUBBLICA:
-            # unica rotta aperta alla rete: gestita già in do_POST, dove il
-            # controllo origine viene prima del blocco loopback/PIN
-            return self._classifica_post()
         if rotta.rate_limit and not _rate_ok(self.client_address[0]):
             self._json({"started": False,
                         "reason": "Troppe richieste: riprova tra un po'."}, 429)
@@ -1536,11 +1404,6 @@ class PanelHandler(_RangeHandler):
         _history_clear()
         self._json({"ok": True})
 
-    def _post_reset_classifica(self, parsed):
-        # PIN già verificato sopra per tutte le POST
-        _classifica_reset()
-        self._json({"ok": True})
-
     # -- metodi delle rotte POST con contratto proprio -------------------------
     def _post_settings(self, parsed):
         """Salva le impostazioni e ricalcola i limiti (doppio check del PIN)."""
@@ -1568,8 +1431,7 @@ class PanelHandler(_RangeHandler):
         Il player (CSS/JS/SW) è scritto come file statici dentro ogni cartella
         lezione e non si aggiorna da solo quando si modifica
         tools/player_template.py: senza questo pulsante gli studenti
-        continuano a vedere una versione vecchia. Non tocca audio, sottotitoli
-        o contenuti.
+        continuano a vedere una versione vecchia. Non tocca contenuti.
         """
         import rigenera_player
 
@@ -1577,88 +1439,6 @@ class PanelHandler(_RangeHandler):
         _invalidate_lessons_cache()
         self._json({"ok": True,
                     "messaggio": "Player aggiornato in tutte le lezioni."})
-
-    def _post_class_timer(self, parsed):
-        """Avvia o ferma il timer di classe (solo dal PC del docente).
-
-        `minuti` = 0 ferma il timer. Il merito e' la risposta: il pannello mostra
-        subito l'orario di fine e non deve rileggere il file. Firma con `parsed`
-        perché la rotta è dichiarata `err=None` (gestisce da se ogni errore, con
-        un 500 sulle colpe del server invece di un 400 che farebbe sembrare la
-        colpa dello studente).
-        """
-        from tools.shared_lesson import set_timer
-        try:
-            d = self._read_json_body()
-            stato = set_timer(BASE, d.get("minuti"))
-        except ValueError as e:
-            self._json({"ok": False, "error": str(e)}, 400)
-            return
-        except Exception as e:  # noqa: BLE001
-            _flog(f"class_timer POST: {e}")
-            self._json({"ok": False, "error": "Salvataggio non riuscito."}, 500)
-            return
-        self._json({"ok": True, **stato})
-
-    def _classifica_post(self):
-        """Invio del risultato da parte dello studente.
-
-        E' l'UNICO endpoint raggiungibile dalla rete di classe. Restituire
-        `str(e)` significava consegnare allo studente path locali e dettagli
-        interni (SQLite, filesystem) di una macchina che non e' la sua. Il
-        dettaglio va nel log del pannello, non in risposta.
-        """
-        try:
-            d = self._read_json_body()
-            lesson = self._check_lesson(str(d.get("lesson") or ""))
-            studente = re.sub(r"\s+", " ", str(d.get("studente") or "Anonimo")).strip()[:40] \
-                or "Anonimo"
-            punti = _int_clamp(d.get("punti"), 0, 999)
-            totale = _int_clamp(d.get("totale"), 0, 999)
-            tempo_min = _int_clamp(d.get("tempo_min"), 0, 600)
-            # errori: senza questo numero la classifica non puo' essere la media
-            # di errori e tempo, ma solo un ordine sui minuti
-            errori = _int_clamp(d.get("errori"), 0, 999)
-            if totale <= 0:
-                raise ValueError("Nessuna attivita' registrata")
-            _classifica_add(lesson.name, studente, punti, totale,
-                            bool(d.get("completata")), tempo_min, errori)
-            self._json({"ok": True})
-        except ValueError as e:
-            # errori di input: il messaggio e' utile e non rivela nulla
-            self._json({"ok": False, "error": str(e)}, 400)
-        except Exception as e:  # noqa: BLE001
-            _flog(f"classifica POST: {e}")
-            self._json({"ok": False, "error": "Salvataggio non riuscito."}, 500)
-
-    def _classifica_export(self, query):
-        """CSV della classifica di una lezione (stesso ordine della vista)."""
-        name = query.get("lesson", [None])[0] or ""
-        try:
-            lesson = self._check_lesson(name)
-        except Exception as e:  # noqa: BLE001
-            return self._json({"error": str(e)}, 400)
-        view = _classifica_view()
-        entry = next((c for c in view["classifiche"] if c["lesson"] == lesson.name), None)
-        rows = entry["rows"] if entry else []
-        lines = ["posizione;studente;indice;media_errori_tempo;errori;minuti;"
-                 "punti;percentuale;completata;quando"]
-        for i, r in enumerate(rows):
-            lines.append(";".join(_csv_cell(x) for x in (
-                i + 1, r.get("studente", ""), r.get("indice", 0),
-                r.get("media", 0), r.get("errori", 0), r.get("tempo_min", 0),
-                f'{r.get("punti", 0)}/{r.get("totale", 0)}',
-                f'{r.get("pct", 0)}%', "si" if r.get("completata") else "no",
-                r.get("t", ""))))
-        body = ("\ufeff" + "\n".join(lines)).encode("utf-8")
-        fname = f'classifica-{lesson.name.replace("_lesson", "")}.csv'
-        self.send_response(200)
-        self.send_header("Content-Type", "text/csv; charset=utf-8")
-        self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
 
 # ------------------------------------------------------------------ UI
 try:

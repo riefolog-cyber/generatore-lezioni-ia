@@ -252,62 +252,25 @@ def test_lesson_action_share_sets_shared_lesson(tmp_path):
     assert shared_lesson.get_shared(tmp_path) is not None
 
 
-def test_timer_di_classe_scadenza_assoluta(tmp_path):
-    """Il timer è un istante, non una durata: tutti devono vedere la stessa fine.
 
-    Se fosse una durata ricalcolata da ogni browser, chi aprisse la lezione un
-    minuto dopo avrebbe tempo in più e la classe non sarebbe sincronizzata.
-    """
+def test_lezione_condivisa_funzionache(tmp_path):
     from tools import shared_lesson
-
-    # nessun file: nessun timer, e nessuna eccezione
-    assert shared_lesson.get_timer(tmp_path) == {"minuti": 0, "scadenza": 0,
-                                                 "attivo": False, "residuo": 0}
-    stato = shared_lesson.set_timer(tmp_path, 15)
-    assert stato["attivo"] is True and stato["minuti"] == 15
-    # ~15 minuti, non 15 secondi
-    assert 14 * 60_000 < stato["residuo"] <= 15 * 60_000
-    # il secondo chiamante vede la STESSA scadenza
-    assert shared_lesson.get_timer(tmp_path)["scadenza"] == stato["scadenza"]
-    # riavvio con un tempo maggiore: la scadenza si sposta in avanti
-    nuovo = shared_lesson.set_timer(tmp_path, 20)
-    assert nuovo["scadenza"] > stato["scadenza"]
-    # riavvio con un tempo minore: la scadenza si avvicina (non si allunga)
-    assert shared_lesson.set_timer(tmp_path, 1)["scadenza"] < nuovo["scadenza"]
-    # fermare: sparisce dalla pagina degli studenti
-    fermo = shared_lesson.set_timer(tmp_path, 0)
-    assert fermo["attivo"] is False and fermo["scadenza"] == 0
-
-
-def test_timer_sopravvive_a_lezione_nessuna_o_valori_strani(tmp_path):
-    """Cambiare la lezione mostrata non deve far sparire il timer avviato."""
-    from tools import shared_lesson
-    lezione = tmp_path / "Prova_lesson"
-    lezione.mkdir()
+    lezione = tmp_path / "Prova_lesson"; lezione.mkdir()
     (lezione / "index.html").write_text("x", encoding="utf-8")
+    assert shared_lesson.get_shared(tmp_path) == ""
+    assert shared_lesson.set_shared(tmp_path, "Prova_lesson") == "Prova_lesson"
+    assert shared_lesson.get_shared(tmp_path) == "Prova_lesson"
+    shared_lesson.set_shared(tmp_path, "")
+    assert shared_lesson.get_shared(tmp_path) == ""
 
-    shared_lesson.set_shared(tmp_path, "Prova_lesson")
-    scadenza = shared_lesson.set_timer(tmp_path, 10)["scadenza"]
-    shared_lesson.set_shared(tmp_path, "")            # docente toglie la lezione
-    assert shared_lesson.get_timer(tmp_path)["scadenza"] == scadenza
-    shared_lesson.set_shared(tmp_path, "Prova_lesson")
-    assert shared_lesson.get_timer(tmp_path)["scadenza"] == scadenza
 
-    # un file scritto a mano (o da una versione precedente) non deve far
-    # esplodere la lettura: i valori assurdi vengono normalizzati
-    (tmp_path / "lezione_in_classe.json").write_text(
-        '{"lesson": "Prova_lesson", "timer": {"minuti": "abc", "scadenza": null}}',
-        encoding="utf-8")
-    assert shared_lesson.get_timer(tmp_path) == {"minuti": 0, "scadenza": 0,
-                                                 "attivo": False, "residuo": 0}
-    # fuori range: rifiutato con un messaggio per l'insegnante, non silenziato
-    try:
-        shared_lesson.set_timer(tmp_path, 9999)
-        assert False, "un timer di 9999 minuti deve essere rifiutato"
-    except ValueError as e:
-        assert "fuori range" in str(e)
-    # e il timer corrente resta intatto dopo il rifiuto
-    assert shared_lesson.get_timer(tmp_path)["scadenza"] == 0
+
+def test_timer_di_classe_rimosso_da_shared_lesson():
+    """Il player non chiama il server: il timer sincronizzato non ha piu'
+    alcun canale per arrivare agli studenti, quindi e' stato eliminato."""
+    from tools import shared_lesson
+    assert not hasattr(shared_lesson, "get_timer")
+    assert not hasattr(shared_lesson, "set_timer")
 
 
 def test_netdiag_returns_panel_fields():
@@ -317,59 +280,24 @@ def test_netdiag_returns_panel_fields():
         assert key in d
 
 
-def test_class_repository_migrates_json_and_keeps_compatibility(tmp_path):
-    import json
-    from tools.class_repository import add_result, db_path_for, list_results
 
-    json_path = tmp_path / "classifica.json"
-    json_path.write_text(json.dumps([
-        {"t": "2026-01-01 10:00", "lesson": "Prova_lesson",
-         "studente": "Alice", "punti": 7, "totale": 10, "pct": 70,
-         "completata": True, "tempo_min": 4}
-    ], ensure_ascii=False), encoding="utf-8")
-
-    rows = list_results(json_path)
-    assert rows[0]["studente"] == "Alice"
-    assert db_path_for(json_path).exists()
-
-    add_result(json_path, "Prova_lesson", "Bob", 9, 10, True, 3, 2)
-    rows = list_results(json_path)
-    assert {r["studente"] for r in rows} == {"Alice", "Bob"}
-    assert json.loads(json_path.read_text(encoding="utf-8"))
-    # gli errori viaggiano con il risultato: senza, la classifica non può essere
-    # la media di errori e tempo
-    assert {r["studente"]: r["errori"] for r in rows} == {"Alice": 0, "Bob": 2}
+def test_class_repository_rimosso():
+    """La classifica nel pannello non esiste piu' (il player non invia
+    risultati al server): il modulo di archivio e' stato eliminato."""
+    import importlib.util
+    assert importlib.util.find_spec("tools.class_repository") is None
+    assert importlib.util.find_spec("class_repository") is None
 
 
-def test_class_repository_allarga_un_archivio_gia_esistente(tmp_path):
-    """Un DB creato da una versione precedente (senza `errori`) deve funzionare.
 
-    `CREATE TABLE IF NOT EXISTS` non tocca una tabella già esistente: senza
-    l'allargamento esplicito, il primo inserimento dopo l'aggiornamento
-    fallisce con "no such column" e la classe non può più inviare risultati.
-    """
-    import sqlite3
-    from tools.class_repository import add_result, db_path_for, list_results
-
-    json_path = tmp_path / "classifica.json"
-    db = db_path_for(json_path)
-    conn = sqlite3.connect(str(db))
-    conn.executescript(
-        "CREATE TABLE risultati (id INTEGER PRIMARY KEY AUTOINCREMENT, t TEXT NOT NULL,"
-        " lesson TEXT NOT NULL, studente TEXT NOT NULL, punti INTEGER NOT NULL,"
-        " totale INTEGER NOT NULL, pct INTEGER NOT NULL, completata INTEGER NOT NULL,"
-        " tempo_min REAL NOT NULL);"
-        "INSERT INTO risultati(t,lesson,studente,punti,totale,pct,completata,tempo_min)"
-        " VALUES('2026-01-01 10:00','Prova_lesson','Vecchio',7,10,70,1,5);")
-    conn.commit()
-    conn.close()
-
-    # la riga precedente si legge e ottiene 0 errori (assenza = nessun dato)
-    assert list_results(json_path)[0]["errori"] == 0
-    # e il nuovo inserimento non solleva
-    add_result(json_path, "Prova_lesson", "Nuovo", 9, 10, True, 3, 1)
-    rows = list_results(json_path)
-    assert {r["studente"]: r["errori"] for r in rows} == {"Vecchio": 0, "Nuovo": 1}
+def test_pannello_senza_riferimenti_a_class_repository():
+    import panel
+    src = Path(panel.__file__).read_text(encoding="utf-8")
+    assert "class_repository" not in src
+    assert not hasattr(panel.PanelHandler, "_api_classifica")
+    assert not hasattr(panel.PanelHandler, "_api_class_timer")
+    assert not hasattr(panel.PanelHandler, "_post_reset_classifica")
+    assert not hasattr(panel.PanelHandler, "_post_class_timer")
 
 
 def test_class_report_ordina_per_media_errori_e_tempo(tmp_path):
@@ -751,13 +679,19 @@ def test_whisper_cache_progress_and_cancel(tmp_path, monkeypatch):
     sources.set_transcription_progress(None)
 
 
-def test_class_repository_pin_is_optional_but_checked():
-    from tools.class_repository import authorized
-    assert authorized("", None)
-    assert authorized(None, None)
-    assert not authorized("1234", None)
-    assert not authorized("1234", "wrong")
-    assert authorized("1234", "1234")
+
+def test_pin_docente_opzionale_ma_verificato(monkeypatch):
+    import panel
+    h = panel.PanelHandler.__new__(panel.PanelHandler)
+    h.headers = {}
+    monkeypatch.setitem(panel.CONFIG, "pin_docente", "")
+    assert h._teacher_allowed()
+    monkeypatch.setitem(panel.CONFIG, "pin_docente", "1234")
+    assert not h._teacher_allowed()
+    h.headers = {"X-Teacher-Pin": "wrong"}
+    assert not h._teacher_allowed()
+    h.headers = {"X-Teacher-Pin": "1234"}
+    assert h._teacher_allowed()
 
 
 def test_sources_support_pptx_epub_and_audio_dispatch(tmp_path):
@@ -844,7 +778,7 @@ def test_whisper_audio_transcription_reuses_model(tmp_path, monkeypatch):
 
 
 
-def test_whisper_cpp_il_cammino_felice_non_crassa():
+def test_whisper_cpp_il_cammino_felice_non_crassa(tmp_path):
     """whisper.cpp: dopo il loop il testo va restituito, non crashare.
 
     C'era un `finally: raise` nel _run: quando la trascrizione terminava
@@ -874,7 +808,7 @@ def test_whisper_cpp_il_cammino_felice_non_crassa():
     old = whisper_cpp.subprocess.Popen
     whisper_cpp.subprocess.Popen = finto_popen
     try:
-        testo = model._run(["whisper", "-of", "out"], Path("out"))
+        testo = model._run(["whisper", "-of", str(tmp_path / "out")], tmp_path / "out")
     finally:
         whisper_cpp.subprocess.Popen = old
     assert testo == "ciao mondo", (

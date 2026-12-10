@@ -21,7 +21,7 @@
 - `config.json`: `"porta": 8341`, `"lan_ip_fisso": "192.168.0.2"` → il box "Condividi in classe" mostra sempre `http://192.168.0.2:8341/`
 - Dopo ogni modifica a `config.json` o al codice: **chiudere TUTTI i server vecchi e rilanciare `AVVIA.bat`** (un processo vecchio sulla 8341 mostra la pagina vecchia)
 - Alla prima richiesta del firewall Windows: consentire Python
-- Il pannello ascolta su tutte le interfacce (`0.0.0.0`, verifica con `netstat -ano | findstr 8341`)
+- Per servire le lezioni sulla rete di classe il pannello va avviato con `LEZIONI_LAN=1` (bind `0.0.0.0`); senza, ascolta solo su `127.0.0.1` e dalla rete non si raggiunge nulla (verifica con `netstat -ano | findstr 8341`)
 - A casa (altra rete) il `.0.2` non esiste: usare l'IP del Wi-Fi di casa oppure svuotare `lan_ip_fisso` e riavviare (lì l'auto-rilevamento funziona)
 
 ## 4. Routine in classe
@@ -29,15 +29,15 @@
 2. PC: Wi-Fi su `IRC` + USB-Ethernet alla presa scolastica; `ipconfig` deve dare `192.168.0.2` sul Wi-Fi
 3. Avviare `AVVIA.bat`, verificare che esista la cartella `*_lesson` (generare le lezioni **a casa**: in classe senza internet non si generano)
 4. Studenti: Wi-Fi su `IRC` ("mantieni connessione" se chiede, dati mobili off per la prova), aprire `http://192.168.0.2:8341/`
-5. A fine percorso lo studente preme **"🏆 Invia alla classifica di classe"** (compare solo se ha svolto almeno 1 attività) e deve leggere "✓ Inviato in classifica!"
+5. (Classifica e timer di classe sono stati rimossi: il player non chiama il server. Il risultato resta nel report scaricabile dal pannello finale della lezione.)
 
 ## 5. Importante: come generare per la classe
-- **NON** spuntare "Genera come file HTML unico, senza cartella": cancella la cartella `*_lesson`, svuota l'hub e rompe la classifica
+- **NON** spuntare "Genera come file HTML unico, senza cartella" per l'uso in classe: cancella la cartella `*_lesson` e svuota l'hub
 - Il file `..._singola.html` serve solo per distribuire (download/email/Drive), non per l'uso col pannello
 
 ## 6. Fix già applicati al codice (non toccare)
-- `tools/player_template.py`: `window.LESSON_DIR` senza escaping HTML (era `&quot;` → SyntaxError); pulsante "🏁 Fine" ora scorre ai risultati; rimossi `1×` e `⏭`, aggiunto interruttore globale **🔊 Audio** nell'header
-- `panel.py` + `tools/common.py`: `lan_ip_fisso` in config; pulsanti "🗑 Svuota" per cronologia generazioni e classifica (`/api/clear_history`, `/api/reset_classifica`, solo localhost)
+- `tools/player_template.py`: `window.LESSON_DIR` senza escaping HTML (era `&quot;` → SyntaxError); pulsante "🏁 Fine" ora scorre ai risultati
+- `panel.py` + `tools/common.py`: `lan_ip_fisso` in config; pulsante "🗑 Svuota" per la cronologia generazioni (`/api/clear_history`, solo localhost)
 
 ## 7. Se qualcosa non va (diagnosi rapida)
 - `ping 192.168.0.1` OK ma pagina chiusa → usare `http://`, finestra anonima, VPN/proxy off, avviso certificato → "procedi comunque"

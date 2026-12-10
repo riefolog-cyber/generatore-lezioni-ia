@@ -48,7 +48,7 @@ def test_nessun_metodo_di_rotta_e_orfano():
     # metodi con contratto proprio, non passano dal dispatch generico
     propri = {"_post_api", "_post_settings", "_post_refresh_player",
               "_post_upload", "_post_cancel_queue", "_post_cancel_job",
-              "_post_clear_history", "_post_reset_classifica"}
+              "_post_clear_history"}
     orfani = set()
     for nome in dir(panel.PanelHandler):
         if not (nome.startswith("_api_") or nome.startswith("_post_")):
@@ -61,88 +61,59 @@ def test_nessun_metodo_di_rotta_e_orfano():
 
 
 # ------------------------------------------------------------------ guardie
-def test_la_classifica_richiede_il_pin_anche_dalla_rete():
-    """I dati degli studenti non devono essere visibili senza PIN docente."""
-    for path in ("/api/classifica", "/api/classifica_export"):
-        assert panel_routes.GET_ROUTES[path].guardia == panel_routes.PIN_CLASSE, (
-            f"{path} mostra i dati degli studenti: deve chiedere il PIN")
+
+def test_nessuna_rotta_per_classifica_o_timer():
+    """Classifica di classe e timer sincronizzato sono stati rimossi: il
+    player non chiama il server, quindi nessuna rotta deve esistere per loro."""
+    for tabella in (panel_routes.GET_ROUTES, panel_routes.POST_ROUTES):
+        for path in ("/api/classifica", "/api/classifica_export",
+                     "/api/reset_classifica", "/api/class_timer"):
+            assert path not in tabella, path
+    # e nessuna rotta chiede guardie speciali: tutto e' solo-localhost
+    assert all(r.guardia == panel_routes.LOCALHOST
+               for r in panel_routes.GET_ROUTES.values())
+    assert all(r.guardia == panel_routes.LOCALHOST
+               for r in panel_routes.POST_ROUTES.values())
 
 
-def test_tutte_le_altre_api_sono_riservate_a_localhost():
-    """Configurazione, filesystem e QR non escono mai sulla rete di classe.
 
-    Unica eccezione dichiarata: il timer di classe. E' l'orario di fine
-    dell'attivita', e senza leggerlo dalla rete il player dello studente non
-    puo' mostrare il conto alla rovescia (e il docente lo imposta dal pannello
-    sul suo PC, non dal telefono). Non contiene dati del docente ne' risultati
-    degli studenti: lo verifica `test_il_timer_pubblico_non_espone_nulla`.
-    """
+def test_tutte_le_api_sono_riservate_a_localhost():
+    """Configurazione, filesystem e QR non escono mai dal PC del docente:
+    lista chiusa, nessuna eccezione (classifica e timer rimossi)."""
     for path, rotta in panel_routes.GET_ROUTES.items():
-        if rotta.guardia in (panel_routes.PIN_CLASSE, panel_routes.PUBBLICA):
-            continue
-        assert rotta.guardia == panel_routes.LOCALHOST, f"{path} non è localhost-only"
+        assert rotta.guardia == panel_routes.LOCALHOST, f"{path} non e' localhost-only"
     for path, rotta in panel_routes.POST_ROUTES.items():
-        if rotta.guardia == panel_routes.PUBBLICA:
-            continue          # l'unica aperta alla rete: l'invio dello studente
-        assert rotta.guardia == panel_routes.LOCALHOST, f"{path} POST non è localhost-only"
+        assert rotta.guardia == panel_routes.LOCALHOST, f"{path} POST non e' localhost-only"
 
 
-def test_la_sole_api_pubblica_in_lettura_e_il_timer():
-    """Ogni GET pubblica in più significa un dato del docente sulla rete.
 
-    Elenco chiuso, non una lista di "quelli che mi sembrano innocui": aggiungere
-    una rotta pubblica deve far fallire questo test.
-    """
+def test_nessuna_api_pubblica_in_lettura():
     pubbliche = [p for p, r in panel_routes.GET_ROUTES.items()
                  if r.guardia == panel_routes.PUBBLICA]
-    assert pubbliche == ["/api/class_timer"], pubbliche
+    assert pubbliche == [], pubbliche
 
 
-def test_il_timer_pubblico_non_espone_nulla(tmp_path, monkeypatch):
-    """Il timer espone quattro numeri e basta: nessun dato del docente."""
+
+def test_timer_rimosso_dal_pannello_e_dal_modulo():
     import panel
     from tools import shared_lesson
-    monkeypatch.setattr(panel, "BASE", tmp_path)
-    lezione = tmp_path / "Prova_lesson"
-    lezione.mkdir()
-    (lezione / "index.html").write_text("x", encoding="utf-8")
-    shared_lesson.set_shared(tmp_path, "Prova_lesson")
-
-    catturato = {}
-
-    class FakeHandler(panel.PanelHandler):
-        def __init__(self):
-            pass
-
-        def _json(self, obj, code=200):
-            catturato.update(obj)
-
-    assert shared_lesson.set_timer(tmp_path, 15)["attivo"] is True
-    FakeHandler()._api_class_timer({})
-    assert set(catturato) == {"minuti", "scadenza", "attivo", "residuo"}
-    assert catturato["residuo"] > 0
-    # nessuna chiave che possa contenere un nome, un punteggio o un percorso
-    for k in catturato:
-        assert not any(x in k.lower() for x in ("nome", "stud", "punti", "path", "file"))
+    assert not hasattr(panel.PanelHandler, "_api_class_timer")
+    assert not hasattr(panel.PanelHandler, "_post_class_timer")
+    assert not hasattr(shared_lesson, "get_timer")
+    assert not hasattr(shared_lesson, "set_timer")
 
 
-def test_una_sola_rotta_e_aperta_alla_rete():
-    """L'invio del risultato dello studente è l'unica API aperta alla classe.
 
-    Ogni rotta pubblica in piu' significa dati del docente raggiungibili da
-    chiunque sia sulla rete Wi-Fi: il controllo che lo impedisce.
-    """
+def test_nessuna_rotta_aperta_alla_rete():
+    """Ogni rotta pubblica significherebbe dati del docente sulla Wi-Fi:
+    elenco chiuso (vuoto da quando classifica e timer sono stati rimossi)."""
     pubbliche = [p for p, r in panel_routes.POST_ROUTES.items()
                  if r.guardia == panel_routes.PUBBLICA]
-    assert pubbliche == ["/api/classifica"], pubbliche
+    assert pubbliche == [], pubbliche
     for tabella, nome in ((panel_routes.GET_ROUTES, "GET"),
                           (panel_routes.POST_ROUTES, "POST")):
         for path, rotta in tabella.items():
-            if rotta.guardia == panel_routes.PUBBLICA:
-                continue
-            assert rotta.guardia in (panel_routes.LOCALHOST,
-                                     panel_routes.PIN_CLASSE), \
-                f"{nome} {path}: guardia sconosciuta {rotta.guardia!r}"
+            assert rotta.guardia == panel_routes.LOCALHOST,                 f"{nome} {path}: guardia {rotta.guardia!r}"
 
 
 # ------------------------------------------------------------ rate limiting
@@ -185,21 +156,14 @@ def test_le_rotte_con_contratto_proprio_ricevono_il_parsed():
             assert len(posizionali) == 1, f"{path}: {nome} non deve ricevere argomenti"
 
 
-def test_nessuna_rotta_dichiarata_e_ignorata():
-    """Un path presente in una delle due liste non deve mancare nell'altra.
 
-    `reaudio` esiste in GET e in POST con lo stesso metodo. `/api/classifica` è
-    l'unica sovrapposizione con metodi diversi, ed è intenzionale: in GET mostra
-    la classifica al docente (con PIN), in POST riceve il risultato dello
-    studente (unica rotta pubblica). Sono le due sovrapposizioni legittime.
-    """
+def test_nessuna_rotta_dichiarata_e_ignorata():
+    """Un path presente in entrambe le liste deve chiamare lo stesso metodo."""
     get = panel_routes.declared("GET")
     post = panel_routes.declared("POST")
     for path in get & post:
         a, b = panel_routes.GET_ROUTES[path], panel_routes.POST_ROUTES[path]
-        if b.guardia == panel_routes.PUBBLICA:
-            assert a.guardia == panel_routes.PIN_CLASSE, (
-                f"{path}: in GET i dati sono protetti dal PIN")
-            continue
         assert a.method == b.method, f"{path}: GET e POST chiamano metodi diversi"
-    assert "/api/classifica" in post, "la POST della classifica (studente) deve esistere"
+    assert "/api/classifica" not in post and "/api/classifica" not in get
+
+

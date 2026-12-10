@@ -311,56 +311,53 @@ def test_player_lesson_dir_is_valid_js(tmp_path):
         '<script>window.LESSON_DIR = "La_Repubblica_14_Settembre_2026_lesson";</script>'
 
 
-def test_classifica_add_and_view(tmp_path, monkeypatch):
-    import panel
-    monkeypatch.setattr(panel, "CLASSIFICA_FILE", tmp_path / "classifica.json")
-    # La classifica e' la MEDIA di errori e tempo: Alice è più lenta ma sbaglia
-    # meno di Bob, e la media la mette davanti (indice più alto).
-    panel._classifica_add("X_lesson", "Alice", 8, 10, True, 6, 1)
-    panel._classifica_add("X_lesson", "Bob", 9, 10, True, 3, 5)
-    panel._classifica_add("X_lesson", "Alice", 9, 10, True, 5, 1)   # migliora il suo best
-    panel._classifica_add("Y_lesson", "Carl", 2, 10, False, 9, 7)
-    view = panel._classifica_view()
-    by = {c["lesson"]: c["rows"] for c in view["classifiche"]}
-    assert [r["studente"] for r in by["X_lesson"]] == ["Alice", "Bob"]
-    assert by["X_lesson"][0]["punti"] == 9
-    # l'indice tiene conto di entrambi i dati: 0 errori e 2 minuti -> 100
-    assert by["X_lesson"][0]["indice"] > by["X_lesson"][1]["indice"]
-    assert by["X_lesson"][0]["errori"] == 1
-    assert len(by["Y_lesson"]) == 1
 
-
-def test_classifica_ordina_per_media_errori_e_tempo(tmp_path, monkeypatch):
-    """La regola: indice = 100 - media(penalità errori, penalità tempo)."""
-    import panel
+def test_indice_report_media_errori_e_tempo():
+    """Formula del report di classe (tools/classifica_score.py, riusata da
+    tools/class_report.py): indice = 100 - media(penalita' errori, penalita' tempo)."""
     from tools import classifica_score
-    monkeypatch.setattr(panel, "CLASSIFICA_FILE", tmp_path / "classifica.json")
+    rows = [
+        {"studente": "Carl", "punti": 10, "totale": 10, "completata": True,
+         "tempo_min": 10, "errori": 0},
+        {"studente": "Alice", "punti": 6, "totale": 10, "completata": True,
+         "tempo_min": 2, "errori": 4},
+    ]
     # Carl: 0 errori in 10 minuti -> penalita' 0 e 100, indice 50.
     # Alice: 4 errori in 2 minuti  -> penalita' 100 e 20, indice 40.
-    # Vince Carl: l'assenza di errori non compensa da sola la lentezza, perche'
-    # i due dati pesano uguale nella media.
-    panel._classifica_add("Z_lesson", "Carl", 10, 10, True, 10, 0)
-    panel._classifica_add("Z_lesson", "Alice", 6, 10, True, 2, 4)
-    rows = {c["lesson"]: c["rows"] for c in panel._classifica_view()["classifiche"]}["Z_lesson"]
-    assert [(r["studente"], r["indice"]) for r in rows] == [("Carl", 50.0), ("Alice", 40.0)]
-    # chi non ha finito il percorso resta in coda, e non fa da termometro
-    panel._classifica_add("Z_lesson", "Dan", 1, 10, False, 1, 0)
-    rows = {c["lesson"]: c["rows"] for c in panel._classifica_view()["classifiche"]}["Z_lesson"]
-    assert rows[-1]["studente"] == "Dan"
+    ranked = classifica_score.ordina(classifica_score.punta(rows))
+    assert [(r["studente"], r["indice"]) for r in ranked] == [("Carl", 50.0), ("Alice", 40.0)]
     assert classifica_score.indice(0, 0, 0, 0) == 100.0
-    # la classe vuota non deve dividere per zero
     assert classifica_score.punta([]) == []
+    assert classifica_score.ordina([]) == []
 
 
-def test_classifica_reset_and_history_clear(tmp_path, monkeypatch):
-    import panel
-    monkeypatch.setattr(panel, "CLASSIFICA_FILE", tmp_path / "classifica.json")
-    monkeypatch.setattr(panel, "HISTORY_FILE", tmp_path / "job_history.json")
-    panel._classifica_add("X_lesson", "Alice", 8, 10, True, 4)
-    panel._history_append("generazione", "prova", True, 1.5)
-    assert panel._classifica_view()["classifiche"]
-    panel._classifica_reset()
-    panel._history_clear()
-    assert panel._classifica_view() == {"classifiche": []}
+
+def test_indice_incompleti_in_coda_e_best_per_studente():
+    """Chi non ha finito resta in coda e non fa da termometro; di ogni
+    studente conta il tentativo migliore."""
+    from tools import classifica_score
+    rows = [
+        {"studente": "Dan", "punti": 1, "totale": 10, "completata": False,
+         "tempo_min": 1, "errori": 0},
+        {"studente": "Eva", "punti": 5, "totale": 10, "completata": True,
+         "tempo_min": 5, "errori": 3},
+        {"studente": "Eva", "punti": 9, "totale": 10, "completata": True,
+         "tempo_min": 4, "errori": 1},
+    ]
+    ranked = classifica_score.ordina(classifica_score.punta(rows))
+    assert ranked[-1]["studente"] == "Dan"
+    eva = [r for r in ranked if r["studente"] == "Eva"]
+    assert len(eva) == 1 and eva[0]["punti"] == 9
+
+
+
+def test_history_clear_svuota_la_cronologia(tmp_path, monkeypatch):
     import json as _j
+    import panel
+    monkeypatch.setattr(panel, "HISTORY_FILE", tmp_path / "job_history.json")
+    panel._history_append("generazione", "prova", True, 1.5)
+    assert len(_j.loads((tmp_path / "job_history.json").read_text(encoding="utf-8"))) == 1
+    panel._history_clear()
     assert _j.loads((tmp_path / "job_history.json").read_text(encoding="utf-8")) == []
+
+

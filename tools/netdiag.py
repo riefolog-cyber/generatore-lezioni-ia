@@ -99,10 +99,9 @@ def diagnose(port=None):
         "deps": {},
         "ok": bool(primario),
     }
-    for mod in ("docx", "edge_tts", "pypdf", "youtube_transcript_api"):
+    for mod in ("docx", "pypdf", "youtube_transcript_api"):
         # find_spec e non __import__: verificare la presenza di una libreria non
-        # deve eseguirla. edge_tts da sola costava ~1,1 s a import e la
-        # diagnostica viene aperta proprio quando qualcosa non va.
+        # deve eseguirla, e la diagnostica viene aperta quando qualcosa non va.
         try:
             out["deps"][mod] = importlib.util.find_spec(mod) is not None
         except (ImportError, ValueError):

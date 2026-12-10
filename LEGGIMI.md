@@ -153,12 +153,9 @@ config.json          llm_url, llm_model, llm_api_key (opzionale), theme,
                      llm_modelli_fallback, llm_max_tokens, llm_timeout,
                      llm_deadline, llm_parallel, llm_cache_attivita
 rigenera_player.py   riscrive il player (grafica e script) delle lezioni già
-                     generate, senza toccare audio o contenuti. Serve dopo un
+                     generate, senza toccare i contenuti. Serve dopo un
                      aggiornamento del player: nel pannello c'è il pulsante
                      «Aggiorna il player», altrimenti da riga di comando.
-generatore-lezioni-mappa.html   mappa interattiva del sistema (Archify):
-                     apri nel browser per esplorare componenti e percorsi
-generatore-lezioni-mappa.json   sorgente dell'IR per rigenerare la mappa
 requirements.txt     python-docx, pypdf, richieste HTTP
 requirements.lock    versioni esatte testate (pip install -r requirements.lock)
 requirements-extra.txt  pypdf, YouTube e faster-whisper (audio locale)
