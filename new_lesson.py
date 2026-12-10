@@ -2401,12 +2401,46 @@ def preview_from_source(path, out_name=None, no_cache=False, profilo=None):
 NINE_ROUTER_START_TIMEOUT = 90
 
 
+def _find_node():
+    """Trova l'eseguibile di Node.js anche quando NON è nel PATH.
+
+    Su questa macchina `node` non risulta in PATH (il `where node` di cmd e'
+    vuoto): il vecchio codice restituiva ["node", cli.js] alla cieca e
+    Popen moriva con WinError 2, quindi l'avvio automatico di 9router non
+    e' MAI partito davvero — la generazione ricadeva in "struttura ridotta".
+    Ordine: PATH, installazione standard, Node impacchettato dentro le app
+    desktop in %LOCALAPPDATA%\Programs (es. risorse di un'altra app).
+    """
+    import os
+    trovato = shutil.which("node")
+    if trovato:
+        return trovato
+    candidati = []
+    pf = os.environ.get("ProgramFiles", "")
+    if pf:
+        candidati.append(Path(pf) / "nodejs" / "node.exe")
+    la = os.environ.get("LOCALAPPDATA", "")
+    if la:
+        base = Path(la) / "Programs"
+        candidati.append(base / "nodejs" / "node.exe")
+        if base.is_dir():
+            candidati += sorted(base.glob("*/resources/node/node.exe"))
+            candidati += sorted(base.glob("*/node.exe"))
+    for c in candidati:
+        if c.exists():
+            return str(c)
+    return None
+
+
 def _find_9router_cli():
     import os
     appdata = os.environ.get("APPDATA", "")
     js = Path(appdata) / "npm" / "node_modules" / "9router" / "cli.js"
     if js.exists():
-        return ["node", str(js)]
+        node = _find_node()
+        # Senza Node la CLI non parte: meglio None (messaggio chiaro in
+        # start_9router) che un ["node", ...] destinato a WinError 2.
+        return [node, str(js)] if node else None
     exe = shutil.which("9router")
     if exe:
         return [exe]
@@ -2416,7 +2450,7 @@ def _find_9router_cli():
 def start_9router():
     cmd = _find_9router_cli()
     if not cmd:
-        print("  ⚠ Comando 9router non trovato: avvialo manualmente (comando: 9router)")
+        print("  ⚠ 9router o Node.js non trovati: installa Node.js (nodejs.org) e avvialo manualmente (comando: 9router)")
         return False
     flags = ["-n", "--skip-update", "-t"]
     # NB: niente `shell=True`. Su Windows con shell=True la lista viene

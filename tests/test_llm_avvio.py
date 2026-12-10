@@ -117,6 +117,62 @@ def test_start_9router_segnala_se_non_trova_la_cli(monkeypatch, capsys):
     assert "9router" in capsys.readouterr().out
 
 
+def test_find_node_anche_fuori_dal_path(monkeypatch, tmp_path):
+    """Regressione: su questa macchina `node` non e' nel PATH, quindi
+    _find_9router_cli restituiva ["node", cli.js] alla cieca e Popen moriva
+    con WinError 2: l'avvio automatico di 9router non partiva mai. Ora
+    _find_node() cerca anche l'installazione standard e il Node impacchettato
+    nelle app in %LOCALAPPDATA%\Programs."""
+    monkeypatch.setattr(new_lesson.shutil, "which", lambda _x: None)
+    pf = tmp_path / "Program Files"
+    node_std = pf / "nodejs" / "node.exe"
+    node_std.parent.mkdir(parents=True)
+    node_std.touch()
+    monkeypatch.setenv("ProgramFiles", str(pf))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "vuoto"))
+    assert new_lesson._find_node() == str(node_std)
+
+    # Via la standard: deve trovare il Node impacchettato in un'app desktop.
+    node_std.unlink()
+    app_node = (tmp_path / "vuoto" / "Programs" / "qualche-app" / "resources"
+                / "node" / "node.exe")
+    app_node.parent.mkdir(parents=True)
+    app_node.touch()
+    assert new_lesson._find_node() == str(app_node)
+
+
+def test_find_9router_cli_usa_il_node_trovato(monkeypatch, tmp_path):
+    """Con cli.js presente e Node fuori dal PATH, il comando deve usare il
+    percorso assoluto di node.exe — altrimenti Popen fallisce (WinError 2)."""
+    monkeypatch.setattr(new_lesson.shutil, "which", lambda _x: None)
+    pf = tmp_path / "Program Files"
+    node_exe = pf / "nodejs" / "node.exe"
+    node_exe.parent.mkdir(parents=True)
+    node_exe.touch()
+    monkeypatch.setenv("ProgramFiles", str(pf))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "vuoto"))
+    appdata = tmp_path / "Roaming"
+    cli = appdata / "npm" / "node_modules" / "9router" / "cli.js"
+    cli.parent.mkdir(parents=True)
+    cli.touch()
+    monkeypatch.setenv("APPDATA", str(appdata))
+    assert new_lesson._find_9router_cli() == [str(node_exe), str(cli)]
+
+
+def test_find_9router_cli_senza_node_non_inventa_comandi(monkeypatch, tmp_path):
+    """cli.js presente ma nessun Node da nessuna parte: None, non ["node", ...].
+    start_9router stampa allora l'avviso chiaro invece di un WinError 2."""
+    monkeypatch.setattr(new_lesson.shutil, "which", lambda _x: None)
+    monkeypatch.setenv("ProgramFiles", str(tmp_path / "pf-vuoto"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "la-vuoto"))
+    appdata = tmp_path / "Roaming"
+    cli = appdata / "npm" / "node_modules" / "9router" / "cli.js"
+    cli.parent.mkdir(parents=True)
+    cli.touch()
+    monkeypatch.setenv("APPDATA", str(appdata))
+    assert new_lesson._find_9router_cli() is None
+
+
 # ------------------------------------------------------------------ cache LLM
 def test_cache_prune_tiene_il_limite_e_cancella_le_piu_vecchie(monkeypatch, tmp_path):
     """Il prune deve (a) non cancellare nulla sotto il limite, (b) ridurre

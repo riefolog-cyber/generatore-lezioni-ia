@@ -3,6 +3,7 @@ chcp 65001 >nul
 set PYTHONUTF8=1
 title Generatore lezioni - Pannello di controllo
 cd /d "%~dp0"
+if exist "%ProgramFiles%\nodejs\node.exe" set "PATH=%ProgramFiles%\nodejs;%PATH%"
 python --version >nul 2>&1
 if errorlevel 1 (
   echo ERRORE: Python non trovato nel PATH. Installa Python 3.10+ da python.org

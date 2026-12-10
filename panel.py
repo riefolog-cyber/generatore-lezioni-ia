@@ -1509,6 +1509,31 @@ def main():
         pass
     handler = functools.partial(PanelHandler, directory=str(BASE))
     httpd = http.server.ThreadingHTTPServer((host, port), handler)
+    # 9router in secondo piano: se il pannello parte e il router LLM locale
+    # e' spento, avvialo ora (non al momento della generazione, quando
+    # l'attesa si somma ai tempi di build). Solo per URL locale: con un
+    # router remoto non c'e' niente da avviare su questo PC.
+    def _avvia_router_locale():
+        try:
+            import new_lesson
+            from urllib.parse import urlparse
+            host_url = urlparse(new_lesson.LLM_URL).hostname or ""
+            if host_url not in ("localhost", "127.0.0.1", "::1"):
+                return
+            if new_lesson.llm_reachable():
+                _log("9router già attivo: lezioni complete disponibili.")
+                return
+            _log("9router non in esecuzione: lo avvio in secondo piano…")
+            if new_lesson.ensure_llm(timeout=90):
+                _log("✓ 9router avviato: lezioni complete disponibili.")
+            else:
+                _log("○ 9router non disponibile: lezioni in modalità ridotta "
+                     "(avvialo a mano con: 9router).")
+        except Exception as e:  # noqa: BLE001 - il pannello deve partire comunque
+            _log(f"○ avvio automatico di 9router non riuscito: {e}")
+
+    threading.Thread(target=_avvia_router_locale, daemon=True,
+                     name="avvio-9router").start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
