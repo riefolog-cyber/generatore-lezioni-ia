@@ -128,42 +128,6 @@ def test_trova_l_errore_mostra_presto_il_suggerimento():
     assert "tentativo" in js, "manca il resoconto dei tentativi"
 
 
-def test_il_pulsante_classifica_e_in_evidenza():
-    """L'invio alla classifica non puo' passare inosservato.
-
-    Era un bottone grigio identico a 'CSV' e 'Stampa', quindi lo studente
-    chiudeva la lezione senza sapere che il risultato andava inviato.
-    """
-    from player_assets import base_css, main_js
-    js, css = main_js(), base_css()
-    assert "sendbtn" in js, "il bottone deve avere una classe dedicata"
-    assert "sendrow" in js
-    assert ".sendrow .sendbtn" in css
-    # a piena larghezza e colorato, non grigio come gli export
-    blocco = css.split(".sendrow .sendbtn {")[1].split("}")[0]
-    assert "width: 100%" in blocco
-    assert "linear-gradient(135deg, var(--accent)" in blocco
-
-
-def test_il_pulsante_classifica_compare_senza_attivita_svolte():
-    """Il bottone che conclude il percorso non puo' sparire.
-
-    Era dentro il ramo `if (done > 0)` degli export: con zero attivita'
-    svolte non compariva, e lo studente non aveva piu' modo di inviare il
-    risultato al docente.
-    """
-    from player_assets import main_js
-    js = main_js()
-    ramo = js.split("if (done > 0) {")[1]
-    # primo blocco chiuso del ramo: deve contenere SOLO l'export
-    primo = ramo.split("\n  }")[0]
-    assert "sendrow" not in primo, (
-        "il bottone classifica e' ancora dentro il ramo done > 0: sparisce "
-        "quando lo studente non ha svolto attivita'")
-    assert "sendrow" in js, "il bottone classifica deve esistere comunque"
-
-
-
 def test_final_exam_limit():
     mods = [_mod(f"M{i}") for i in range(7)]
     exam = build_final_exam(mods)
@@ -259,42 +223,20 @@ def test_classificazione_check_and_slides():
 
 
 def test_classifica_validation_and_handout(tmp_path):
-    slides = [{"title": "Classifica", "audio": "./assets/audio/narration-01.mp3",
-               "duration": 3.0, "caption": "./assets/captions/narration-01.vtt",
-               "words": [[0, 1, "x"]],
+    slides = [{"title": "Classifica",
                "blocks": [{"classifica": {"cats": ["A", "B"],
                                           "items": [{"t": "x1", "cat": 0},
                                                     {"t": "x2", "cat": 1},
                                                     {"t": "x3", "cat": 0},
                                                     {"t": "x4", "cat": 1}]}}]}]
     out = tmp_path / "L2_lesson"
-    (out / "assets" / "audio").mkdir(parents=True)
-    (out / "assets" / "captions").mkdir(parents=True)
+    out.mkdir()
     (out / "index.html").write_text("<html></html>", encoding="utf-8")
     (out / "lesson-data.js").write_text("window.LESSON_DATA = {};", encoding="utf-8")
-    (out / "assets" / "audio" / "narration-01.mp3").write_bytes(b"\x00" * 2048)
-    (out / "assets" / "captions" / "narration-01.vtt").write_text(
-        "WEBVTT\n\n1\n00:00:00,000 --> 00:00:01,000\nx", encoding="utf-8")
     from common import validate_lesson
     ok, errs, stats = validate_lesson(out, slides)
     assert ok, errs
     assert stats["classifica"] == 1
-
-
-def test_voci_alternate_config_and_choice():
-    import new_lesson
-    assert hasattr(new_lesson, "voice_for_text")
-    v = new_lesson.voice_for_text("Qual è la capitale? Verifica le tue conoscenze.")
-    assert v in (new_lesson.EDGE_VOICE, new_lesson.EDGE_VOICE_Q or new_lesson.EDGE_VOICE)
-    # con voce domande configurata, il testo con "?" la usa
-    old, oldq = new_lesson.EDGE_VOICE, new_lesson.EDGE_VOICE_Q
-    try:
-        new_lesson.EDGE_VOICE, new_lesson.EDGE_VOICE_Q = "V-Narr", "V-Dom"
-        assert new_lesson.voice_for_text("Che cosa significa?") == "V-Dom"
-        assert new_lesson.voice_for_text("Ora un gioco: giudica se è vero.") == "V-Dom"
-        assert new_lesson.voice_for_text("Ripassiamo insieme il concetto.") == "V-Narr"
-    finally:
-        new_lesson.EDGE_VOICE, new_lesson.EDGE_VOICE_Q = old, oldq
 
 
 def test_player_contains_new_features(tmp_path):
@@ -305,8 +247,8 @@ def test_player_contains_new_features(tmp_path):
     js = (out / "main.js").read_text(encoding="utf-8")
     html = (out / "index.html").read_text(encoding="utf-8")
     css = (out / "main.css").read_text(encoding="utf-8")
-    # F1: invio classifica
-    assert "LESSON_DIR" in html and "/api/classifica" in js
+    # nessuna chiamata al server: la lezione e' un file autonomo
+    assert "/api/classifica" not in js and "sendbtn" not in js
     # F3: attività classifica
     assert "blockClassify" in js and "clzone" in css
     # F4: mappa del percorso

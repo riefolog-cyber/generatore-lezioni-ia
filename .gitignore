@@ -37,6 +37,9 @@ archivio_backup/
 # redirect stderr dei processi avviati in background (vuoti)
 *.err
 
+# preferenze locali dell'editor
+.vscode/
+
 # lezioni generate (rigenerabili dal codice) e materiali di partenza
 *_lesson/
 *.docx

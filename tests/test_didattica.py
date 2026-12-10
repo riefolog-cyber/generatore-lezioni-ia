@@ -8,7 +8,6 @@ esce formalmente valida ma practically rotta:
   - `_modulo_ha` / `_extra_keys`: la rotazione deve usare le attività che
     l'LLM ha davvero prodotto, e variare fra moduli;
   - `build_final_exam`: l'esame non deve ripetere le domande già poste;
-  - `vtt_ts`: timestamp WebVTT arrotondati che producevano `00:00:60,000`;
   - `dumps_js`: U+2028/U+2029 rendevano lesson-data.js non parsabile.
 """
 import sys
@@ -425,30 +424,6 @@ def test_esame_opzioni_brevi_e_corretta_presente():
     opts = esame[0]["opzioni"]
     assert sum(1 for o in opts if o["ok"]) == 1, "esattamente una corretta"
     assert len(opts) <= 4
-
-
-# --------------------------------------------------------------------- vtt_ts
-@pytest.mark.parametrize("sec,atteso", [
-    (0, "00:00:00,000"),
-    (1.5, "00:00:01,500"),
-    (59.9995, "00:01:00,000"),      # il caso che produceva 00:00:60,000
-    (59.99949, "00:00:59,999"),
-    (3599.9999, "01:00:00,000"),
-    (3600, "01:00:00,000"),
-    (86399.999, "23:59:59,999"),
-])
-def test_vtt_ts_always_valid(sec, atteso):
-    """`f"{ss:06.3f}"` arrotondava e poteva produrre 00:00:60,000, che non
-    e' un timestamp WebVTT valido: il cue veniva scartato dal browser."""
-    ts = nl.vtt_ts(sec)
-    assert ts == atteso
-    assert int(ts[6:8]) < 60, f"secondi fuori range: {ts}"
-    assert int(ts[3:5]) < 60, f"minuti fuori range: {ts}"
-
-
-def test_vtt_ts_gestisce_negativi_e_grandi():
-    assert nl.vtt_ts(-5) == "00:00:00,000"
-    assert nl.vtt_ts(36000) == "10:00:00,000"
 
 
 # ------------------------------------------------------------------ dumps_js

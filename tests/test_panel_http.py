@@ -139,16 +139,16 @@ def test_pin_vuoto_non_blocca_il_pannello(server, monkeypatch):
     "a\\b",
     "x\x00y",
 ])
-def test_reaudio_e_export_single_bloccano_traversal(server, lesson):
+def test_export_single_blocca_traversal(server, lesson):
     """prima: `lesson = BASE / name` senza alcuna validazione."""
     import urllib.parse
-    for path in ("/api/reaudio", "/api/export_single"):
-        status, _ = _req(server, "GET", f"{path}?lesson={urllib.parse.quote(lesson)}")
-        assert status == 400, f"{path} ha accettato {lesson!r}"
+    status, _ = _req(server, "GET",
+                     f"/api/export_single?lesson={urllib.parse.quote(lesson)}")
+    assert status == 400, f"export_single ha accettato {lesson!r}"
 
 
 def test_lesson_inesistente_rifiutata(server):
-    status, _ = _req(server, "GET", "/api/reaudio?lesson=NonEsiste_lesson")
+    status, _ = _req(server, "GET", "/api/export_single?lesson=NonEsiste_lesson")
     assert status == 400
 
 

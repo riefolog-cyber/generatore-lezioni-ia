@@ -546,7 +546,7 @@ def _deps():
     def have(m):
         # find_spec e NON __import__: chiedere "e' installata?" non deve
         # eseguire la libreria. Con __import__ questo helper costava ~1,5 s
-        # (edge_tts da sola ~1,1 s), e _deps sta dentro _state(), quindi il
+        # (importare i moduli pesa), e _deps sta dentro _state(), quindi il
         # costo ricadeva su ogni snapshot freddo del pannello: all'avvio e a
         # ogni invalidazione della cache (upload, generazione), cioe' proprio
         # quando il docente sta aspettando. find_spec risponde in microsecondi
@@ -578,8 +578,7 @@ def _deps():
             return False
     return {
         "python_docx": have("docx"),
-        "edge_tts": have("edge_tts"),
-        "pypdf": have("pypdf"),
+            "pypdf": have("pypdf"),
         "youtube_transcript_api": have("youtube_transcript_api"),
         # chiave generica: il pannello non deve sapere quale backend sia in uso,
         # solo se la trascrizione è possibile
@@ -663,45 +662,12 @@ def _state():
         "max_upload_mb": MAX_UPLOAD_MB,
         "pipeline_stantia": _pipeline_mtime() != _PIPELINE_MTIME_START,
         "config": {k: CONFIG.get(k) for k in
-                   ("theme", "voice", "edge_voice", "edge_rate",
-                    "llm_model", "num_moduli_min", "num_moduli_max",
+                   ("theme", "llm_model", "num_moduli_min", "num_moduli_max",
                     "profilo_durata", "profilo_livello", "profilo_obiettivo",
                     "whisper_model")},
-        "voices": EDGE_VOICES,
     }
     _STATE_CACHE.update(at=now, data=data)
     return data
-
-
-EDGE_VOICES = [
-    "it-IT-GiuseppeMultilingualNeural",
-    "it-IT-IsabellaNeural",
-    "it-IT-DiegoNeural",
-    "it-IT-ElsaNeural",
-]
-_VOICES_CACHE = {"at": 0.0, "names": None}
-
-
-def _edge_voices_live():
-    """Lista voci it-IT dal servizio (cache 1h), fallback alla lista statica."""
-    if _VOICES_CACHE["names"] and time.time() - _VOICES_CACHE["at"] < 3600:
-        return _VOICES_CACHE["names"]
-    try:
-        import asyncio
-        import edge_tts
-
-        async def _list():
-            return await edge_tts.list_voices()
-
-        vs = asyncio.run(_list())
-        names = sorted(v["ShortName"] for v in vs
-                       if str(v.get("Locale", "")).startswith("it"))
-        if names:
-            _VOICES_CACHE.update(at=time.time(), names=names)
-            return names
-    except Exception:
-        pass
-    return list(EDGE_VOICES)
 
 
 def _loopback(handler):
@@ -815,10 +781,6 @@ class PanelHandler(_RangeHandler):
     def _api_logs_download(self, query):
         return self._logs_download()
 
-    def _api_voices(self, query):
-        return self._json({"voices": _edge_voices_live(),
-                           "current": CONFIG.get("edge_voice")})
-
     def _api_lesson_data(self, query):
         return self._lesson_data(query)
 
@@ -843,9 +805,6 @@ class PanelHandler(_RangeHandler):
             _flog(f"class_timer GET: {e}")
             return self._json({"minuti": 0, "scadenza": 0, "attivo": False,
                                "residuo": 0})
-
-    def _api_reaudio(self, query):
-        return self._start_reaudio(query)
 
     def _api_log(self, query):
         s = _JOBS.snapshot()          # copia coerente sotto lock
@@ -1193,21 +1152,6 @@ class PanelHandler(_RangeHandler):
         _invalidate_lessons_cache()
         self._json({"ok": True, "slides": n})
 
-    def _start_reaudio(self, query):
-        name = query.get("lesson", [None])[0] or ""
-        try:
-            lesson = self._check_lesson(name)
-        except ValueError as e:
-            self._json({"ok": False, "error": str(e)}, 400)
-            return
-        import new_lesson
-        started, queued = start_job(lambda: new_lesson.regen_audio_lesson(str(lesson)),
-                       "rigenerazione audio", name)
-        if not started:
-            self._json({"started": False, "reason": "Coda piena (5 job): attendi la fine."}, 409)
-            return
-        self._json({"started": True, "queued": queued})
-
     def _export_single(self, query):
         name = query.get("lesson", [None])[0] or ""
         try:
@@ -1335,82 +1279,7 @@ class PanelHandler(_RangeHandler):
                                       "ok": "Esatto!", "ko": "Rileggi e riprova."}})
             new_lesson.save_lesson(str(out), payload)
         _invalidate_lessons_cache()
-        self._json({"ok": True, "narration_changed": narration_changed,
-                    "warning": ("Testo narrazione modificato: l'audio è invariato. "
-                                "Usa «Rigenera audio slide» per riallinearlo."
-                                if narration_changed else "")})
-
-    def _reaudio_slide(self, query):
-        name = query.get("lesson", [None])[0] or ""
-        try:
-            index = int(query.get("index", [-1])[0])
-        except Exception:
-            index = -1
-        lesson = self._check_lesson(name)
-        ok = start_job(lambda: self._do_reaudio_slide(str(lesson), index),
-                       "audio slide", f"{lesson.name}#{index}")
-        if not ok[0]:
-            self._json({"started": False, "reason": "Coda piena."}, 409)
-            return
-        self._json({"started": True, "queued": ok[1]})
-
-    @staticmethod
-    def _do_reaudio_slide(lesson, index):
-        import new_lesson
-        dur, engine = new_lesson.regen_slide_audio(lesson, index)
-        _log(f"✔ slide {index + 1} audio rigenerato [{engine}] {dur:.1f}s")
-        _invalidate_lessons_cache()
-
-    def _tts_preview(self):
-        data = self._read_json_body()
-        text = str(data.get("text") or "").strip()[:500]
-        if not text:
-            raise ValueError("Testo vuoto (max 500 caratteri)")
-        voice = str(data.get("voice") or CONFIG.get("edge_voice"))
-        if voice not in _edge_voices_live() and voice not in EDGE_VOICES:
-            raise ValueError(f"Voce non supportata ({voice or 'vuota'}): "
-                             "selezionane una dal menu e ricarica la pagina se è vuoto")
-        rate = str(data.get("rate") or CONFIG.get("edge_rate", "-4%"))
-        if not re.fullmatch(r"-?\d+%", rate):
-            raise ValueError("Rate non valido (es. -4%)")
-        try:
-            import asyncio
-            import edge_tts
-            mp3 = bytearray()
-
-            async def _run():
-                comm = edge_tts.Communicate(text, voice, rate=rate)
-                async for chunk in comm.stream():
-                    if chunk["type"] == "audio":
-                        mp3.extend(chunk["data"])
-                    if len(mp3) > 2 * 1024 * 1024:
-                        break
-
-            asyncio.run(_run())
-        except Exception as e:  # noqa: BLE001
-            cause = str(e)[:150] or type(e).__name__
-            _log(f"✗ anteprima voce fallita [{voice}]: {cause}")
-            _flog(f"tts_preview 502 | [{voice}] {rate} | {cause}")
-            body = json.dumps({"ok": False,
-                               "error": f"Sintesi vocale fallita: {cause}. "
-                                        "Controlla la connessione verso Microsoft."},
-                              ensure_ascii=False).encode("utf-8")
-            self.send_response(502)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            return
-        if len(mp3) < 1000:
-            _log("✗ anteprima voce: audio vuoto restituito dal servizio")
-            self._json({"ok": False, "error": "Sintesi fallita: audio vuoto, riprova."}, 502)
-            return
-        body = bytes(mp3)
-        self.send_response(200)
-        self.send_header("Content-Type", "audio/mpeg")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        self._json({"ok": True, "narration_changed": narration_changed})
 
     # -- upload materiale -------------------------------------------------------
     def _max_body_bytes(self):
@@ -1622,9 +1491,6 @@ class PanelHandler(_RangeHandler):
     def _post_delete_slide(self):
         return self._delete_slide()
 
-    def _post_reaudio(self, query):
-        return self._start_reaudio(query)
-
     def _post_lesson_action(self):
         data = self._read_json_body()
         return self._lesson_action(str(data.get("action") or ""), data)
@@ -1637,12 +1503,6 @@ class PanelHandler(_RangeHandler):
         except Exception as e:  # noqa: BLE001
             _flog(f"save_slide 400 | {e}")
             raise
-
-    def _post_reaudio_slide(self, query):
-        return self._reaudio_slide(query)
-
-    def _post_tts_preview(self):
-        return self._tts_preview()
 
     def _post_upload(self, parsed):
         """L'upload ha un contratto proprio: 413 se il file supera il limite."""
@@ -1826,7 +1686,7 @@ def main():
             return False
 
     if not have("docx"):
-        print("Installo le dipendenze mancanti (python-docx, edge-tts)…")
+        print("Installo le dipendenze mancanti (python-docx)…")
         subprocess.run([sys.executable, "-m", "pip", "install", "-r",
                         str(BASE / "requirements.txt")], check=False)
 

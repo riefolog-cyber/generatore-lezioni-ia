@@ -165,7 +165,7 @@ def test_panel_qr_is_clickable_and_fullscreen():
     assert 'id="qrOv"' in html and 'id="qrOvImg"' in html
     assert "$('#lanQr').onclick = openQrFullscreen;" in html
     assert "e.key === 'Escape'" in html
-    assert 'width:min(88vmin,760px)' in html
+    assert 'width:min(88vmin,720px)' in html
     # QR grande + cache-buster (niente QR vecchi se cambia l'IP)
     assert 'scale=8&url=' in html
     # avviso rete: spiega quale IP usare quando ce ne sono due
@@ -308,32 +308,6 @@ def test_timer_sopravvive_a_lezione_nessuna_o_valori_strani(tmp_path):
         assert "fuori range" in str(e)
     # e il timer corrente resta intatto dopo il rifiuto
     assert shared_lesson.get_timer(tmp_path)["scadenza"] == 0
-
-
-def test_il_player_mostra_il_timer_di_classe():
-    """Il conto alla rovescia deve comparire sulla pagina dello studente."""
-    import inspect
-    from tools import player_template
-
-    src = player_template._js()
-    assert "avviaTimerClasse" in src and "setClassEndsAt" in src
-    # legge la scadenza dal server e la ricalcola da solo: il conteggio non
-    # dipende da una richiesta al secondo
-    assert "/api/class_timer" in src
-    assert "setInterval(paintClassTimer, 1000)" in src
-    # scaduto NON blocca il percorso: resta un avviso
-    assert "Tempo scaduto" in src
-    assert "il percorso resta aperto" in src
-
-    src_html = inspect.getsource(player_template.write_player)
-    assert 'id="classTimer"' in src_html
-    assert 'id="classTimerBanner"' in src_html
-
-    # il CSS deve distinguerlo dal timer d'esame e tenerlo visibile su telefono
-    css = player_template._css(dict(player_template.THEMES['dark'], accent="#808080",
-                                    accent2="#808080", accentink="#ffffff"))
-    assert "#classTimer" in css and "#classTimerBanner" in css
-    assert "header #classTimer.hchip" in css
 
 
 def test_netdiag_returns_panel_fields():
@@ -583,7 +557,6 @@ def test_lezione_incompleta_non_blocca_la_rigenerazione(tmp_path, monkeypatch):
 
     monkeypatch.setattr(nl, "BASE", tmp_path)
     monkeypatch.setattr(nl, "PROGRESS_FILE", tmp_path / ".progress.json")
-    monkeypatch.setattr(nl, "generate_audio", lambda out, slides: (0, {}))
     monkeypatch.setattr(nl, "extract_source",
                         lambda src: {"title": "Alpha",
                                      "sections": [{"heading": "Uno",
@@ -637,7 +610,6 @@ def test_piu_fonti_producono_una_sola_lezione(tmp_path, monkeypatch):
 
     monkeypatch.setattr(nl, "BASE", tmp_path)
     monkeypatch.setattr(nl, "PROGRESS_FILE", tmp_path / ".progress.json")
-    monkeypatch.setattr(nl, "generate_audio", lambda out, slides: (0, {}))
 
     def fake_extract(src):
         if "a.example" in src:

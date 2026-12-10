@@ -12,23 +12,22 @@ Uso:
   python new_lesson.py build <file.docx> --no-cache  # salta la cache LLM (nuovi contenuti)
   python new_lesson.py build <file.docx> --single  # SOLO file HTML unico (senza cartella)
   python new_lesson.py build <file.docx> --single --keep-folder  # file unico + cartella
-  python new_lesson.py preview <file|URL>       # anteprima struttura (nessun audio)
-  python new_lesson.py reaudio <cartella_lesson>  # rigenera audio/VTT/player (senza LLM)
+  python new_lesson.py preview <file|URL>       # anteprima struttura (senza LLM)
 
 Flusso di build:
   1. estrae il contenuto dalla fonte (docx/pdf/txt/md/html/URL/YouTube)
   2. 9router (LLM) struttura il materiale in moduli, quiz e abbinamenti (JSON)
      con retry su più modelli; fallback strutturale senza LLM
   3. costruisce le SLIDE della lezione: ogni slide ha DENTRO la sua narrazione,
-     così l'audio è sempre sincronizzato con il passaggio mostrato
-  4. genera audio neurale edge-tts (cache, fallback Piper, loudness
-     normalizzata via ffmpeg) + sottotitoli VTT sincronizzati
-     con word boundary reali e durate misurate (ffprobe)
-  5. scrive il player autogenerato (player_template.py: tema e palette si
+     che resta come testo da leggere (📖 Spiegazione)
+  4. scrive il player autogenerato (player_template.py: tema e palette si
      adattano a config/theme e al titolo — nessuna cartella template_player)
-  6. valida il pacchetto e scrive report.html
+  5. valida il pacchetto e scrive report.html
 
-Configurazione (config.json): llm_url, llm_model, voice, theme, porta.
+Nessuna sintesi vocale: la lezione è di testo, si apre come UN file HTML e
+non richiede server, rete di classe, timer o classifica.
+
+Configurazione (config.json): llm_url, llm_model, theme, porta.
 """
 from concurrent.futures import ThreadPoolExecutor
 
@@ -58,7 +57,7 @@ try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception:
     pass
-from common import (load_config, resolve_voice, setup_logging, validate_lesson,
+from common import (load_config, setup_logging, validate_lesson,
                      write_report, write_text_atomic)
 from player_template import write_player, bust_cache
 from sources import extract_source, is_url, SUPPORTED_EXT
@@ -66,63 +65,14 @@ from sources import extract_source, is_url, SUPPORTED_EXT
 CONFIG = load_config()
 LLM_URL = CONFIG.get("llm_url", "http://localhost:20128/v1").rstrip("/")
 LLM_MODEL = CONFIG.get("llm_model")
-VOICE, CACHE = resolve_voice()
 STATE = BASE / "_generated.json"
 LOCK = BASE / ".generazione.lock"      # blocco anti-concorrenza tra build
 FLATTEN_LIMIT = int(CONFIG.get("llm_contesto_caratteri", 18000))
-CACHE_MAX_MB = int(CONFIG.get("cache_max_mb", 300))
-TTS_WORKERS = int(CONFIG.get("tts_workers", 4))
-TTS_RETRIES = int(CONFIG.get("tts_retries", 2))
 LLM_API_KEY = CONFIG.get("llm_api_key") or ""
 
 MIN_MODULI = int(CONFIG.get("num_moduli_min", 4))
 MAX_MODULI = int(CONFIG.get("num_moduli_max", 7))
 CACHE_VERSION = "v4"  # bump: lettura streaming/SSE + fallback su reasoning (v3: bug 1-modulo)
-_FFMPEG_OK = None
-AUDIO_DUAL_PASS = bool(CONFIG.get("audio_loudnorm_dual", False))
-
-# Parametri audio in config.json: prima erano numeri magici ripetuti in quattro
-# punti diversi (2.8 parole/sec compariva 4 volte), e i filtri ffmpeg erano
-# scritti tre volte con lo stesso testo. Cambiare il target di normalizzazione
-# richiedeva di cercare in tutto il file.
-PAROLE_PER_SECONDO = float(CONFIG.get("parole_per_secondo", 2.8))
-DURATA_MINIMA_S = float(CONFIG.get("audio_durata_minima_s", 2.0))
-AUDIO_LUFS = float(CONFIG.get("audio_lufs", -17))
-AUDIO_TRUE_PEAK = float(CONFIG.get("audio_true_peak", -1.5))
-AUDIO_LRA = float(CONFIG.get("audio_lra", 9))
-AUDIO_FADE_IN_S = float(CONFIG.get("audio_fade_in_s", 0.04))
-
-
-def _durata_stimata_slide(testo):
-    """Durata di una slide in assenza di audio reale (slide muta, fallback).
-
-    Stima a parole lette al secondo. Era `max(2.0, len(text.split()) / 2.8)`
-    scritto identico in quattro punti.
-    """
-    return max(DURATA_MINIMA_S, len(str(testo or "").split()) / PAROLE_PER_SECONDO)
-
-
-def _filtro_loudnorm(misurati=None):
-    """Filtro ffmpeg di normalizzazione, con o senza valori misurati."""
-    base = (f"loudnorm=I={AUDIO_LUFS:g}:TP={AUDIO_TRUE_PEAK:g}:LRA={AUDIO_LRA:g}")
-    if misurati:
-        base += (f":measured_I={misurati['measured_I']}"
-                 f":measured_TP={misurati['measured_TP']}"
-                 f":measured_LRA={misurati['measured_LRA']}"
-                 f":measured_thresh={misurati['measured_thresh']}"
-                 f":offset={misurati['offset']}"
-                 f":linear=true:print_format=summary")
-    return base + f",afade=t=in:st=0:d={AUDIO_FADE_IN_S:g}"
-
-
-def _ffmpeg_ok():
-    """Cache del check ffmpeg: evita decine di spawn falliti quando manca."""
-    global _FFMPEG_OK
-    if _FFMPEG_OK is None:
-        _FFMPEG_OK = bool(shutil.which("ffmpeg"))
-    return _FFMPEG_OK
-
-
 def _jitter_sleep(base):
     time.sleep(base + random.uniform(0, 1.0))
 
@@ -1640,8 +1590,8 @@ def _extra_keys(i, modulo=None, profilo=None, usati=()):
 
 
 def build_slides(struct, draft=False, profilo=None):
-    """Costruisce le slide CON la narrazione dentro: audio sincronizzato per costruzione.
-    Ogni slide = un passaggio del percorso; la voce legge esattamente ciò che si vede."""
+    """Costruisce le slide CON la narrazione dentro.
+    Ogni slide = un passaggio del percorso; la narrazione resta come testo."""
     slides = []
     moduli = struct.get("moduli", [])
     # il profilo serve a scegliere le attività: senza, `build_slides` non poteva
@@ -1892,575 +1842,6 @@ def build_slides(struct, draft=False, profilo=None):
     return slides
 
 
-# ================================================================== 4. audio + VTT
-
-# ---------------------------------------------------------------- motore TTS
-# Motore primario: edge-tts (voci neurali Microsoft, alta qualità, word boundary
-# reali per sottotitoli sincronizzati). Serve la connessione; offline si ripiega
-# su Piper locale, infine sul silenzio (l'audio non è mai assente).
-EDGE_VOICE = CONFIG.get("edge_voice", "it-IT-GiuseppeMultilingualNeural")
-EDGE_RATE = CONFIG.get("edge_rate", "-4%")
-EDGE_BITRATE = f"{int(CONFIG.get('audio_bitrate', 96))}k"  # post-produzione a 44.1 kHz
-# Voce secondaria per le DOMANDE (voci alternate): se configurata (es.
-# "it-IT-ElsaNeural"), i passaggi di verifica usano una voce diversa da quella
-# della narrazione: la lezione suona come un dialogo tra due voci.
-EDGE_VOICE_Q = (CONFIG.get("edge_voice_domande") or "").strip()
-_TTS_Q_HINTS = ("?", "verifica", "domanda", "quiz", "abbina", "mettiti alla prova",
-                "ordina", "trascina", "scegli", "classifica", "giudica", "sfida")
-
-
-def voice_for_text(text):
-    """Voce edge per questo testo: la voce 'domande' se configurata e il testo
-    lo suggerisce (punto interrogativo o verbi di verifica), altrimenti la voce
-    principale della narrazione. Con Piper/silenzio non cambia nulla."""
-    if EDGE_VOICE_Q and EDGE_VOICE_Q != EDGE_VOICE:
-        t = (text or "").strip().lower()
-        if t.endswith("?") or any(h in t for h in _TTS_Q_HINTS):
-            return EDGE_VOICE_Q
-    return EDGE_VOICE
-
-
-def _ffmpeg_probe(path):
-    try:
-        probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-             "-of", "default=nw=1:nk=1", str(path)],
-            capture_output=True, text=True, timeout=15)
-        return float(probe.stdout.strip())
-    except Exception:
-        return None
-
-
-def _atomic_write_bytes(path, data):
-    import tempfile as _tf
-    fd, tmp = _tf.mkstemp(dir=str(path.parent), prefix="." + path.name + ".", suffix=".tmp")
-    try:
-        os.write(fd, data)
-    finally:
-        os.close(fd)
-    os.replace(tmp, path)
-
-
-def _polish_mp3(src, bitrate="96k"):
-    """Post-produzione ffmpeg: loudness uniforme tra le slide (niente salti di
-    volume), micro-fade d'ingresso anti-pop e rimux a 44.1 kHz. Se ffmpeg manca
-    il file resta com'è: nessun fallimento."""
-    if not _ffmpeg_ok():
-        return False
-    try:
-        import tempfile as _tf2
-        fd2, tmp = _tf2.mkstemp(dir=str(src.parent), prefix="." + src.name + ".pol.", suffix=".mp3")
-        os.close(fd2)
-        tmp = Path(tmp)
-        try:
-            Path(tmp).unlink(missing_ok=True)
-        except OSError:
-            pass
-        filt = _filtro_loudnorm()
-        if AUDIO_DUAL_PASS:
-            # Dual-pass: misura poi applica (qualità superiore, ~2x tempo)
-            meas = subprocess.run(
-                ["ffmpeg", "-y", "-i", str(src), "-af",
-                 f"loudnorm=I={AUDIO_LUFS:g}:TP={AUDIO_TRUE_PEAK:g}:"
-                 f"LRA={AUDIO_LRA:g}:print_format=json",
-                 "-f", "null", "-"],
-                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                text=True, timeout=120, check=False)
-            m = re.search(r"\{[^}]*measured_[^}]+\}", meas.stderr or "", re.S)
-            if m:
-                try:
-                    vals = json.loads(m.group(0))
-                    filt = _filtro_loudnorm({
-                        "measured_I": vals["measured_I"],
-                        "measured_TP": vals["measured_TP"],
-                        "measured_LRA": vals["measured_LRA"],
-                        "measured_thresh": vals["measured_thresh"],
-                        "offset": vals.get("target_offset", 0)})
-                except Exception:
-                    pass
-        subprocess.run(
-            ["ffmpeg", "-y", "-i", str(src), "-af", filt,
-             "-ar", "44100", "-codec:a", "libmp3lame", "-b:a", bitrate,
-             str(tmp)],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            timeout=120, check=False)
-        if tmp.exists() and tmp.stat().st_size > 1000:
-            os.replace(tmp, src)
-            return True
-        try:
-            tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
-    except Exception:
-        pass
-    return False
-
-
-def _try_edge_tts(text, mp3_path, voice=None):
-    """Sintesi con edge-tts. Ritorna (ok, words, retryable).
-
-    `voice` permette la voce secondaria (voci alternate per le domande).
-    `retryable` è restituito invece di essere appeso come attributo della
-    funzione: i worker TTS sono thread paralleli e un attributo condiviso
-    faceva sì che il thread B dicesse al thread A di non ritentare (401 su una
-    voce) o il contrario, rendendo il comportamento non deterministico.
-    """
-    try:
-        import asyncio
-        import edge_tts
-
-        async def _run():
-            comm = edge_tts.Communicate(text, voice or EDGE_VOICE, rate=EDGE_RATE,
-                                        boundary="WordBoundary")
-            mp3 = bytearray()
-            words = []
-            async for chunk in comm.stream():
-                if chunk["type"] == "audio":
-                    mp3.extend(chunk["data"])
-                elif chunk["type"] == "WordBoundary":
-                    words.append((chunk["offset"] / 1e7,
-                                  (chunk["offset"] + chunk["duration"]) / 1e7,
-                                  chunk["text"]))
-            return bytes(mp3), words
-
-        mp3, words = asyncio.run(_run())
-        if len(mp3) > 1000:
-            _atomic_write_bytes(mp3_path, mp3)
-            return True, words, True
-        return False, [], True
-    except Exception as e:  # noqa: BLE001
-        print(f"  edge-tts non disponibile ({str(e)[:80]})", flush=True)
-        return False, [], _is_retryable(str(e))
-
-
-_PIPER = None
-_PIPER_LOCK = threading.Lock()
-
-
-def _piper_voice():
-    """PiperVoice caricato UNA volta per processo (singleton thread-safe).
-
-    Prima il modello ONNX (~60 MB) veniva ricaricato per ogni slide: 30 slide
-    = 15-60 secondi sprecati. E Piper è il fallback di edge-tts, quindi il
-    caricamento avveniva proprio quando la rete era giù, cioè nel momento
-    peggiore. In più `sys.path.insert` duplicava la stessa voce a ogni traccia.
-    """
-    global _PIPER
-    with _PIPER_LOCK:
-        if _PIPER is None:
-            p = str(BASE / ".tools" / "piper")
-            if p not in sys.path:
-                sys.path.insert(0, p)
-            from piper.voice import PiperVoice
-            _PIPER = PiperVoice.load(str(VOICE))
-    return _PIPER
-
-
-def _try_piper(text, mp3_path):
-    """Fallback locale: Piper + ffmpeg in mp3. Ritorna (ok, words=[])."""
-    try:
-        voice = _piper_voice()
-        wav = mp3_path.with_suffix(".tmp.wav")
-        ok = False
-        for _ in (1, 2):
-            try:
-                with wave.open(str(wav), "wb") as f:
-                    voice.synthesize_wav(text, f)
-                if wav.exists() and wav.stat().st_size > 1000:
-                    ok = True
-                    break
-            except Exception:
-                try:
-                    wav.unlink()
-                except OSError:
-                    pass
-        if ok:
-            if not _ffmpeg_ok():
-                return False, []
-            subprocess.run(
-                ["ffmpeg", "-y", "-i", str(wav), "-codec:a", "libmp3lame",
-                 "-b:a", EDGE_BITRATE, "-ar", "44100", "-ac", "1", str(mp3_path)],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                timeout=120, check=False)
-            try:
-                wav.unlink()
-            except OSError:
-                pass
-            return mp3_path.exists() and mp3_path.stat().st_size > 1000, []
-    except Exception as e:  # noqa: BLE001
-        print(f"  piper non disponibile ({str(e)[:80]})", flush=True)
-    return False, []
-
-
-# ----------------------------------------------------------------- testo parlato
-# Sigle e abbreviazioni che il TTS leggerebbe male ("es." -> "e s"...) e
-# ritocchi di prosodia: il testo pulito rende la voce molto più naturale.
-_TTS_ABBR = {
-    "es.": "esempio", "etc.": "eccetera", "ecc.": "eccetera",
-    "art.": "articolo", "artt.": "articoli", "par.": "paragrafo",
-    "parr.": "paragrafi", "cap.": "capitolo", "nr.": "numero",
-    "n.": "numero", "nn.": "numeri", "pag.": "pagina", "pagg.": "pagine",
-    "cfr.": "confronta", "vs.": "contro", "e.g.": "ad esempio",
-    "i.e.": "cioè", "prof.": "professore", "dott.": "dottore",
-    "dott.ssa": "dottoressa", "d.ssa": "dottoressa",
-    "avv.": "avvocato", "ing.": "ingegnere",
-}
-
-
-def _tts_text(raw):
-    """Testo ripulito per la sintesi: niente abbreviazioni/sigle leggibili male,
-    punteggiatura di pausa normalizzata, niente spazi doppi. È questo testo
-    (più pulito) che viene letto e i cui timing sono sincronizzati."""
-    t = (raw or "").strip()
-    t = (t.replace("\u2019", "'").replace("\u2018", "'")
-         .replace("\u201c", '"').replace("\u201d", '"'))
-    for abbr, full in _TTS_ABBR.items():
-        pat = r"(?<![A-Za-zÀ-ÿ])" + re.escape(abbr) + r"(?![A-Za-zÀ-ÿ])"
-        t = re.sub(pat, full, t, flags=re.IGNORECASE)
-    t = t.replace("…", ".").replace("...", ".").replace("—", ", ")
-    # simboli: il TTS li salta o li legge male
-    t = (t.replace("%", " percento").replace("€", " euro")
-          .replace("&", " e ").replace("→", " porta a")
-          .replace("≥", " uguale o maggiore di ")
-          .replace("≤", " uguale o minore di "))
-    t = re.sub(r"\s+([.,;:!?])", r"\1", t)   # niente spazio prima della punteggiatura
-    t = re.sub(r"\s{2,}", " ", t)
-    return t.strip()
-
-
-def _weighted_words(text, dur):
-    """Timing parole stimati quando l'engine non fornisce i word boundary:
-    ogni parola pesata sulla lunghezza, distribuite sulla durata reale."""
-    ws = (text or "").split()
-    if not ws:
-        return []
-    weights = [max(len(w) + 2, 3) for w in ws]
-    wsum = sum(weights) or 1
-    cur = 0.0
-    words = []
-    for wi, w in enumerate(ws):
-        d = max(dur * weights[wi] / wsum, 0.12)
-        end = min(cur + d, dur) if wi < len(ws) - 1 else dur
-        words.append((cur, end, w))
-        cur = end
-    return words
-
-
-def _silent_mp3(path, seconds):
-    """Ultimo recurso: mp3 silenzioso (l'audio non è mai assente)."""
-    if not _ffmpeg_ok():
-        # Senza ffmpeg: placeholder minimo (verrà stimata la durata)
-        path.write_bytes(b"\x00" * 2048)
-        return
-    try:
-        subprocess.run(
-            ["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono",
-             "-t", str(max(1.0, seconds)), "-codec:a", "libmp3lame", "-b:a", "32k",
-             str(path)],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            timeout=60, check=False)
-    except Exception:
-        pass
-
-
-def _cache_key_audio(text, voice):
-    """Chiave della cache audio: hash di tutto cio' che cambia l'audio."""
-    return hashlib.sha1(
-        f"{CACHE_VERSION}|edge|{voice}|{EDGE_RATE}|{EDGE_BITRATE}|{text}".encode("utf-8")
-    ).hexdigest()
-
-
-def _salva_in_cache_audio(mp3, text, voice, words, cached_mp3, cached_meta):
-    """Mette una traccia in cache e restituisce la durata (0 se non nota).
-
-    Era scritto identico in due punti (generate_audio e regen_slide_audio), con
-    il rischio che le due copie divergessero: infatti `regen_slide_audio`
-    usava EDGE_VOICE invece della voce alternativa, e la cache salvata con
-    quell'hash non veniva piu' riusata da nessuno.
-
-    Ritorna anche la durata, che viene salvata a fianco dei word boundary:
-    cosi' la build successiva evita un ffprobe per traccia (50-120 ms seriali
-    ciascuno su Windows, ~2 s su 30 slide).
-    """
-    import tempfile as _tf
-    try:
-        # scrittura atomica con nome unico: piu' worker scrivono in parallelo
-        fd_c, p_c = _tf.mkstemp(dir=str(CACHE), prefix=".cache-", suffix=".mp3")
-        os.close(fd_c)
-        Path(p_c).unlink(missing_ok=True)
-        shutil.copyfile(mp3, p_c)
-        os.replace(p_c, cached_mp3)
-        dur = _ffmpeg_probe(mp3) or 0.0
-        write_text_atomic(cached_meta, json.dumps(
-            {"words": words, "dur": round(dur, 3)}, ensure_ascii=False))
-        return dur
-    except OSError:
-        return 0.0
-
-
-def _sintetizza(mp3, text, voice, _track_una_corretta=None):
-    """Cascata TTS completa: edge-tts (con retry) -> Piper -> silenzio.
-
-    Ritorna (engine, words). Unica implementazione: prima la sequenza era
-    scritta tre volte (generate_audio, regen_slide_audio, e la forma ridotta
-    del reaudio), e ogni copia aveva la sua variante di bug.
-    """
-    ok, words = False, []
-    # retry con backoff + jitter: solo errori transienti (timeout/429/5xx)
-    for attempt in range(TTS_RETRIES + 1):
-        ok, words, retryable = _try_edge_tts(text, mp3, voice)
-        if ok:
-            break
-        if not retryable:
-            break  # 401/403/voce errata: inutile riprovare
-        if attempt < TTS_RETRIES:
-            _jitter_sleep(2 * (attempt + 1))
-    if ok:
-        return "edge", words
-    ok, words = _try_piper(text, mp3)
-    if ok:
-        return "piper", words
-    _silent_mp3(mp3, _durata_stimata_slide(text))
-    return "silenzio", []
-
-
-def generate_audio(out_dir, slides):
-    """Audio per OGNI slide, motore a cascata edge-tts -> Piper -> silenzio.
-    Durata misurata con ffprobe; word boundary reali dall'engine quando dati,
-    altrimenti pesati sulla durata reale. Cache per testo+voce.
-    Ritorna (n_cached, durate): le durate misurate vengono riusate dalla
-    validazione per evitare una seconda chiamata ffprobe per ogni traccia."""
-    AUDIO = out_dir / "assets" / "audio"
-    AUDIO.mkdir(parents=True, exist_ok=True)
-    CACHE.mkdir(parents=True, exist_ok=True)
-
-    cached = 0
-    durations = {}
-    todo = []   # (i, text, mp3, cached_mp3, cached_meta) da sintetizzare
-    engines = {}
-    for i, s in enumerate(slides):
-        # _tts_text fa 24 re.sub: calcolato UNA volta e riusato da audio,
-        # durata e sottotitoli (prima tre volte per slide)
-        text = _tts_text(s.get("narration")) or "Fine di questa parte."
-        s["_spoken"] = text
-        v = voice_for_text(text)   # voci alternate: la cache distingue per voce
-        h = hashlib.sha1(
-            f"{CACHE_VERSION}|edge|{v}|{EDGE_RATE}|{EDGE_BITRATE}|{text}".encode("utf-8")
-        ).hexdigest()
-        mp3 = AUDIO / f"narration-{i + 1:02d}.mp3"
-        cached_mp3 = CACHE / f"{h}.mp3"
-        cached_meta = CACHE / f"{h}.json"
-        engines[i] = "cache"
-
-        # una traccia in cache corrotta (0 byte, disco pieno, antivirus) veniva
-        # propagata e non rimossa: la build restava rotta per SEMPRE, anche con
-        # --force, perché l'hash riservava la stessa voce a ogni tentativo.
-        if cached_mp3.exists() and cached_mp3.stat().st_size > 1000:
-            try:
-                shutil.copyfile(cached_mp3, mp3)
-            except OSError:
-                todo.append((i, text, mp3, cached_mp3, cached_meta))
-                engines[i] = "rigenerato"
-                continue
-            _words = []
-            _dur = 0.0
-            if cached_meta.exists():
-                try:
-                    meta = json.loads(cached_meta.read_text(encoding="utf-8"))
-                    _words = [tuple(w) for w in meta.get("words", [])]
-                    _dur = float(meta.get("dur") or 0.0)
-                except Exception:
-                    _words, _dur = [], 0.0
-            s["_words"] = _words
-            # la durata è in cache: niente ffprobe sulle voci riusate
-            if _dur > 0:
-                durations[i] = round(_dur, 2)
-            cached += 1
-        else:
-            if cached_mp3.exists():
-                try:      # auto-guarigione: voce corrotta -> si rifà
-                    cached_mp3.unlink()
-                except OSError:
-                    pass
-            todo.append((i, text, mp3, cached_mp3, cached_meta))
-
-    if todo:
-        # sintesi IN PARALLELO: edge-tts è un servizio di rete, poche richieste
-        # insieme accorciano molto il tempo totale; la cascata di fallback
-        # (edge -> Piper -> silenzio) resta identica per ogni traccia.
-
-        def _track(item):
-            # Un'eccezione non prevista in un worker PROPAGAVA al primo
-            # `pool.map` e uccideva l'intera build dopo 29 tracce su 40 gia'
-            # sintetizzate. Qui ogni traccia e' isolata: peggio una slide
-            # muta, che le altre 39.
-            try:
-                return _track_sintetizza(item)
-            except Exception as e:  # noqa: BLE001
-                print(f"  slide {item[0] + 1}: sintesi fallita ({str(e)[:70]}), uso silenzio",
-                      flush=True)
-                try:
-                    _silent_mp3(item[2], _durata_stimata_slide(item[1]))
-                except Exception:
-                    pass
-                return item, "silenzio", [], 0.0
-
-        def _track_sintetizza(item):
-            i, text, mp3, cached_mp3, cached_meta = item
-            voice = voice_for_text(text)
-            engine, words = _sintetizza(mp3, text, voice)
-            if engine == "silenzio":
-                return item, engine, words
-            # post-produzione: loudness uniforme tra le slide + fade + 44.1 kHz
-            _polish_mp3(mp3, EDGE_BITRATE)
-            dur = _salva_in_cache_audio(mp3, text, voice, words, cached_mp3, cached_meta)
-            return item, engine, words, dur
-
-        workers = min(TTS_WORKERS, len(todo))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            for (i, text, mp3, _cm, _cj), engine, words, dur in pool.map(_track, todo):
-                engines[i] = engine
-                slides[i]["_words"] = words
-                if dur > 0:
-                    durations[i] = round(dur, 2)
-                if engine == "silenzio":
-                    print(f"  ⚠ slide {i + 1}: audio sostituito da silenzio", flush=True)
-                else:
-                    print(f"  sintesi slide {i + 1} [{engine}] ok", flush=True)
-
-    for i, s in enumerate(slides):
-        # riusa il testo già ripulito (era ricalcolato qui per la terza volta)
-        text = s.get("_spoken") or _tts_text(s.get("narration")) or "Fine di questa parte."
-        mp3 = AUDIO / f"narration-{i + 1:02d}.mp3"
-        words = s.pop("_words", [])
-        engine = engines.get(i, "?")
-
-        dur = durations.get(i) or _ffmpeg_probe(mp3)
-        if not dur or dur <= 0:
-            dur = _durata_stimata_slide(text)
-        durations[i] = round(dur, 2)
-        # timing parole: reali se l'engine li ha forniti, altrimenti pesati
-        if not words:
-            words = _weighted_words(text, dur)
-        s["audio"] = f"./assets/audio/narration-{i + 1:02d}.mp3"
-        s["duration"] = round(dur, 2)
-        s["caption"] = f"./assets/captions/narration-{i + 1:02d}.vtt"
-        s["words"] = [[round(a, 2), round(b, 2), t] for a, b, t in words]
-        print(f"  audio {i + 1}/{len(slides)} [{engine}]: {dur:.1f}s — {text[:44]}…", flush=True)
-    # cache: se supera il limite, elimina le voci più vecchie (mp3 + json)
-    try:
-        files = sorted(CACHE.glob("*.mp3"), key=lambda p: _safe_mtime(p))
-        total = sum(_safe_size(f) for f in files) / 1048576
-        if total > CACHE_MAX_MB:
-            for f in files:
-                if total <= CACHE_MAX_MB * 0.7:
-                    break
-                sz = _safe_size(f) / 1048576
-                try:
-                    f.unlink()
-                    f.with_suffix(".json").unlink(missing_ok=True)
-                    # il contatore scende SOLO se il file e' davvero sparito:
-                    # prima `total -= sz` stava fuori dal try, quindi un
-                    # errore di cancellazione (file aperto, antivirus) lasciava
-                    # la cache sopra il limite dichiarato
-                    total -= sz
-                except OSError:
-                    pass
-            print(f"  cache audio ridotta: ora ~{total:.0f} MB (limite {CACHE_MAX_MB} MB)")
-    except Exception:
-        pass
-    return cached, durations
-
-
-def _safe_mtime(p):
-    """mtime di un file, 0 se non esiste piu'.
-
-    Nella pulizia della cache un file puo' sparire fra la glob e la stat (le
-    voci vengono cancellate dalla build precedente, altri thread generano):
-    l'eccezione abortiva l'intera operazione di pulizia.
-    """
-    try:
-        return p.stat().st_mtime
-    except OSError:
-        return 0.0
-
-
-def _safe_size(p):
-    """Dimensione di un file, 0 se non esiste piu'."""
-    try:
-        return p.stat().st_size
-    except OSError:
-        return 0
-
-
-def vtt_ts(ts):
-    """Timestamp WebVTT da secondi float: HH:MM:SS,mmm
-
-    Aritmetica intera di proposito: `f"{ss:06.3f}"` arrotondava e poteva
-    produrre "00:00:60,000" quando `ts % 60 >= 59.9995` — un timestamp
-    INVALIDO secondo la spec. Con i boundary di edge-tts a 7 decimali e
-    ~1500 parole per lezione la probabilità di un cue malformato per build
-    era ~0,75 (una volta su due build).
-    """
-    ms = int(round(float(ts) * 1000))
-    if ms < 0:
-        ms = 0
-    h, ms = divmod(ms, 3_600_000)
-    m, ms = divmod(ms, 60_000)
-    s, ms = divmod(ms, 1000)
-    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
-
-
-def write_vtt(out_dir, slides):
-    """Sottotitoli parola-per-parola: usa i timing reali dell'engine
-    (slide['words']) se presenti, altrimenti pesa le parole sulla durata."""
-    CAP = out_dir / "assets" / "captions"
-    CAP.mkdir(parents=True, exist_ok=True)
-
-    fmt = vtt_ts
-
-    for i, s in enumerate(slides):
-        total = s.get("duration") or 1.0
-        wdata = s.get("words") or []
-        if wdata:
-            lines = [(float(a), float(b), t) for a, b, t in wdata]
-        else:
-            # testo ripulito (quello realmente pronunciato), non quello grezzo:
-            # altrimenti i sottotitoli mostravano "art." e "%" che la voce
-            # non pronuncia mai, con un conteggio parole diverso
-            lines = _weighted_words(s.get("_spoken") or s.get("narration") or " ", total)
-        out = "WEBVTT\n\n" + "\n\n".join(
-            f"{n}\n{fmt(a)} --> {fmt(b)}\n{t}" for n, (a, b, t) in enumerate(lines, 1))
-        write_text_atomic(CAP / f"narration-{i + 1:02d}.vtt", out)
-
-
-# ================================================================== 5. build
-def _validate_audio(out_dir, slides, durations=None):
-    """Controllo finale: ogni traccia deve esistere, essere leggibile e durare
-    quanto dichiarato (tolleranza 0.6s). Le durate già misurate durante la
-    sintesi (`durations`) evitano una seconda chiamata ffprobe per ogni file."""
-    durations = durations or {}
-    problems = []
-    AUDIO = out_dir / "assets" / "audio"
-    for i, s in enumerate(slides):
-        mp3 = AUDIO / f"narration-{i + 1:02d}.mp3"
-        if not mp3.exists() or mp3.stat().st_size < 1000:
-            problems.append(f"slide {i + 1}: traccia audio assente o vuota")
-            continue
-        real = durations.get(i)
-        if real is None:
-            real = _ffmpeg_probe(mp3)
-        if not real or real <= 0:
-            problems.append(f"slide {i + 1}: traccia illeggibile (ffprobe)")
-            continue
-        declared = s.get("duration") or 0
-        if declared and abs(real - declared) > 0.6:
-            # la durata dichiarata è quella misurata: uno scarto grande indica
-            # un file riscritto a metà generazione
-            problems.append(f"slide {i + 1}: durata {real:.1f}s != dichiarata {declared:.1f}s")
-    return problems
-
-
 def sanitize_stem(stem):
     # rimuove caratteri non validi su Windows (CON, PRN, AUX, NUL, COM1-9, LPT1-9)
     s = re.sub(r"^[\d\s_\-\.]+", "", stem)
@@ -2592,21 +1973,19 @@ def _unlock_build():
 
 
 def build_from_source(path, force=False, bozza=False, no_cache=False,
-                    single=False, keep_folder=False, profilo=None, voce=None):
+                    single=False, keep_folder=False, profilo=None):
     """Avvia la generazione (con blocco anti-concorrenza: una alla volta).
     `path` può essere un file (.docx/.pdf/.txt/.md/.html) oppure un URL
     (sito web o video YouTube). no_cache=True salta la cache LLM.
     single=True: resta UN SOLO file HTML completo e la cartella temporanea
     viene rimossa (keep_folder=True la conserva).
-    voce=False (default da config `voce`): nessuna sintesi audio, lezione di
-    solo testo. profilo: dict {durata, livello, obiettivo} (validato)."""
+    profilo: dict {durata, livello, obiettivo} (validato)."""
     if not _lock_build():
         print(f"  ⚠ Un'altra generazione è già in corso ({LOCK.name} presente): salto {path}.")
         return None, False
     try:
         return _build_impl(path, force=force, bozza=bozza, no_cache=no_cache,
-                           single=single, keep_folder=keep_folder, profilo=profilo,
-                           voce=voce)
+                           single=single, keep_folder=keep_folder, profilo=profilo)
     finally:
         try:
             from sources import set_transcription_progress
@@ -2644,7 +2023,7 @@ def _merge_sources(estrazioni, fonti=()):
 
 
 def build_from_sources(sources, force=False, bozza=False, no_cache=False,
-                       single=False, keep_folder=False, profilo=None, voce=None):
+                       single=False, keep_folder=False, profilo=None):
     """UNA lezione che unisce il contenuto di piu' fonti (link o file).
 
     Usata dalla sezione "genera da link" del pannello quando gli indirizzi
@@ -2682,7 +2061,7 @@ def build_from_sources(sources, force=False, bozza=False, no_cache=False,
         etichette = ", ".join((e.get("title") or "")[:48] for e in estrazioni)
         return _build_impl(None, force=force, bozza=bozza, no_cache=no_cache,
                            single=single, keep_folder=keep_folder, profilo=profilo,
-                           voce=voce, ext=est,
+                           ext=est,
                            display=f"{len(estrazioni)} fonti ({etichette})")
     finally:
         try:
@@ -2754,14 +2133,8 @@ def _complete_modules(testo, struct, nmin, profilo):
 
 
 def _build_impl(source, force=False, bozza=False, no_cache=False,
-                single=False, keep_folder=False, profilo=None, ext=None, display=None,
-                voce=None):
+                single=False, keep_folder=False, profilo=None, ext=None, display=None):
     log = setup_logging()
-    if voce is None:
-        # default del progetto semplificato: niente voce. `voce: true` in
-        # config.json (o --con-voce da riga di comando) la riattiva.
-        voce = bool(CONFIG.get("voce", True))
-    voce = bool(voce)
     src = str(source or "")
     if display is None:
         display = src if is_url(src) else (Path(src).name if src else "materiale")
@@ -2881,39 +2254,22 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
     print(f"[4/6] Player autogenerato (tema {tema}, si adatta al titolo)…")
     write_player(out_dir, struct["titolo"], tema=tema)
 
-    audio_probs = []
-    if voce:
-        _set_progress("audio neurale", 70, f"{len(slides)} slide")
-        print("[5/6] Audio neurale edge-tts per ogni slide (cache) + sottotitoli sincronizzati…")
-        t_au = time.time()
-        cached, measured = generate_audio(out_dir, slides)
-        write_vtt(out_dir, slides)
-        _times["audio"] = round(time.time() - t_au, 1)
-        audio_probs = _validate_audio(out_dir, slides, measured)
-        print(f"  cache audio: {cached}/{len(slides)} tracce riusate")
-    else:
-        # Modalità senza voce: niente TTS, niente ffmpeg, niente cache audio.
-        # Le slide restano testo + attività, e il player nasconde i comandi
-        # dell'audio e le funzioni che richiedono il server (timer/classifica).
-        _set_progress("senza voce", 70, "salto la sintesi audio")
-        print("[5/6] Voce disattivata: nessuna sintesi audio (lezione di testo).")
+    _set_progress("senza voce", 70, "lezione di testo, nessun audio")
+    print("[5/6] Nessuna voce: la lezione è di testo (niente TTS, ffmpeg, cache audio).")
 
-    data = {"titolo": struct["titolo"], "slides": slides, "profilo": profilo,
-            "voce": voce, "classe": bool(CONFIG.get("classe", True))}
+    data = {"titolo": struct["titolo"], "slides": slides, "profilo": profilo}
     # atomico + escape di U+2028/U+2029 (vedi dumps_js)
     write_text_atomic(out_dir / "lesson-data.js",
                       "window.LESSON_DATA = " + dumps_js(data) + ";\n")
     bust_cache(out_dir)   # versiona i riferimenti con l'hash dei file
 
     print("[6/6] Validazione…")
-    ok, errs, stats = validate_lesson(out_dir, slides, voce=voce)
-    errs.extend(audio_probs)   # problemi audio emersi dopo la sintesi
+    ok, errs, stats = validate_lesson(out_dir, slides)
     print(f'Slide: {stats["slide"]} | Quiz: {stats["quiz"]} | V/F: {stats.get("vf", 0)} | '
           f'Sequenze: {stats.get("seq", 0)} | Compila: {stats.get("compila", 0)} | '
           f'Scenari: {stats.get("scenario", 0)} | Errori: {stats.get("errore", 0)} | '
           f'Matching: {stats["matching"]} | Flashcards: {stats.get("flashcards", 0)} | '
-          f'Classifica: {stats.get("classifica", 0)} | Quaderno: {stats.get("workbook", 0)} | '
-          f'Audio: {stats["audio"]}')
+          f'Classifica: {stats.get("classifica", 0)} | Quaderno: {stats.get("workbook", 0)}')
     if errs:
         print("ERRORI:")
         for e in errs:
@@ -2942,7 +2298,7 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
     if not ok:
         print("⚠ La lezione è stata generata ma la validazione ha segnalato problemi.\n")
 
-    # modalità "file unico": esporta tutto (audio compreso) in un solo HTML
+    # modalità "file unico": esporta CSS, JS e dati in un solo HTML
     # auto-contenuto e, se richiesto, rimuove la cartella temporanea
     if single:
         try:
@@ -3002,7 +2358,7 @@ def build_from_text(text, title=None, force=False, bozza=False, no_cache=False,
 
 
 def preview_from_source(path, out_name=None, no_cache=False, profilo=None):
-    """Anteprima veloce: solo struttura moduli/quiz, senza audio.
+    """Anteprima veloce: solo struttura moduli/quiz, senza generare la lezione.
     Accetta un file oppure un URL (sito web / YouTube)."""
     ext = extract_source(str(path))
     # Stesso profilo del build: senza questo la chiave cache era diversa e
@@ -3170,50 +2526,6 @@ def watch():
         time.sleep(4)
 
 
-def regen_audio_lesson(lesson_dir):
-    """Rigenera audio (voce/config correnti), sottotitoli e player di una lezione
-    già generata, senza toccare la struttura dei contenuti (niente LLM).
-    Protetto dal lock anti-concorrenza: niente collisioni con una build in corso."""
-    if not _lock_build():
-        print(f"  ⚠ Un'altra generazione è già in corso ({LOCK.name} presente): salto {lesson_dir}.")
-        return
-    try:
-        _regen_audio_impl(lesson_dir)
-    finally:
-        _unlock_build()
-
-
-def _regen_audio_impl(lesson_dir):
-    out = Path(lesson_dir)
-    js = out / "lesson-data.js"
-    if not (out.exists() and js.exists()):
-        print(f"  ⚠ {lesson_dir!r} non contiene una lezione generata (manca lesson-data.js).")
-        return
-    payload = json.loads(re.sub(r"^window\.LESSON_DATA\s*=\s*", "",
-                                js.read_text(encoding="utf-8")).rstrip().rstrip(";"))
-    slides = payload.get("slides") or []
-    if not slides:
-        print("  ⚠ lesson-data.js senza slide.")
-        return
-    t0 = time.time()
-    print(f"\n=== RIGENERO AUDIO PER: {out.name} ({len(slides)} slide) ===")
-    print(f"  voce: {EDGE_VOICE} @ {EDGE_RATE}")
-    write_player(out, payload.get("titolo") or out.name, tema=CONFIG.get("theme", "dark"))
-    cached, measured = generate_audio(out, slides)
-    write_vtt(out, slides)
-    audio_probs = _validate_audio(out, slides, measured)
-    js.write_text("window.LESSON_DATA = " + dumps_js(payload) + ";\n", encoding="utf-8")
-    bust_cache(out)   # versiona i riferimenti con l'hash dei file
-    print(f"  cache: {cached}/{len(slides)} tracce riusate")
-    ok, errs, stats = validate_lesson(out, slides)
-    errs.extend(audio_probs)
-    print(f"  VALIDAZIONE: {'OK' if ok and not audio_probs else 'PROBLEMI'}")
-    if errs:
-        for e in errs:
-            print("  -", e)
-    print(f"→ AUDIO + PLAYER AGGIORNATI ({time.time() - t0:.0f}s)\n")
-
-
 def load_lesson(lesson_dir):
     """Carica lesson-data.js di una lezione. Ritorna (out_dir, payload)."""
     out = Path(lesson_dir)
@@ -3228,14 +2540,12 @@ def load_lesson(lesson_dir):
 
 
 def save_lesson(out_dir, payload):
-    """Scrive lesson-data.js + bust cache (nessun TTS/LLM).
+    """Scrive lesson-data.js + bust cache (nessun LLM).
 
     Non riscrive il player: il CSS/JS del player viene scritto da `write_player`
-    durante la build e da `regen_audio_lesson` durante il reaudio. Per le
-    lezioni generate PRIMA di un aggiornamento di `tools/player_template.py` il
-    rimedio è il pulsante "Aggiorna il player" del pannello (oppure
-    `python rigenera_player.py`): senza, quelle lezioni continuano a servire la
-    versione precedente.
+    durante la build. Per le lezioni generate PRIMA di un aggiornamento di
+    `tools/player_template.py` il rimedio è il pulsante "Aggiorna il player"
+    del pannello (oppure `python rigenera_player.py`).
 
     Scrittura atomica: se il processo muore a metà, il file precedente resta
     integro invece di essere troncato (una lezione troncata non si apre più e
@@ -3314,9 +2624,9 @@ def validate_slide_edit(index, patch):
 def _lesson_lock():
     """Lock sulle modifiche di una lezione (editor slide).
 
-    Senza, un reordino delle slide mentre un `reaudio` riscrive lo stesso
+    Senza, un reordino delle slide mentre un'altra modifica riscrive lo stesso
     lesson-data.js produce un lost update: il secondo scrittore sovrascrive
-    le durate ricalcolate dall'altro e audio e testo finiscono disallineati.
+    le modifiche ricalcolate dall'altro e i dati finiscono disallineati.
     """
     if not _lock_build():
         raise RuntimeError("Un'altra generazione è in corso: riprova dopo.")
@@ -3366,58 +2676,9 @@ def add_slide(lesson_dir, title, narration):
             if str(s.get("title", "")).startswith(("Glossario", "Esame finale", "Conclusione")):
                 pos = i
                 break
-        slides.insert(pos, {"title": t, "blocks": [{"h1": t}, {"p": n}], "narration": n,
-                            "audio": None, "duration": 0})
+        slides.insert(pos, {"title": t, "blocks": [{"h1": t}, {"p": n}], "narration": n})
         save_lesson(str(out), payload)
     return pos
-
-
-def regen_slide_audio(lesson_dir, index):
-    """Rigenera audio+VTT della SOLA slide `index` (voce/config correnti).
-    Aggiorna duration/words in lesson-data.js. Ritorna (durata, engine)."""
-    if not _lock_build():
-        raise RuntimeError("Un'altra generazione è in corso: riprova dopo.")
-    try:
-        out, payload = load_lesson(lesson_dir)
-        slides = payload["slides"]
-        if not (0 <= index < len(slides)):
-            raise ValueError(f"Slide {index} fuori range (0-{len(slides) - 1})")
-        s = slides[index]
-        text = _tts_text(s.get("narration")) or "Fine di questa parte."
-        mp3 = out / "assets" / "audio" / f"narration-{index + 1:02d}.mp3"
-        mp3.parent.mkdir(parents=True, exist_ok=True)
-        # stessa voce di generate_audio: senza voice_for_text le domande
-        # rigenerate usavano EDGE_VOICE invece della voce alternativa e la
-        # cache salvata con quell'hash non veniva più riusata da nessuno.
-        _voice = voice_for_text(text)
-        engine, words = _sintetizza(mp3, text, _voice)
-        if engine != "silenzio":
-            _polish_mp3(mp3, EDGE_BITRATE)
-            # stessa cache di generate_audio, stessa funzione: le due copie
-            # erano gia' divergenti (questa usava la formula inline)
-            _h = _cache_key_audio(text, _voice)
-            _salva_in_cache_audio(mp3, text, _voice, words,
-                                  CACHE / f"{_h}.mp3", CACHE / f"{_h}.json")
-        dur = _ffmpeg_probe(mp3) or _durata_stimata_slide(text)
-        if not words:
-            words = _weighted_words(text, dur)
-        s["duration"] = round(dur, 2)
-        s["words"] = [[round(a, 2), round(b, 2), t] for a, b, t in words]
-        # VTT della sola slide (stesso formato di write_vtt)
-        cap_dir = out / "assets" / "captions"
-        cap_dir.mkdir(parents=True, exist_ok=True)
-
-        _fmt = vtt_ts
-
-        lines = [(float(a), float(b), t) for a, b, t in s["words"]]
-        vtt = "WEBVTT\n\n" + "\n\n".join(
-            f"{n}\n{_fmt(a)} --> {_fmt(b)}\n{t}" for n, (a, b, t) in enumerate(lines, 1))
-        write_text_atomic(cap_dir / f"narration-{index + 1:02d}.vtt", vtt)
-        save_lesson(out, payload)
-        return round(dur, 2), engine
-    finally:
-        _unlock_build()
-
 
 
 # Alias storici: le funzioni non accettano solo .docx ma anche URL, PDF,
@@ -3462,19 +2723,10 @@ def main():
                             no_cache="--no-cache" in sys.argv,
                             single="--single" in sys.argv,
                             keep_folder="--keep-folder" in sys.argv,
-                            profilo=_cli_prof,
-                            voce=True if "--con-voce" in sys.argv else None)
+                            profilo=_cli_prof)
         except Exception as e:  # noqa: BLE001
             print(f"✗ Generazione fallita: {e}")
             log.error(f"build {f if isinstance(f, str) else f.name}: {e}")
-            sys.exit(1)
-    elif len(args) >= 2 and args[0] == "reaudio":
-        d = need_file(args[1], "Riaudio/riplayer")
-        try:
-            regen_audio_lesson(d)
-        except Exception as e:  # noqa: BLE001
-            print(f"✗ Riaudio fallito: {e}")
-            log.error(f"reaudio {d.name}: {e}")
             sys.exit(1)
     elif len(args) >= 2 and args[0] == "preview":
         src = args[1]

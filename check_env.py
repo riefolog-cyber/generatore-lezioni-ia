@@ -3,7 +3,7 @@
 Uso: python check_env.py  (exit 0 = pronto, 1 = manca qualcosa di grave)
 
 Bloccanti (senza questi non si parte):  Python >= 3.10, python-docx.
-Avvisi (il flusso continua, con qualità ridotta): edge-tts, voce Piper, ffmpeg.
+Avvisi (il flusso continua, con qualità ridotta): PDF, YouTube, Whisper.
 """
 import importlib.metadata
 import shutil
@@ -16,7 +16,7 @@ try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception:
     pass
-from common import load_config, resolve_voice  # noqa: E402
+from common import load_config  # noqa: E402
 
 ok = True
 avvisi = 0
@@ -62,8 +62,6 @@ def _check_modulo(modulo, distribuzione, label, bloccante_=False, hint=""):
 
 _check_modulo("docx", "python-docx", "python-docx installato (lettura .docx)",
               bloccante_=True, hint="pip install -r requirements.txt")
-_check_modulo("edge_tts", "edge-tts", "edge-tts: voce neurale primaria",
-              hint="pip install edge-tts — senza, audio solo da Piper locale o silenzio")
 _check_modulo("pypdf", "pypdf", "pypdf (materiale PDF)",
               hint="pip install -r requirements-extra.txt — senza, i .pdf non sono "
               "leggibili come materiale di partenza")
@@ -98,21 +96,8 @@ avviso(f"Whisper: modello {cfg.get('whisper_model', 'base')}; cache in .whisper_
        "modello non valido: usa tiny, base o small")
 
 
-voice, _ = resolve_voice()
-avviso(f"voce Piper di riserva ({voice.name})", voice.exists(),
-       f"file mancante: {voice} — senza, in assenza di rete le slide avranno "
-       "audio sostituito (durata stimata)")
-
-avviso("ffmpeg/ffprobe (durata audio, fallback)", bool(shutil.which("ffmpeg")),
-       "serve per misurare la durata e per il fallback Piper")
-avviso("ffprobe (durata audio)", bool(shutil.which("ffprobe")),
-       "installalo con ffmpeg: senza, durate stimate invece che misurate")
-
-cfg = load_config()
 print(f"Config: llm={cfg.get('llm_url')} modello={cfg.get('llm_model')} | "
-      f"voce edge={cfg.get('edge_voice')} @ {cfg.get('edge_rate')} | "
-      f"piper={cfg.get('voice')} | tema={cfg.get('theme')} | porta={cfg.get('porta')} | "
-      f"tts workers={cfg.get('tts_workers', 4)} retries={cfg.get('tts_retries', 2)}")
+      f"tema={cfg.get('theme')} | porta={cfg.get('porta')}")
 
 import urllib.request  # noqa: E402
 try:

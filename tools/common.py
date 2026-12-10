@@ -2,19 +2,16 @@
 """Utilità condivise per la pipeline lezioni (senza video, player autogenerato).
 
 - load_config(): config.json con default estesi
-- resolve_voice(): cerca il modello Piper in più percorsi
 - setup_logging(): log su console + generazione.log
-- validate_lesson(): validazione slide+audio (nessun video)
+- validate_lesson(): validazione delle slide e delle attività (nessun video)
 - write_report(): report.html leggibile dopo la build
 """
 import json
 import logging
 import logging.handlers
 import os
-import re
 import sys
 import tempfile
-import urllib.request
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
@@ -44,20 +41,7 @@ def write_text_atomic(path, text):
             pass
 
 
-def safe_join(base, rel):
-    """join di un percorso relativo VINCOLATO dentro `base`.
 
-    Ritorna None se il risultato uscirebbe dalla cartella base (path traversal
-    nei dati della lezione: `audio`, `caption`, ecc.).
-    """
-    if not rel:
-        return None
-    try:
-        p = (Path(base) / str(rel).lstrip("/\\")).resolve()
-        p.relative_to(Path(base).resolve())
-    except (ValueError, OSError):
-        return None
-    return p
 
 DEFAULT_CONFIG = {
     "llm_url": "http://localhost:20128/v1",
@@ -70,30 +54,13 @@ DEFAULT_CONFIG = {
     "llm_deadline": 240,
     "llm_modo": "due_fasi",
     "llm_parallel": 4,
-    "voice": "it_IT-serena-high",
-    "edge_voice": "it-IT-GiuseppeMultilingualNeural",
-    "edge_voice_domande": "",  # voci alternate: es. it-IT-ElsaNeural per le domande
-    "edge_rate": "-4%",
-    "audio_bitrate": 96,
     "theme": "dark",
     "num_moduli_min": 4,
     "num_moduli_max": 7,
     "porta": 8341,
     "max_upload_mb": 100,
-    # normalizzazione audio: prima erano numeri magici in new_lesson.py
-    # (2.8 parole/sec compariva 4 volte, i filtri ffmpeg erano scritti 3 volte)
-    "audio_lufs": -17,
-    "audio_true_peak": -1.5,
-    "audio_lra": 9,
-    "audio_fade_in_s": 0.04,
-    "audio_durata_minima_s": 2.0,
-    "parole_per_secondo": 2.8,
     "pin_docente": "",
     "llm_contesto_caratteri": 18000,
-    "cache_max_mb": 300,
-    "tts_workers": 4,
-    "tts_retries": 2,
-    "audio_loudnorm_dual": False,
     "whisper_model": "base",
     "profilo_durata": "standard",
     "profilo_livello": "intermedio",
@@ -167,20 +134,14 @@ def load_config():
     # Override da variabili d'ambiente (Docker/CI senza toccare config.json)
     for env_key, cfg_key in (
         ("LLM_URL", "llm_url"), ("LLM_MODEL", "llm_model"),
-        ("LLM_API_KEY", "llm_api_key"), ("EDGE_VOICE", "edge_voice"),
-        ("EDGE_VOICE_DOMANDE", "edge_voice_domande"),
-        ("EDGE_RATE", "edge_rate"), ("THEME", "theme"), ("PORTA", "porta"),
+        ("LLM_API_KEY", "llm_api_key"), ("THEME", "theme"), ("PORTA", "porta"),
     ):
         if os.environ.get(env_key):
             cfg[cfg_key] = os.environ[env_key]
     # Validazione + clamp: mai crash per un valore errato in config.json
-    cfg["tts_workers"] = _clamp_int(cfg.get("tts_workers", 4), 4, 1, 8)
-    cfg["tts_retries"] = _clamp_int(cfg.get("tts_retries", 2), 2, 0, 5)
-    cfg["audio_bitrate"] = _clamp_int(cfg.get("audio_bitrate", 96), 96, 32, 320)
     cfg["porta"] = _clamp_int(cfg.get("porta", 8341), 8341, 1024, 65535)
     cfg["max_upload_mb"] = _clamp_int(
         cfg.get("max_upload_mb", 100), 100, 1, 200)
-    cfg["cache_max_mb"] = _clamp_int(cfg.get("cache_max_mb", 300), 300, 50, 2000)
     cfg["llm_contesto_caratteri"] = _clamp_int(
         cfg.get("llm_contesto_caratteri", 18000), 18000, 2000, 60000)
     nmin = _clamp_int(cfg.get("num_moduli_min", 4), 4, 1, 12)
@@ -192,55 +153,11 @@ def load_config():
         cfg["theme"] = "dark"
     if cfg.get("whisper_model") not in ("tiny", "base", "small"):
         cfg["whisper_model"] = "base"
-    if not re.fullmatch(r"-?\d+%", str(cfg.get("edge_rate", "-4%"))):
-        cfg["edge_rate"] = "-4%"
     prof = normalize_profilo(cfg)
     cfg["profilo_durata"], cfg["profilo_livello"], cfg["profilo_obiettivo"] = \
         prof["durata"], prof["livello"], prof["obiettivo"]
     _CFG_CACHE = (cfg, mtime, p)
     return cfg
-
-
-def _ensure_piper_voice(dest, name):
-    """Scarica il modello Piper se manca (onnx + json). Ritorna True se ora esiste."""
-    try:
-        parts = name.split("-")  # es. it_IT-serena-high -> short=serena, quality=high
-        short = parts[1] if len(parts) > 1 else "serena"
-        quality = parts[2] if len(parts) > 2 else "medium"
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        for suffix in (".onnx", ".onnx.json"):
-            target = dest.with_name(dest.name + suffix) if suffix != ".onnx" else dest
-            if target.exists() and target.stat().st_size > 1000:
-                continue
-            url = (f"https://huggingface.co/rhasspy/piper-voices/resolve/main/"
-                   f"it/it_IT/{short}/{quality}/{name}{suffix}")
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=60) as r, open(target, "wb") as f:
-                f.write(r.read())
-        return dest.exists()
-    except Exception:
-        return False
-
-
-def resolve_voice(voice_name=None, auto_download=True):
-    """Ritorna (onnx_path, cache_dir). Cerca in assets/voice/ e .tools/piper/.
-    Se manca e auto_download=True, prova a scaricarla da HuggingFace."""
-    cfg = load_config()
-    name = voice_name or cfg.get("voice", "it_IT-serena-high")
-    candidates = [
-        BASE / "assets" / "voice" / f"{name}.onnx",
-        BASE / ".tools" / "piper" / f"{name}.onnx",
-    ]
-    for c in candidates:
-        if c.exists():
-            cache = BASE / "assets" / "voice" / "cache"
-            cache.mkdir(parents=True, exist_ok=True)
-            return c, cache
-    if auto_download and _ensure_piper_voice(candidates[0], name):
-        cache = BASE / "assets" / "voice" / "cache"
-        cache.mkdir(parents=True, exist_ok=True)
-        return candidates[0], cache
-    return candidates[0], BASE / "assets" / "voice" / "cache"
 
 
 def setup_logging(name="lezioni", max_bytes=2 * 1024 * 1024, backup=3):
@@ -261,10 +178,9 @@ def setup_logging(name="lezioni", max_bytes=2 * 1024 * 1024, backup=3):
     return logger
 
 
-def validate_lesson(out_dir, slides, voce=True):
+def validate_lesson(out_dir, slides):
     """Validazione del pacchetto lezione (player autogenerato, nessun video).
-    `slides` = lista di dict {title, audio, duration, blocks}. Ritorna (ok, errori, stats).
-    Con voce=False non si pretendono tracce audio né sottotitoli."""
+    `slides` = lista di dict {title, blocks}. Ritorna (ok, errori, stats)."""
     out_dir = Path(out_dir)
     errs = []
     if not (out_dir / "index.html").exists():
@@ -274,7 +190,6 @@ def validate_lesson(out_dir, slides, voce=True):
     quiz = matching = vf = seq = compila = scenario = errore = flashcards = glossario = 0
     classifica = 0
     workbook = 0
-    seen_audio = set()
     for i, s in enumerate(slides):
         for b in s.get("blocks", []):
             # Il blocco arriva dall'LLM: puo' essere una lista o una stringa
@@ -382,38 +297,6 @@ def validate_lesson(out_dir, slides, voce=True):
                         if not isinstance(t, dict) or not t.get("t") or not t.get("d"):
                             errs.append(f"slide {i + 1}: voce di glossario malformata")
                             break
-        if not voce:
-            continue
-        if s.get("audio") is None:
-            errs.append(f"slide {i + 1}: audio mancante")
-        else:
-            ap = safe_join(out_dir, s["audio"])
-            if ap is None or not ap.exists():
-                errs.append(f"slide {i + 1}: file audio mancante {s['audio']}")
-            elif float(s.get("duration") or 0) <= 0:
-                errs.append(f"slide {i + 1}: durata non misurata")
-            if s["audio"] in seen_audio:
-                errs.append(f"audio duplicato: {s['audio']}")
-            seen_audio.add(s["audio"])
-            cap_rel = s.get("caption") or ""
-            cp = safe_join(out_dir, cap_rel) if cap_rel else None
-            # `safe_join` restituisce None se il percorso esce dalla cartella:
-            # chiamare .exists() su None faceva crashare l'intera validazione
-            # (la riga dell'audio, tre righe sopra, controlla gia' `ap is None`)
-            if not cap_rel or cp is None or not cp.exists():
-                errs.append(f"slide {i + 1}: sottotitoli mancanti {s.get('caption')}")
-            elif cp.stat().st_size < 20:
-                errs.append(f"slide {i + 1}: sottotitoli vuoti")
-            # coerenza words vs durata: l'ultimo timing non deve sforare
-            try:
-                words = s.get("words") or []
-                if words and s.get("duration"):
-                    last_end = max(float(w[1]) for w in words)
-                    if last_end > s["duration"] + 1.0:
-                        errs.append(f"slide {i + 1}: timing parole oltre la durata "
-                                    f"({last_end:.1f}s > {s['duration']:.1f}s)")
-            except Exception:
-                pass
     stats = {
         "slide": len(slides),
         "quiz": quiz,
@@ -427,7 +310,6 @@ def validate_lesson(out_dir, slides, voce=True):
         "workbook": workbook,
         "glossario": glossario,
         "matching": matching,
-        "audio": len(seen_audio),
     }
     return (len(errs) == 0, errs, stats)
 

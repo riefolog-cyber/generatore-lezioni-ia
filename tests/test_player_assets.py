@@ -107,7 +107,7 @@ def test_l_accessibilita_e_nel_menu_attivita_e_non_piu_nel_menu_header(tmp_path)
     # i tre strumenti sono dentro #actdrop
     i = html.index('id="actdrop"')
     blocco = html[i:html.index("</header>", i)]
-    for b in ("btnZoom", "btnContrast", "btnSpeed"):
+    for b in ("btnZoom", "btnContrast"):
         assert b in blocco, f"{b} non e' nel menu Attivita'"
     assert "accMenu" in blocco
 
@@ -135,35 +135,7 @@ def test_workbook_e_un_tipo_di_attivita_del_player():
         "manca il CSS del quaderno")
 
 
-# ------------------------------------- barra audio e scrollbar sul telefono
-def test_su_telefono_la_barra_audio_e_compatta_e_il_play_tocabile():
-    """La barra audio e' fissa in basso e ruba altezza ALL'ATTIVITA', che e'
-    la parte da leggere: misurata a 62px con il pulsante "Attiva audio" aperto.
-
-    Il play passa a 36px ma l'area di tocco deve restare 44px, altrimenti
-    il dito lo manca: si ottiene con uno pseudo-elemente invisibile che non
-    occupa spazio nel flusso (la tecnica gia' usata per i pallini).
-    """
-    css = (ASSETS / "base.css").read_text(encoding="utf-8")
-    mob = re.search(r"@media \(max-width: 760px\) \{\s*\n\s*#audioBar[^\n]*\n"
-                    r".*?#btnPlay::after \{[^}]*width: 44px;[^}]*\}", css, re.S)
-    assert mob, (
-        "manca il blocco 'telefono' che compatta la barra audio e garantisce "
-        "l'area di tocco da 44px con #btnPlay::after")
-    # il play NON si gonfia piu' a 48px su touch
-    assert "#btnPlay { width: 48px; height: 48px" not in css, (
-        "il play torna a 48px su touch: la barra audio ruba di nuovo altezza")
-    # 30px visibili, 44px di area di tocco: sotto i 30 il dito lo manca
-    assert re.search(r"#btnPlay \{ width: 30px; height: 30px", css), (
-        "il play da 30px e' sparito dal blocco telefono")
-    assert "min-height: 0" in css, (
-        "senza `min-height: 0` il min-height da 44px del blocco coarse "
-        "riporterebbe il play a 44px vanificando la riduzione")
-    # il pulsante "Attiva audio" era il vero occupante (153x45 misurati)
-    assert "#audioUnlock { padding: 2px 5px" in css, (
-        "il pulsante 'Attiva audio' non e' compattato: da solo faceva 45px")
-
-
+# ------------------------------------- scrollbar sul telefono
 def test_la_scrollbar_del_telefono_non_ruba_larghezza():
     """Chrome/Android riservano 15-17px di larghezza alla scrollbar, togliendoli
     al testo delle domande e delle opzioni. Sul telefono la barra e' gia' un
@@ -213,52 +185,33 @@ def test_i_pallini_non_occupano_lo_schermo_su_telefono():
         "manca lo pseudo-elemento che allarga l'area di tocco senza occupare spazio")
 
     # 2) su schermo stretto: una riga sola, scorrevole, pallini non stirati
-    mobile = css.split("@media (max-width: 640px)")[1]
+    mobile = css[css.rindex("@media (max-width: 760px)"):]
     assert "flex-wrap: nowrap;" in mobile, "i pallini devono stare su una riga sola"
     assert "overflow-x: auto;" in mobile, "la riga dei pallini deve essere scorrevole"
-    assert "#dots button { flex: 0 0 auto; }" in mobile, (
+    ok = ("#dots button { flex: 0 0 auto; }" in mobile
+          or ("#dots {" in mobile and "flex: 1 1 100%;" in mobile))
+    assert ok, (
         "senza flex: 0 0 auto i pallini prendono flex: 1 1 0 e diventano ellissi")
 # ------------------------------------------------- comfort sul telefono
 def test_le_barre_in_fondo_occupano_poco_altezza():
-    """Audio e navigazione stanno in fondo pagina e rubano altezza all'attivita'.
-
-    Erano alte (audio: 9px di padding, play 42px, bottoni 34px, seek 7px;
-    nav: 11px di padding, bottoni 10px/20px): su una slide con attivita' il
-    fondo dello schermo finiva per essere quasi tutto bottoni. Ridotto
-    l'ingombro VISIVO, ma i bersagli di tocco sui schermi tattili restano
-    44px: si tocca comodo senza rubare spazio all'esercizio.
-    """
+    """La barra di navigazione non deve rubare altezza all'attivita'."""
     css = (ASSETS / "base.css").read_text(encoding="utf-8")
-    audio = css.split("audio bar */")[1].split("@media")[0]
-    assert "padding: 4px 14px;" in audio, "la barra audio deve essere piatta"
-    assert "width: 32px; height: 32px" in audio, "il play e' troppo grande"
-    assert "height: 26px;" in audio, "i tasti audio sono troppo alti"
-    assert "height: 5px;" in audio, "la seek e' troppo alta"
+    assert "#audioBar" not in css and "#btnPlay" not in css, (
+        "la barra audio e' tornata: la lezione non ha piu' voce")
     nav = css.split("nav */")[1].split("@media")[0]
-    assert "padding: 5px calc(18px" in nav, "la barra di navigazione e' troppo alta"
     assert "padding: 6px 14px;" in nav, "i bottoni Avanti/Indietro sono troppo alti"
     coarse = css.split("@media (pointer: coarse)")[1].split("@media")[0]
     assert "min-height: 44px;" in coarse, (
         "l'area di tocco da 44px sui tattili non si puo' perdere")
-    # una riga sola: play e barra di avanzamento AFFIANCATI
-    assert "flex-wrap: nowrap;" in audio, (
-        "con flex-wrap la barra audio va su due-tre righe e ruba mezzo schermo "
-        "all'attivita'")
-    assert "text-overflow: ellipsis" in audio and "min-height" not in audio.split("#cap")[1].split("}")[0], (
-        "il sottotitolo deve stare in una riga (con puntini), non far crescere la barra")
     dots = css.split("#dots {")[1].split("}")[0]
     assert "flex-wrap: nowrap;" in dots, (
         "i pallini su una lezione lunga andrebbero su tre righe: la barra in "
         "basso deve restare alta una riga")
     assert "overflow-x: auto;" in dots, (
         "la riga dei pallini deve essere scorrevole su schermo largo")
-    # il pallino corrente va riportato in vista, altrimenti su slide alte
-    # resterebbe fuori dal visibile
     js = (ASSETS / "main.js").read_text(encoding="utf-8")
     assert "dots.scrollLeft" in js, (
         "su una lezione lunga il pallino corrente deve scorrere in vista")
-    assert "_elCap.title = capTxt" in js, (
-        "il sottotitolo in una riga deve mostrare il testo intero nel tooltip")
 
 
 def test_la_lezione_usa_area_sicura_e_gesti_del_dito():

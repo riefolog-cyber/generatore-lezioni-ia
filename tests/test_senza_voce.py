@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 """Versione semplificata: lezione di testo, senza voce e senza server.
 
-La correzione delle attività resta nel browser; qui si verifica che la build
-non pretenda tracce audio quando `voce=False` e che il file unico non porti
-con sé manifest, service worker o riferimenti al server.
+La correzione delle attività resta nel browser; qui si verifica che la
+validazione non pretenda tracce audio, che il player non contenga piu' un
+motore audio e che il file unico non porti con se' manifest o riferimenti
+al server.
 """
 import sys
 from pathlib import Path
@@ -16,35 +17,29 @@ from common import validate_lesson  # noqa: E402
 from export_single import export_single  # noqa: E402
 
 
-def _lezione(tmp_path, audio=True):
+def _lezione(tmp_path):
     (tmp_path / "index.html").write_text("<html></html>", encoding="utf-8")
     (tmp_path / "lesson-data.js").write_text("window.LESSON_DATA = {};", encoding="utf-8")
-    slide = {
+    return [{
         "title": "Prova",
         "narration": "Spiegazione",
         "blocks": [{"quiz": {"q": "2+2?", "opts": [{"t": "3"}, {"t": "4", "ok": True}]}}],
-    }
-    if audio:
-        # traccia finta: la validazione controlla esistenza e durata
-        (tmp_path / "a.mp3").write_bytes(b"x")
-        (tmp_path / "a.vtt").write_text("WEBVTT\n\n00:00.000 --> 00:01.000\nciao\n",
-                                        encoding="utf-8")
-        slide.update({"audio": "./a.mp3", "duration": 1.0, "caption": "./a.vtt",
-                      "words": [[0.0, 0.5, "ciao"]]})
-    return [slide]
+    }]
 
 
-def test_senza_voce_la_validazione_non_pretende_audio(tmp_path):
-    ok, errs, stats = validate_lesson(tmp_path, _lezione(tmp_path, audio=False), voce=False)
+def test_la_validazione_non_pretende_audio(tmp_path):
+    ok, errs, stats = validate_lesson(tmp_path, _lezione(tmp_path))
     assert ok, errs
-    assert stats["audio"] == 0
+    assert "audio" not in stats
     assert not any("audio" in e for e in errs)
 
 
-def test_con_voce_l_audio_mancante_resta_un_errore(tmp_path):
-    ok, errs, _ = validate_lesson(tmp_path, _lezione(tmp_path, audio=False), voce=True)
-    assert not ok
-    assert any("audio mancante" in e for e in errs)
+def test_il_player_non_ha_piu_un_motore_audio():
+    from player_assets import main_js
+    js = main_js()
+    for simbolo in ("new Audio", "loadAudio", "audioBar", "btnPlay"):
+        assert simbolo not in js, f"{simbolo} e' ancora nel player"
+    assert "narrazione" in js
 
 
 def test_file_unico_senza_riferimenti_al_server(tmp_path):

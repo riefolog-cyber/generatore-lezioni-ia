@@ -40,27 +40,6 @@ const DATA_KEY = 'lesson-' + (data.titolo || 'lezione') + '-'
   + slides.length + 's-'
   + _fingerprint(slides.map(s2 => s2.narration || '').join('|'));
 const IS_LOCAL_FILE = location.protocol === 'file:';
-// Lezioni nuove: `voce:false` = nessun audio, `classe:false` = nessun timer
-// né classifica (il file si apre da solo, senza server). Le lezioni vecchie
-// non hanno questi campi: restano com'erano.
-const VOCE = data.voce !== false;
-const CLASSE = data.classe !== false;
-if (!VOCE) {
-  ['audioBar', 'btnMute', 'btnSpeed'].forEach(id => {
-    const n = _btn(id); if (n) n.style.display = 'none';
-  });
-  document.documentElement.dataset.voce = '0';
-  document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('#kbd .krow').forEach(r => {
-      if (/Spazio|riascolta|Riascolta/i.test(r.textContent || '')) r.style.display = 'none';
-    });
-  });
-}
-if (!CLASSE) {
-  ['classTimer', 'classTimerBanner'].forEach(id => {
-    const n = _btn(id); if (n) n.style.display = 'none';
-  });
-}
 // nome dello studente per il report del docente (una sola volta, poi salvato)
 let studentName = '';
 try { studentName = localStorage.getItem(DATA_KEY + '-nome') || ''; } catch (e) {}
@@ -123,38 +102,6 @@ function slideHaAttivita(i) {
     ACT_TYPES.some(t => b[t]) || b.flashcards || (b.quiz && b.quiz.q));
 }
 let animDir = 'init', celebrated = false;
-// Velocità di riproduzione: LEGGIMI.md prometteva 0,8×/1×/1,25× ma il codice
-// aveva `const rate = 1` fisso e il selettore rimosso: la promessa non era
-// stata mantenuta. Serve anche come supporto BES/DSA (e in aula, per rivedere
-// un passaggio velocemente).
-// NOTA: le funzioni che toccano `audio` vengono richiamate piu' in basso,
-// DOPO `const audio = new Audio()`: dichiarate qui, il `audio.addEventListener`
-// would eseguirebbe prima dell'inizializzazione ("Cannot access 'audio' before
-// initialization") e l'intero player si fermava.
-const RATE_VALORI = [0.8, 1, 1.25, 1.5];
-let rateIdx = 1;
-try {
-  const salvata = +(localStorage.getItem(DATA_KEY + '-rate') || 1);
-  const k = RATE_VALORI.indexOf(salvata);
-  if (k >= 0) rateIdx = k;
-} catch (e) {}
-function applyRate() {
-  const r = RATE_VALORI[rateIdx];
-  const b = _safe('btnSpeed');
-  if (b) {
-    b.textContent = (r === 1 ? '1' : String(r)) + '×';
-    b.classList.toggle('on', r !== 1);
-    b.title = 'Velocita audio: ' + r + '× (clic per cambiare)';
-  }
-  try { localStorage.setItem(DATA_KEY + '-rate', String(r)); } catch (e) {}
-  if (typeof audio !== 'undefined' && audio) audio.playbackRate = r;
-}
-
-// Riproduzione continua: DISATTIVATA di proposito. Prima l'audio finito portava
-// da solo alla slide successiva, anche su quelle di solo contenuto: lo
-// studente non decideva quando ripartire e non poteva fermarsi a rileggere
-// quello che aveva appena ascoltato senza toccare lo schermo. Ora la scelta
-// e' sempre sua: si prosegue con il tasto "Avanti" o con la freccia.
 var RIPASSO = [], RIPASSO_POS = 0;   // percorso di ripasso sulle slide segnalate 🔖
 let lastSlideTime = null;            // per il tempo per slide del report docente
 const slideTimes = {};               // slide (0-based) -> ms trascorsi
@@ -219,9 +166,8 @@ const LAST = slides.length - 1;
 //     irrisolvibile o fuorviante);
 //   - una sola attività per slide: le altre restano raggiungibili, non spariscono;
 //   - testo e spaziature più larghi;
-//   - via streak e contatore in testata: la competizione è ciò che lo STA
-//     (distrazione, frustrazione, ansia) sui profili BES/DSA. La CLASSIFICA
-//     di classe resta: è il canale con cui lo studente consegna il risultato.
+//   - via streak e contatore in testata: la competizione è ciò che alimenta
+//     distrazione, frustrazione e ansia sui profili BES/DSA.
 // La scelta resta sul dispositivo, quindi non va riattivata a ogni lezione.
 const BES_KEY = DATA_KEY + '-bes';
 // la lezione può dichiarare il profilo: se l'ha generata il docente in BES/DSA,
@@ -265,11 +211,6 @@ function _nascondiCompetizione() {
   // In BES/DSA via la serie di risposte giuste ("streak") e il contatore in
   // testata: sono cio' che lo STA (frustrazione, ansia da confronto).
   //
-  // La CLASSIFICA DI CLASSE invece RESTA: il pulsante "Invia alla classifica"
-  // si chiama `sendbtn`, nasce nel riepilogo e qui non e' mai stato toccato.
-  // Prima questa funzione provava a nascondere un `rankBtn` che nel player
-  // non esiste: un no-op che lasciava credere di nascondere la classifica.
-  // Se un domani si vorra' toglierla, il punto giusto e' qui sotto.
   ['streak', 'score'].forEach(id => {
     const n = _safe(id);
     if (n) n.hidden = BES;
@@ -333,99 +274,6 @@ function goExam(delta) {
   go(examOrder[examPos]);
 }
 
-// ---------------------------------------------- timer di classe (impostato dal docente)
-// Il docente avvia un conto alla rovescia dal pannello ("Scegli la lezione da
-// mostrare" -> Timer attivita') e lo studente lo vede in alto, durante le
-// attivita'. La scadenza che arriva dal server e' un istante ASSOLUTO: due
-// alunni che aprono la lezione in momenti diversi vedono la stessa fine.
-//
-// Non e' l'esame: non nasconde i feedback e non blocca nulla. Alla scadenza
-// l'avviso resta e il percorso continua, perche' un orologio che blocca la
-// pagina lascia gli studenti fermi davanti a uno schermo pieno di risposte.
-let classEndsAt = 0, classTimerId = null, classScaduto = false;
-function fmtCountdown(ms) {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
-}
-function paintClassTimer() {
-  const chip = _safe('classTimer'), banner = _safe('classTimerBanner');
-  if (!classEndsAt) {
-    if (chip) chip.hidden = true;
-    if (banner) banner.hidden = true;
-    return;
-  }
-  const left = classEndsAt - Date.now();
-  if (chip) {
-    chip.hidden = false;
-    chip.classList.toggle('urgent', left > 0 && left <= 60000);
-    chip.classList.toggle('scaduto', left <= 0);
-    chip.textContent = left > 0 ? '⏱ ' + fmtCountdown(left) : '⏱ Tempo scaduto';
-  }
-  if (banner) {
-    banner.hidden = false;
-    if (left > 0) {
-      banner.classList.remove('scaduto');
-      // riepilogato: la classe sa a che ora chiude, non solo quanto manca
-      const fine = new Date(classEndsAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-      banner.textContent = 'L\'attività finisce alle ' + fine + ' — mancano ' + fmtCountdown(left);
-    } else {
-      if (!classScaduto) {
-        classScaduto = true;
-        // la notifica e' per l'alunno, non un'interruzione: si avvisa una volta
-        try {
-          if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
-          const ann = _safe('slideAnnounce');
-          if (ann) ann.textContent = 'Tempo scaduto. Puoi comunque continuare il percorso.';
-        } catch (e) {}
-      }
-      banner.classList.add('scaduto');
-      banner.textContent = '⏱ Tempo scaduto: il percorso resta aperto, il docente vi darà le indicazioni.';
-    }
-  }
-  if (left <= 0 && classTimerId) { clearInterval(classTimerId); classTimerId = null; }
-}
-function setClassEndsAt(ms) {
-  const nuovo = Number(ms) > 0 ? Number(ms) : 0;
-  // il server puo' prolungare o fermare il timer mentre la pagina e' aperta:
-  // ripartire da zero evita un doppio intervallo e il messaggio "scaduto" che
-  // resterebbe appeso dopo un prolungamento
-  if (nuovo === classEndsAt) return;
-  classEndsAt = nuovo;
-  classScaduto = false;
-  if (classTimerId) { clearInterval(classTimerId); classTimerId = null; }
-  if (classEndsAt) classTimerId = setInterval(paintClassTimer, 1000);
-  paintClassTimer();
-}
-function avviaTimerClasse() {
-  // assente su un file aperto dal disco o su una lezione servita da
-  // start_lesson.py: in quel caso non c'e' pannello, quindi nessun timer, e il
-  // silenzio e' la risposta giusta
-  if (!CLASSE) return;
-  if (!/^https?:$/.test(location.protocol || '')) return;
-  fetch('/api/class_timer', { cache: 'no-store' })
-    .then(r => (r.ok ? r.json() : null))
-    .then(j => { if (j && j.scadenza) setClassEndsAt(j.scadenza); })
-    .catch(() => {});
-  // risincronizza: il docente puo' avviare o prolungare il timer mentre questa
-  // pagina e' gia' aperta. 15 s bastano (il conto e' locale, non ricalcolato
-  // dal server a ogni tick) e non tengono la radio del tablet accesa.
-  setInterval(() => {
-    if (document.hidden) return;
-    fetch('/api/class_timer', { cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : null))
-      .then(j => { if (j) setClassEndsAt(j.scadenza || 0); })
-      .catch(() => {});
-  }, 15000);
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
-      fetch('/api/class_timer', { cache: 'no-store' })
-        .then(r => (r.ok ? r.json() : null))
-        .then(j => { if (j) setClassEndsAt(j.scadenza || 0); })
-        .catch(() => {});
-    }
-  });
-}
-
 // ------------------------------------------------------------ tema
 const btnTheme = _safe('btnTheme') || el('div');
 function applyTheme(tt) {
@@ -472,9 +320,7 @@ function shuffle(a) {
 // Ordine delle opzioni STABILE fra le visite alla stessa slide.
 // Prima shuffle() veniva rieseguito a ogni render(): lo studente rispondeva,
 // premeva Indietro e poi Avanti, e le opzioni erano in ordine diverso —
-// rispondeva alla posizione, non al contenuto. Il guard "la risposta giusta
-// non è sempre la prima" di shuffleOpts era vanificato proprio dal re-shuffle.
-// La cache è per (slide, blocco, tipo) e si invalida solo se i dati cambiano.
+// rispondeva alla posizione, non al contenuto.
 const ORDER_CACHE = new Map();
 const ORDER_CACHE_MAX = 400;   // tetto di memoria: oltre, si scarta la voce piu' vecchia
 function stableOrder(idx, bidx, kind, n, factory) {
@@ -1176,35 +1022,6 @@ function buildFinishPanel() {
     exp.appendChild(bCsv); exp.appendChild(bJs); exp.appendChild(bPr);
     wrap.appendChild(exp);
   }
-  // Invia alla classifica di classe: FUORI dal ramo `done > 0` degli export.
-  // Era dentro, quindi con zero attivita' svolte spariva proprio il bottone
-  // che chiude il percorso: lo studente non aveva piu' modo di inviare.
-  if (CLASSE && window.LESSON_DIR) {
-    const crow = el('div', 'exprow sendrow');
-    const cbtn = el('button', 'sendbtn', '🏆 Invia alla classifica di classe');
-    cbtn.onclick = async () => {
-      const p = buildProgress();
-      if (!p.done) { alert('Prima svolgi almeno un\'attività.'); return; }
-      cbtn.disabled = true; cbtn.textContent = '⏳ Invio…';
-      try {
-        const r = await fetch('/api/classifica', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ lesson: window.LESSON_DIR, studente: p.studente,
-                                 punti: p.punti, totale: p.totale,
-                                 completata: p.completata,
-                                 copertura: p.copertura,
-                                 errori: p.errori,
-                                 tempo_min: Math.round(p.tempo_s / 6) / 10 }) });
-        const j = await r.json().catch(() => ({}));
-        cbtn.textContent = (r.ok && j.ok) ? '✓ Inviato in classifica!' : '✗ Invio fallito (aperto da file? usa il server)';
-      } catch (e) {
-        cbtn.textContent = '✗ Invio fallito (nessun server)';
-      }
-      cbtn.disabled = false;
-    };
-    crow.appendChild(cbtn);
-    wrap.appendChild(crow);
-  }
   if (review.size > 0) {
     const rip = el('button', null, '🎯 Ripassa le slide segnalate (' + review.size + ')');
     rip.onclick = () => goRipasso();
@@ -1335,9 +1152,8 @@ function render(i) {
     if (!REDUCED_MOTION) nav.style.animation = 'rise .4s both';
     box.insertBefore(nav, box.firstChild);
   }
-  // Senza voce la narrazione non va persa: era il testo che la voce leggeva,
-  // quindi diventa un paragrafo da leggere sotto il contenuto della slide.
-  if (!VOCE && s.narration) {
+  // La narrazione resta come testo da leggere sotto il contenuto della slide.
+  if (s.narration) {
     const nar = el('div', 'narrazione');
     nar.appendChild(el('span', 'narlab', '📖 Spiegazione'));
     nar.appendChild(el('p', null, s.narration));
@@ -1348,11 +1164,6 @@ function render(i) {
   const ann = _safe('slideAnnounce');
   if (ann) ann.textContent = (s.title || ('Slide ' + (i + 1))) + ' — '
     + (i + 1) + ' di ' + slides.length;
-  // quando la slide completa un'attività interattiva, riparte la lettura:
-  // la voce accompagna anche il feedback (non solo la teoria)
-  if (VOCE && window.__attivo && !RIPASSO.length) {
-    try { audio.currentTime = 0; tryPlay(); } catch (e) {}
-  }
   const bPrev = _btn('btnPrev'), bNext = _btn('btnNext');
   if (bPrev) bPrev.disabled = i === 0;
   if (bNext) {
@@ -1368,7 +1179,6 @@ function render(i) {
   const pf = _btn('pfill');
   if (pf) pf.style.transform = 'scaleX(' + ((i + 1) / slides.length) + ')';
   paintDots();
-  if (VOCE) loadAudio(i, true);
   savePos();
 }
 
@@ -2000,6 +1810,11 @@ function blockClassify(c, idx) {
       if (!p || placed[ii] !== undefined) return;
       placed[ii] = ci;
       if (+p.dataset.ok === ci) solved++;
+      else {
+        // segnala lo sbaglio (bordo + scossa): il colore da solo non basta
+        p.classList.add('shake');
+        setTimeout(() => p.classList.remove('shake'), 400);
+      }
       p.classList.remove('sel');
       p.classList.add('in');
       p.draggable = false;
@@ -2165,142 +1980,6 @@ function blockErrore(s, idx, bidx) {
   return m;
 }
 
-// ---------------------------------------------------------------- audio
-const audio = new Audio();
-audio.preload = 'auto';
-// Alla fine dell'audio NON si passa da soli alla slide successiva: l'avanti e'
-// sempre una scelta dello studente (pulsante "Avanti" o freccia destra), anche
-// sulle slide di solo contenuto. Nessun ascolto su 'ended': senza questo
-// aggancio la traccia si ferma dove finisce e ▶ la riavvia.
-// velocità: applicata qui, ora che `audio` esiste
-applyRate();
-if (_safe('btnSpeed')) _safe('btnSpeed').onclick = () => {
-  rateIdx = (rateIdx + 1) % RATE_VALORI.length;
-  applyRate();
-};
-// il glossario e' stato eliminato: la lezione non lo genera piu' e il
-// bottone nel menu sarebbe rimasto un salto a una slide inesistente.
-const preAudio = new Audio();   // usato SOLO per scaldare la cache del browser
-preAudio.preload = 'auto';
-let preloadedUrl = null;
-let dur = 0, wordTimings = [], chunks = [], raf = null;
-let audioUnlocked = false;
-let pendingAutoplay = false;
-function showAudioUnlock() { const u = _btn('audioUnlock'); if (u) u.hidden = false; }
-function hideAudioUnlock() { const u = _btn('audioUnlock'); if (u) u.hidden = true; }
-if (VOCE && IS_LOCAL_FILE) showAudioUnlock();
-function tryPlay() {
-  if (!audio.src || audioMuted) return Promise.resolve();
-  return audio.play().then(() => { audioUnlocked = true; hideAudioUnlock(); pendingAutoplay = false; }).catch(err => {
-    const blocked = err && (err.name === 'NotAllowedError' || /not allowed|gesture|interaction/i.test(err.message || ''));
-    if (blocked) { pendingAutoplay = true; showAudioUnlock(); }
-    else { const aerr = _btn('audioErr'); if (aerr && audio.src) aerr.hidden = false; }
-  });
-}
-document.addEventListener('click', () => { if (pendingAutoplay && !audioUnlocked) tryPlay(); }, { capture: true });
-try { const _au = _btn('audioUnlockBtn'); if (_au) _au.onclick = () => tryPlay(); } catch (e) {}
-
-function loadAudio(i, autoplay) {
-  const s = slides[i];
-  // preload della traccia successiva: il server glielo permette (ri-validazione
-  // 304), così quando si clicca Avanti il browser riusa il file scaricato e il
-  // passaggio tra slide è senza attese.
-  const nxt = slides[i + 1];
-  if (nxt && nxt.audio && nxt.audio !== preloadedUrl) {
-    try { preAudio.src = nxt.audio; } catch (e) {}
-    preloadedUrl = nxt.audio;
-  }
-  audio.pause();
-  audio.src = s.audio || '';
-  // la velocità scelta va riapplicata a ogni slide: impostarla solo all'avvio
-  // non bastava, `loadAudio` risetta l'elemento audio a ogni cambio slide
-  audio.playbackRate = RATE_VALORI[rateIdx];
-  audio.muted = audioMuted;
-  dur = s.duration || 0;
-  wordTimings = s.words || [];
-  chunks = buildChunks(wordTimings);
-  const fill = _btn('fill'); if (fill) fill.style.width = '0%';
-  const tt = _btn('tt'); if (tt) tt.textContent = fmt(0) + ' / ' + fmt(dur);
-  const cap = _btn('cap'); if (cap) { cap.textContent = ''; cap.title = ''; }
-  const bp = _btn('btnPlay'); if (bp) bp.textContent = '▶';
-  const aerr = _btn('audioErr'); if (aerr) aerr.hidden = true;
-  if (s.audio) {
-    audio.load();
-    if (autoplay) {
-      // autoplay può essere bloccato dal browser fino alla prima interazione:
-      // mostriamo il banner "Attiva audio" invece di fallire in silenzio
-      if (audioUnlocked) { tryPlay(); }
-      else { tryPlay(); }
-    }
-  } else {
-    const aerr = _btn('audioErr');
-    if (aerr) aerr.hidden = false;    // l'audio non è mai assente, ma non è mai detto
-  }
-}
-
-// raggruppa le parole in frasi naturali (pausa lunga tra parole = confine)
-function buildChunks(wt) {
-  const out = [];
-  let curChunk = null;
-  wt.forEach((w2, i) => {
-    if (!curChunk) {
-      curChunk = { a: w2[0], b: w2[1], t: [w2[2]], wc: 1 };
-    } else if (w2[0] - curChunk.b > 0.45 || curChunk.wc >= 6) {
-      out.push(curChunk);
-      curChunk = { a: w2[0], b: w2[1], t: [w2[2]], wc: 1 };
-    } else {
-      curChunk.b = w2[1];
-      curChunk.t.push(w2[2]);
-      curChunk.wc++;
-    }
-  });
-  if (curChunk) out.push(curChunk);
-  return out;
-}
-
-function fmt(x) {
-  x = Math.max(0, x | 0);
-  return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0');
-}
-
-function setPlayIcon() {
-  const p = !!audio.src && !audio.paused && !audio.ended && audio.readyState > 0;
-  const bp = _btn('btnPlay');
-  if (bp) bp.textContent = p ? '⏸' : '▶';
-}
-const _btnPlay = _safe('btnPlay');
-if (_btnPlay) _btnPlay.onclick = () => {
-  if (!audio.src) return;
-  if (audioMuted) { applyMute(false); return; }
-  if (audio.paused) { tryPlay(); } else { audio.pause(); }
-};
-const _btnRestart = _safe('btnRestart');
-if (_btnRestart) _btnRestart.onclick = () => {
-  if (!audio.src) return;
-  if (audioMuted) applyMute(false);
-  audio.currentTime = 0;
-  tryPlay();
-};
-// ------------------------------------------------------------ audio globale ON/OFF
-// Un solo interruttore nell'header: vale per tutta la lezione (persistito).
-let audioMuted = false;
-try { audioMuted = localStorage.getItem(DATA_KEY + '-muted') === '1'; } catch (e) {}
-function applyMute(m) {
-  audioMuted = !!m;
-  try { localStorage.setItem(DATA_KEY + '-muted', audioMuted ? '1' : '0'); } catch (e) {}
-  const b = _btn('btnMute');
-  if (b) {
-    b.setAttribute('aria-pressed', audioMuted ? 'true' : 'false');
-    b.title = audioMuted ? 'Audio disattivato: riattiva la voce' : 'Disattiva la voce per tutta la lezione';
-    const ic = b.querySelector('.hbtnico');
-    if (ic) ic.textContent = audioMuted ? '🔇' : '🔊';
-  }
-  if (audioMuted) { try { audio.pause(); } catch (e) {} hideAudioUnlock(); }
-  else if (audio.src && audio.paused) { tryPlay(); }
-}
-const _btnMute = _safe('btnMute');
-if (_btnMute) _btnMute.onclick = () => applyMute(!audioMuted);
-applyMute(audioMuted);
 const _btnModeExam = _safe('btnModeExam');
 if (_btnModeExam) _btnModeExam.onclick = () => {
   if (lessonMode === 'exam') setLessonMode('student');
@@ -2312,60 +1991,12 @@ try {
   else setLessonMode('student');
   // Il service worker esiste solo nella cartella della lezione. In un file
   // singolo (LESSON_DIR vuoto) non c'è: registrarlo produrrebbe un 404.
-  if (CLASSE && window.LESSON_DIR && 'serviceWorker' in navigator
+  if (window.LESSON_DIR && 'serviceWorker' in navigator
       && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 } catch (e) { setLessonMode('student'); }
 
-// Ultimo valore scritto: evita 3 scritture DOM a ogni frame (180/s). La
-// didascalia sta dentro #audioBar, che ha un backdrop-filter: scriverla a
-// 60 Hz forzava il re-blur del fondo anche a slide ferma.
-// I riferimenti DOM sono messi in cache e i sottotitoli si cercano con un
-// indice che avanza: `chunks.find` era O(n) a 60 Hz su una lezione lunga.
-let _lastPct = -1, _lastSec = -1, _lastCap = null;
-let _elFill = null, _elTT = null, _elCap = null, _capIdx = 0;
-function cacheAudioEls() {
-  _elFill = _btn('fill'); _elTT = _btn('tt'); _elCap = _btn('cap');
-  _capIdx = 0;
-}
-function tick() {
-  const t = audio.currentTime || 0;
-  const p = dur ? Math.min(100, t / dur * 100) : 0;
-  const sec = Math.floor(t);
-  if (p !== _lastPct) {
-    if (_elFill) _elFill.style.transform = 'scaleX(' + (p / 100) + ')';
-    _lastPct = p;
-  }
-  if (sec !== _lastSec) {
-    if (_elTT) _elTT.textContent = fmt(t) + ' / ' + fmt(dur);
-    _lastSec = sec;
-  }
-  // indice monotono sui sottotitoli: si sposta in avanti e riparte dal basso
-  if (_capIdx >= chunks.length || t < chunks[_capIdx].a) _capIdx = 0;
-  while (_capIdx < chunks.length - 1 && t >= chunks[_capIdx].b) _capIdx++;
-  const c = chunks[_capIdx];
-  const capTxt = (c && t >= c.a && t < c.b) ? c.t.join(' ') : '';
-  if (capTxt !== _lastCap) {
-    // il sottotitolo vive in UNA riga sola (con i puntini di sospensione se
-    // la frase e' lunga): il testo intero resta nel tooltip
-    if (_elCap) { _elCap.textContent = capTxt; _elCap.title = capTxt; }
-    _lastCap = capTxt;
-  }
-  raf = requestAnimationFrame(tick);
-}
-audio.onplay = () => {
-  setPlayIcon();
-  _lastPct = -1; _lastSec = -1; _lastCap = null;
-  cacheAudioEls();
-  raf = requestAnimationFrame(tick);
-};
-audio.onpause = () => { setPlayIcon(); cancelAnimationFrame(raf); };
-audio.onerror = () => {
-  const aerr = _btn('audioErr');
-  if (aerr && audio.src) aerr.hidden = false;
-  setPlayIcon();
-};
 function markReview(i, silenzioso) {
   if (review.has(i)) return;
   review.add(i); saveReview();
@@ -2386,15 +2017,8 @@ function unmarkReview(i) {
   const d = _btn('dots') && _btn('dots').children[i];
   if (d) d.classList.remove('rv');
 }
-audio.onended = () => {
-  setPlayIcon();
-};
-const _seek = _safe('seek');
-if (_seek) _seek.onclick = e => {
-  if (!dur) return;
-  const r = e.currentTarget.getBoundingClientRect();
-  audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * dur;
-};
+// La classifica di classe e il timer sincronizzato sono stati rimossi:
+// il player non fa piu' alcuna chiamata al server.
 
 // ------------------------------------------------ accessibility
 const accMenu = _safe('accMenu');
@@ -2429,7 +2053,7 @@ function toggleContrast() { applyContrast(document.documentElement.dataset.contr
 // L'Accessibilita' e' stata spostata dal menu header (☰) a un menu
 // ATTIVITA' dedicato: nel menu header finiva in fondo alla lista, sotto
 // Stampa/Tema, e sul telefono non si vedeva. `accMenu` resta il
-// contenitore dei tre strumenti (testo, contrasto, velocita' audio).
+// contenitore degli strumenti (testo, contrasto).
 (function actMenu() {
   const b = _btn('btnAtt'), drop = _btn('actdrop');
   if (!b || !drop) return;
@@ -2473,8 +2097,7 @@ try {
   }
 } catch (e) {}
 
-// velocità audio, play continuo e glossario vengono applicati piu' in basso,
-// subito dopo la creazione di `audio`: vedi la sezione "audio".
+// contrasto e glossario vengono applicati piu' in basso.
 // menu header (Stampa / Tema / Badge: l'Accessibilita' ora sta nel menu
 // ATTIVITA', quindi qui basta chiudere il menu dopo ogni comando)
 (function headerMenu() {
@@ -2771,11 +2394,6 @@ document.addEventListener('keydown', e => {
     else if (e.key === 'ArrowLeft' && !inField && cur > FOCUS_STOP) {
       go(cur - 1); e.preventDefault();
     }
-    else if (e.key === ' ') {
-      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      e.preventDefault();
-      if (audio.src) { if (audio.paused) { tryPlay(); } else { audio.pause(); } }
-    }
     return;
   }
   if (e.key === 'ArrowRight' && !inField) { go(cur + 1); e.preventDefault(); }
@@ -2836,19 +2454,10 @@ document.addEventListener('keydown', e => {
     if (sbox) { sbox.classList.remove('open'); const r = _btn('sres'); if (r) r.innerHTML = ''; }
     const nb = _btn('nmbox'); if (nb) nb.hidden = true;
   }
-  else if (e.key === 'r' || e.key === 'R') {
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (audio.src) { audio.currentTime = 0; tryPlay(); }
-  }
-  else if (e.key === ' ') {
-    if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    e.preventDefault();
-    if (audio.src) { if (audio.paused) { tryPlay(); } else { audio.pause(); } }
-  }
 });
 if (FOCUS) {
   // Percorso "solo attività": si parte dalla slide dell'attività e si può
-  // proseguire (Avanti/Indietro, audio, quiz) senza mai risalire prima di
+  // proseguire (Avanti/Indietro, quiz) senza mai risalire prima di
   // quella slide né saltare altrove. Il riepilogo finale resta visibile.
   document.documentElement.dataset.focus = '1';
   try {
@@ -2900,10 +2509,6 @@ if (FOCUS) {
   }
   paintMap();    // mappa del percorso alla prima apertura
 
-  // timer di classe: parte per ultima, dopo il disegno della slide, cosi' non
-  // compete con il rendering iniziale
-  avviaTimerClasse();
-
 // ------------------------------------------------------------ superficie di test
 // Esposta VOLUTAMENTE, come già fatto per LOG e review. Serve ai test per
 // verificare la logica di valutazione (denominatore fisso, soglia d'esame,
@@ -2922,6 +2527,5 @@ window.LESSON_API = {
   shuffleOpts: shuffleOpts, renderBlock: renderBlock,
   paintScore: paintScore, paintDots: paintDots, go: go,
   buildExport: buildExport, buildProgress: buildProgress,
-  audio: audio, slideHaAttivita: slideHaAttivita,
-  setClassEndsAt: setClassEndsAt, paintClassTimer: paintClassTimer
+  slideHaAttivita: slideHaAttivita,
 };

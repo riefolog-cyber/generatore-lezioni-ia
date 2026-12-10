@@ -12,17 +12,11 @@ sys.path.insert(0, str(BASE))
 
 import new_lesson  # noqa: E402
 from new_lesson import (_accetta_moduli, _check_struct, _norm_opts,  # noqa: E402
-                        _regole_adattive, _tts_text, _weighted_words,
+                        _regole_adattive,
                         build_slides, fallback_structure, parse_json,
                         profilo_moduli, sanitize_stem)
 from sources import (SUPPORTED_EXT, is_url, is_youtube,  # noqa: E402
                      extract_source, parse_html)
-
-
-# ---------------------------------------------------------------- _tts_text
-def test_tts_abbreviazioni():
-    t = _tts_text("Vedi es. l'art. 5, pag. 3.")
-    assert "esempio" in t and "articolo" in t and "pagina" in t
 
 
 # ------------------------------------------------------- _accetta_moduli (profilo)
@@ -63,16 +57,6 @@ def test_player_chiave_ripresa_con_impronta():
     assert "_fingerprint" in src
     assert "slides.length + 's-'" in src
 
-
-
-def test_tts_simboli():
-    t = _tts_text("Sconto del 20% e prezzo €5 → ok")
-    assert "percento" in t and "euro" in t and "porta a" in t
-
-
-def test_tts_niente_spazi_doppi():
-    t = _tts_text("Ciao  mondo  ,   fine")
-    assert "  " not in t
 
 
 # ---------------------------------------------------------------- parse_json
@@ -219,14 +203,6 @@ def test_regole_adattive_materiale_corto():
 def test_regole_adattive_materiale_lungo():
     regole, nmin, nmax = _regole_adattive(20000)
     assert nmin >= 4 and nmax >= 5
-
-
-# ---------------------------------------------------------------- _weighted_words
-def test_weighted_words_coprono_la_durata():
-    words = _weighted_words("una frase di prova", 4.0)
-    assert words and len(words) == 4
-    assert abs(words[-1][1] - 4.0) < 0.01
-    assert all(a <= b for a, b, _ in words)
 
 
 # ---------------------------------------------------------------- fallback_structure

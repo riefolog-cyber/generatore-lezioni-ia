@@ -28,17 +28,17 @@ from common import write_text_atomic
 # data-theme su <html> al volo (con persistenza in localStorage).
 THEMES = {
     'dark': {
-        'bg': '#0b111d', 'bg2': '#101a2c', 'card': '#141f33', 'card2': '#1a2740',
+        'bg': '#08101b', 'bg2': '#0d1727', 'card': '#131e30', 'card2': '#182539',
         'text': '#eaf1ff', 'muted': '#9db0d0', 'line': '#26365a',
-        'cardsh': 'rgba(0, 0, 0, .45)',
+        'cardsh': 'rgba(0, 0, 0, .5)',
         'dot': 'rgba(150, 178, 224, .08)',
         'ok': '#3ddc84', 'ko': '#ff6b6b', 'warn': '#ffd166',
     },
     'light': {
-        'bg': '#eef2fb', 'bg2': '#e3eaf7', 'card': '#ffffff', 'card2': '#f1f5fd',
+        'bg': '#eef2fb', 'bg2': '#e5ebf8', 'card': '#ffffff', 'card2': '#f1f5fd',
         'text': '#17233b', 'muted': '#5a6a8a', 'line': '#d5dff0',
-        'cardsh': 'rgba(25, 45, 85, .14)',
-        'dot': 'rgba(35, 65, 125, .07)',
+        'cardsh': 'rgba(25, 45, 85, .16)',
+        'dot': 'rgba(35, 65, 125, .08)',
         'ok': '#128a4a', 'ko': '#d64545', 'warn': '#8a5a00',
     },
 }
@@ -159,7 +159,8 @@ def _theme_block(name, t, accent):
     m = dict(t, accent=accent[0], accent2=accent[1], accentink=accent[2])
     return (name + " {\n"
             + "  --bg:%(bg)s; --bg2:%(bg2)s; --card:%(card)s; --card2:%(card2)s;\n"
-              "  --text:%(text)s; --muted:%(muted)s; --line:%(line)s; --cardsh:%(cardsh)s;\n"
+              "  --ink:%(text)s; --ink2:%(muted)s; --text:%(text)s; --muted:%(muted)s;\n"
+              "  --line:%(line)s; --cardsh:%(cardsh)s;\n"
               "  --dot:%(dot)s; --ok:%(ok)s; --ko:%(ko)s; --warn:%(warn)s;\n"
               "  --accent:%(accent)s; --accent2:%(accent2)s; --accent-ink:%(accentink)s;\n"
             "}") % m
@@ -214,35 +215,31 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
 </head>
 <body>
 <header>
-  <div class="logo">🎓</div>
+  <div class="mk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.6c.9 5.1 3.4 7.6 8.5 8.5-5.1.9-7.6 3.4-8.5 8.5-.9-5.1-3.4-7.6-8.5-8.5 5.1-.9 7.6-3.4 8.5-8.5z"/></svg></div>
   <h1 id="ttl">{_esc(titolo)}</h1>
-  <div class="spacer"></div>
   <span id="prog" class="hchip">1 / 0</span>
   <span id="stat" class="hchip" hidden>✓</span>
   <span id="score" class="hchip" hidden>⭐ 0/0</span>
   <span id="streak" class="hchip streak" hidden>🔥</span>
   <span id="rvw" class="hchip" hidden>🔖</span>
   <span id="examTimer" class="hchip" hidden>⏱ --:--</span>
-  <span id="classTimer" class="hchip" hidden>⏱ --:--</span>
-  <button id="btnModeExam" class="hbtn" title="Modalità esame: domande casuali e timer">⏱<span class="hbtntxt">Esame</span></button>
-  <button id="btnFullTop" class="hbtn" title="Schermo intero (F11)" aria-pressed="false"><span class="hbtnico">⛶</span><span class="hbtntxt">Schermo</span></button>
+  <button id="btnModeExam" class="hbtn" title="Modalità esame: domande casuali e timer"><span class="ico">⏱</span><span class="lbl">Esame</span></button>
+  <button id="btnFullTop" class="hbtn" title="Schermo intero (F11)" aria-pressed="false"><span class="ico">⛶</span><span class="lbl">Schermo</span></button>
   <div id="actmenu">
-    <button id="btnAtt" class="hbtn" title="Accessibilità e strumenti di lavoro" aria-haspopup="true" aria-expanded="false">⚙<span class="hbtntxt">Attività</span></button>
+    <button id="btnAtt" class="hbtn" title="Accessibilità e strumenti di lavoro" aria-haspopup="true" aria-expanded="false"><span class="ico">⚙</span><span class="lbl">Attività</span><span class="caret">▾</span></button>
     <div id="actdrop" hidden>
-      <button id="btnBes" class="abb" aria-pressed="false" title="Modalità BES/DSA: meno opzioni, una attività alla volta, testo più grande, senza classifica">
+      <button id="btnBes" class="abb" aria-pressed="false" title="Modalità BES/DSA: meno opzioni, una attività alla volta, testo più grande, senza contatori">
         <span class="abic">♿</span><span class="abtx">Modalità BES/DSA</span></button>
       <div id="accMenu">
-        <div class="accLab">♿ Accessibilità</div>
+        <div class="accLab">Accessibilità</div>
         <button id="btnZoom" class="abar" title="Dimensione del testo (F)">A</button>
         <button id="btnContrast" class="abar" title="Alto contrasto (Ctrl+Alt+T)">◐</button>
-        <button id="btnSpeed" class="abar" title="Velocita di riproduzione dell'audio">1×</button>
       </div>
     </div>
   </div>
-  <button id="btnMute" class="hbtn" title="Disattiva la voce per tutta la lezione" aria-pressed="false"><span class="hbtnico">🔊</span><span class="hbtntxt">Audio</span></button>
-  <button id="btnSearch" class="hbtn" title="Cerca nella lezione (F)">🔍<span class="hbtntxt">Cerca</span></button>
+  <button id="btnSearch" class="hbtn" title="Cerca nella lezione (F)"><span class="ico">🔍</span></button>
   <div id="hmenu">
-    <button id="btnMenu" class="hbtn" title="Altre azioni: stampa, schermo intero, tema, badge">☰<span class="hbtntxt">Menu</span></button>
+    <button id="btnMenu" class="hbtn" title="Altre azioni: stampa, schermo intero, tema, badge" aria-haspopup="true" aria-expanded="false"><span class="ico">☰</span><span class="caret">▾</span></button>
     <div id="hdrop" hidden>
       <button id="btnPrint" title="Stampa / PDF della lezione intera"><span class="ic">🖨</span><span>Stampa / PDF</span></button>
       <button id="btnFull" title="Schermo intero / torna alla finestra (F11)"><span class="ic">⛶</span><span>Schermo intero</span></button>
@@ -261,7 +258,6 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
   <button id="nmok">OK</button>
 </div>
 <div id="examBanner" hidden></div>
-<div id="classTimerBanner" hidden></div>
 <div id="pbar"><div id="pfill"></div></div>
 <div id="map"></div>
 <main><div id="stage"><div id="slide"></div></div></main>
@@ -269,20 +265,6 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
      quindi il lettore di schermo annunciava l'intero testo del capitolo a ogni
      cambio (oltre 100 parole, interrotto a metà) invece del titolo. -->
 <div id="slideAnnounce" class="sr" aria-live="polite" aria-atomic="true"></div>
-<div id="audioBar">
-  <!-- aria-label sui controlli a solo glifo: al lettore di schermo "▶" e "⟲"
-       non dicono nulla. -->
-  <button id="btnPlay" title="Riproduci / pausa (Spazio)"
-          aria-label="Riproduci o metti in pausa l'audio">▶</button>
-  <button id="btnRestart" class="abar" title="Riascolta dall'inizio (R)"
-          aria-label="Riascolta la slide dall'inizio">⟲</button>
-  <div id="seek" role="slider" tabindex="0" aria-label="Posizione dell'audio"
-       aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill"></div></div>
-  <span id="tt">0:00 / 0:00</span>
-  <span id="cap"></span>
-  <span id="audioErr" hidden title="Traccia audio non disponibile per questa slide">⚠ audio</span>
-  <span id="audioUnlock" hidden><button id="audioUnlockBtn" title="Attiva l'audio (richiesto dal browser)">🔊 Attiva audio</button></span>
-</div>
 <nav>
   <button id="btnPrev">← Indietro</button>
   <div id="dots"></div>
@@ -294,8 +276,6 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
   <div class="ktitle">Scorciatoie da tastiera</div>
   <div class="krow"><span class="kkey">→</span><span>slide successiva</span></div>
   <div class="krow"><span class="kkey">←</span><span>slide precedente</span></div>
-  <div class="krow"><span class="kkey">Spazio</span><span>riproduci / pausa</span></div>
-  <div class="krow"><span class="kkey">R</span><span>riascolta da capo</span></div>
   <div class="krow"><span class="kkey">S</span><span>segna “da rivedere”</span></div>
   <div class="krow"><span class="kkey">F</span><span>cerca nella lezione</span></div>
   <div class="krow"><span class="kkey">P</span><span>stampa / PDF della lezione</span></div>

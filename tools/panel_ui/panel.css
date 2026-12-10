@@ -1,145 +1,301 @@
-:root{--bg:#0d1220;--card:#161d33;--line:#2a3554;--txt:#eef2ff;--mut:#93a0c4;
---acc:#5b7bd5;--ok:#3ecf8e;--err:#ff6b6b;--warn:#ffd166}
-html[data-theme="light"]{--bg:#eef2fb;--card:#ffffff;--line:#d5dff0;--txt:#17233b;
---mut:#5a6a8a;--acc:#3f63c8;--ok:#128a4a;--err:#d64545;--warn:#9a6b00}
+/* Pannello docente — stessi token, stessa grammatica visiva del player.
+   Il foglio e' autonomo (il pannello non carica il CSS del player) ma i nomi
+   delle variabili sono gli stessi, cosi' un ritocco al tema vale per entrambi. */
+
+/* ---- 00 · token ------------------------------------------------------- */
+:root{
+  --d-1:#0a1120; --d0:#0d1628; --d1:#14203a; --card:#131e33; --card2:#18253c;
+  --ink:#eef3ff; --ink2:#9db0d0; --hair:#25355a; --hair2:#2f4370;
+  --accent:#e5566f; --accent2:#ff8a3d; --accent-ink:#fff7f4;
+  /* nomi storici usati dagli stili inline generati da panel.js */
+  --line:var(--hair); --mut:var(--ink2); --acc:var(--accent);
+  --brand:linear-gradient(135deg,var(--accent),var(--accent2));
+  --ok:#3ddc84; --ko:#ff6b6b; --warn:#ffd166;
+  --r-xs:8px; --r-sm:10px; --r-md:14px; --r-lg:18px; --r-xl:24px;
+  --font-ui:'Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,sans-serif;
+  --font-mono:'Cascadia Mono',Consolas,ui-monospace,monospace;
+  --ease:cubic-bezier(.2,.7,.3,1); --dur:.2s;
+  --shadow-1:0 6px 22px rgba(0,0,0,.28); --shadow-2:0 18px 48px rgba(0,0,0,.42);
+  --wash:color-mix(in srgb,var(--accent) 12%,transparent);
+  --wash2:color-mix(in srgb,var(--accent2) 12%,transparent);
+  --bg:var(--d0); --txt:var(--ink); --card-bg:var(--card);
+}
+html[data-theme="light"]{
+  --d-1:#e6ecf9; --d0:#eef2fb; --d1:#ffffff; --card:#ffffff; --card2:#f3f6fd;
+  --ink:#17233b; --ink2:#5a6a8a; --hair:#d7e0f1; --hair2:#c3d0e8;
+  --shadow-1:0 4px 16px rgba(28,50,95,.10); --shadow-2:0 18px 48px rgba(28,50,95,.18);
+  --ok:#128a4a; --ko:#d64545; --warn:#8a5a00;
+}
+
+/* ---- 01 · base -------------------------------------------------------- */
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--txt);
-margin:0;padding:26px 18px 60px;transition:background .3s ease,color .3s ease}
-.wrap{max-width:960px;margin:0 auto}
-.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
-h1{font-size:22px;margin:0 0 4px}
-#btnTheme{font-size:18px;line-height:1;padding:8px 12px;border-radius:10px;flex:0 0 auto}
-html[data-theme="light"] pre{background:#f1f5fd}
-html[data-theme="light"] .urlrow input,html[data-theme="light"] .urlrow textarea,
-html[data-theme="light"] .urlrow select,html[data-theme="light"] select{background:#f1f5fd!important;color:var(--txt)!important}
-html[data-theme="light"] .chip{background:#f1f5fd}
-html[data-theme="light"] .row{border-bottom-color:var(--line)}
-html[data-theme="light"] .upzone:hover,html[data-theme="light"] .upzone.drag{background:#e3eaf7}
-html[data-theme="light"] .card h2{color:#2c3d62}
-html[data-theme="light"] .badge{background:#e3eaf7;color:#2c3d62}
-html[data-theme="light"] a.apri{color:#2b5fc7}
-.sub{color:var(--mut);font-size:13px;margin-bottom:20px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;
-padding:16px 18px;margin-bottom:16px}
-.card h2{font-size:15px;margin:0 0 12px;color:#c8d4f5;display:flex;align-items:center;gap:10px}
-.step{flex:0 0 auto;width:26px;height:26px;border-radius:50%;font-size:13px;font-weight:800;
-display:inline-flex;align-items:center;justify-content:center;color:#fff;
-background:linear-gradient(135deg,var(--acc),#8a6ff0);box-shadow:0 2px 10px rgba(91,123,213,.5)}
-button.primary{background:linear-gradient(135deg,var(--acc),#8a6ff0);font-size:14px;padding:10px 22px;
-box-shadow:0 4px 16px rgba(91,123,213,.45)}
-button.primary:hover{filter:brightness(1.12);transform:translateY(-1px)}
-details.adv{margin-top:12px;font-size:13px;color:var(--mut)}
-details.adv summary{cursor:pointer;padding:6px 0;user-select:none}
-details.adv summary:hover{color:var(--txt)}
-details.adv .opts{margin-top:6px}
-.urlrow{flex-wrap:wrap}
-#lanQr{width:140px;height:140px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:6px;cursor:zoom-in;box-sizing:border-box}
-#lanQr:hover,#lanQr:focus{outline:3px solid var(--acc);outline-offset:2px}
-.qrOv{position:fixed;inset:0;z-index:9999;background:rgba(4,8,18,.94);display:flex;align-items:center;justify-content:center;padding:22px;flex-direction:column;gap:14px}
-.qrOv[hidden]{display:none}
-.qrOv img{width:min(88vmin,760px);height:min(88vmin,760px);background:#fff;padding:18px;border-radius:18px;box-shadow:0 24px 80px rgba(0,0,0,.65)}
-.qrOv .qru{color:#fff;font-size:17px;font-weight:700;word-break:break-all;text-align:center}
-.qrOv button{background:#fff;color:#111827;border:none;border-radius:10px;padding:10px 18px;font-weight:800;cursor:pointer;font-size:15px}
-/* tasto "una sola attività" + finestra di scelta */
-.bigbtn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;
-background:linear-gradient(135deg,var(--acc),#8a6ff0);color:#fff;border:none;border-radius:14px;
-padding:16px 18px;font-size:16px;font-weight:800;cursor:pointer;font-family:inherit;
-box-shadow:0 6px 22px rgba(91,123,213,.4);transition:transform .15s,filter .15s}
-.bigbtn:hover{filter:brightness(1.12);transform:translateY(-1px)}
-#focusNow{margin-top:10px;font-size:12.5px;word-break:break-all}
-#focusOv{position:fixed;inset:0;z-index:9999;background:rgba(4,8,18,.94);display:flex;
-align-items:center;justify-content:center;padding:18px}
-#focusOv .fbox{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;
-width:min(720px,100%);max-height:92vh;overflow:auto;display:flex;flex-direction:column;gap:12px;
-box-shadow:0 24px 80px rgba(0,0,0,.6)}
-#focusOv h3{margin:0;font-size:16px;display:flex;align-items:center;gap:8px}
-#focusSearch{flex:0 0 auto;width:100%}
-#focusList{flex:0 0 auto;max-height:34vh;min-height:120px;overflow:auto;border:1px solid var(--line);
-border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:4px;background:#10172a}
-#focusList button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
-background:transparent;border:1px solid transparent;border-radius:10px;color:var(--txt);
-font:inherit;font-size:13.5px;padding:9px 11px;cursor:pointer}
-#focusList button:hover{background:color-mix(in srgb,var(--acc) 16%,transparent)}
-#focusList button.sel{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 22%,transparent);
-font-weight:700}
-#focusList .fkind{flex:0 0 auto;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;
-border:1px solid var(--line);color:var(--mut)}
-#focusList .ftitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#focusList .fempty{padding:14px;color:var(--mut);font-size:13px}
-#focusOv #focusQr{flex:0 0 auto;align-self:center;width:min(46vmin,360px);height:min(46vmin,360px);
-background:#fff;padding:10px;border-radius:14px;border:1px solid var(--line);cursor:zoom-in}
-#focusOv .fhint{color:var(--mut);font-size:12px;margin:0}
-#focusOv .fclose{align-self:flex-end}
-.lanrow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.lanrow .grow{flex:1;min-width:200px}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{padding:5px 11px;border-radius:20px;font-size:12px;border:1px solid var(--line);
-background:#10172a;color:var(--mut)}
-.chip.ok{color:var(--ok);border-color:#1e4b3a}
-.chip.no{color:var(--err);border-color:#5b2b2b}
-.row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #1d2742;
-flex-wrap:wrap}
-.row:last-child{border-bottom:none}
-.name{font-weight:700;flex:1;min-width:160px;word-break:break-all}
-.meta{color:var(--mut);font-size:12px;min-width:110px}
-.badge{font-size:11px;padding:3px 9px;border-radius:12px;background:#233054;color:#b7c6ee}
-.badge.exists{background:#1e3b2e;color:var(--ok)}
-.badge.link{background:#3b2f1e;color:var(--warn)}
-button{background:var(--acc);color:#fff;border:none;border-radius:9px;padding:8px 15px;
-font-weight:700;cursor:pointer;font-size:13px;transition:filter .15s}
-button:hover{filter:brightness(1.12)}
+html,body{min-height:100%}
+body{
+  margin:0;padding:26px 18px 60px;
+  font-family:var(--font-ui);color:var(--ink);background:var(--d0);
+  -webkit-font-smoothing:antialiased;
+  transition:background .3s ease,color .3s ease;
+  background-image:
+    radial-gradient(900px 520px at 12% -12%,var(--wash),transparent 70%),
+    radial-gradient(760px 460px at 105% 0%,var(--wash2),transparent 72%);
+  background-repeat:no-repeat;
+}
+a{color:color-mix(in srgb,var(--accent) 70%,var(--ink))}
+.wrap{max-width:980px;margin:0 auto}
+::selection{background:color-mix(in srgb,var(--accent) 40%,transparent)}
+
+/* ---- 02 · marchio + testata ------------------------------------------- */
+.mk{
+  flex:0 0 auto;width:34px;height:34px;border-radius:11px;
+  background:var(--brand);display:grid;place-items:center;color:var(--accent-ink);
+  box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 42%,transparent);
+}
+.mk svg{width:21px;height:21px}
+.topbar{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+h1{font-size:22px;line-height:1.2;margin:0;flex:1;min-width:0;
+  letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis}
+h1 .h1sub{display:block;font-size:12.5px;font-weight:500;color:var(--ink2);
+  letter-spacing:.02em;margin-top:2px}
+#btnTheme{
+  flex:0 0 auto;width:34px;height:34px;padding:0;border-radius:11px;
+  border:1px solid var(--hair);background:var(--d1);color:var(--ink);
+  display:grid;place-items:center;cursor:pointer;transition:border-color var(--dur);
+}
+#btnTheme:hover{border-color:var(--accent)}
+#btnTheme svg{width:17px;height:17px}
+.sub{color:var(--ink2);font-size:13px;margin:8px 0 20px}
+
+/* ---- 03 · schede ----------------------------------------------------- */
+.card{
+  background:linear-gradient(180deg,var(--card2),var(--card));
+  border:1px solid var(--hair);border-radius:var(--r-lg);
+  padding:16px 18px;margin-bottom:16px;box-shadow:var(--shadow-1);
+}
+/* le due vie alternative (link, testo incollato) restano subordinate al
+   caricamento file: bordo piu' tenue e nessuna ombra */
+.card:has(> h2.alt){background:var(--card);border-color:color-mix(in srgb,var(--hair) 70%,transparent);
+  box-shadow:none} 
+.card h2{
+  font-size:15px;margin:0 0 12px;color:var(--ink);
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+}
+.card h2 + .card h2{margin-top:16px}
+.step{
+  flex:0 0 auto;width:26px;height:26px;border-radius:9px;font-size:13px;font-weight:800;
+  display:inline-flex;align-items:center;justify-content:center;color:var(--accent-ink);
+  background:var(--brand);box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 40%,transparent);
+}
+.sub, .upmsg, .empty, .meta, .fhint{color:var(--ink2)}
+
+/* ---- 04 · pulsanti (una sola forma per tutti) ------------------------- */
+button{
+  font-family:inherit;font-size:13px;font-weight:600;line-height:1.3;
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  padding:8px 15px;border-radius:var(--r-sm);border:1px solid transparent;
+  background:var(--d1);color:var(--ink);cursor:pointer;
+  transition:background var(--dur),border-color var(--dur),transform var(--dur),filter var(--dur);
+}
+button:hover{border-color:var(--hair2)}
+button:active{transform:translateY(1px)}
 button:disabled{opacity:.45;cursor:not-allowed}
-button.ghost{background:transparent;border:1px solid var(--line);color:var(--mut)}
-button.ghost:hover{color:var(--txt);border-color:var(--acc)}
-button.mini{padding:5px 11px;font-size:12px}
-.urlrow{display:flex;gap:8px}
-.urlrow input{flex:1;background:#0d1220;border:1px solid var(--line);color:var(--txt);
-border-radius:9px;padding:9px 12px;font-size:13px}
-/* la sezione "genera da link" accetta piu' link: serve un'area di testo che
-   occupi la riga come un input, ma resti alta e ridimensionabile */
-.urlrow textarea{flex:1;min-width:220px;background:#0d1220;border:1px solid var(--line);
-color:var(--txt);border-radius:9px;padding:9px 12px;font:13px/1.5 inherit;resize:vertical}
-.urlrow .grow{flex:1 1 320px}
-.opts{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:13px;color:var(--mut)}
-.opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
-pre{background:#0a0f1c;border:1px solid var(--line);border-radius:10px;padding:12px;
-height:160px;overflow:auto;font:12px/1.55 Consolas,'Cascadia Mono',monospace;margin:0;
-white-space:pre-wrap;word-break:break-word}
-/* Barra di generazione in fondo pagina: occupa il MINIMO necessario, cosi'
-   l'elenco delle lezioni e le attivita' restano visibili senza scorrere.
-   Il bottone "⤢" la ingrandisce quando serve leggere il dettaglio. */
+button.primary{background:var(--brand);color:var(--accent-ink);border:none;
+  box-shadow:0 6px 20px color-mix(in srgb,var(--accent) 36%,transparent)}
+button.primary:hover{filter:brightness(1.08)}
+button.ghost{background:transparent;border:1px solid var(--hair);color:var(--ink2)}
+button.ghost:hover{color:var(--ink);border-color:color-mix(in srgb,var(--accent) 60%,var(--hair))}
+button.mini{padding:6px 12px;font-size:12.5px}
+button:focus-visible,[tabindex]:focus-visible{
+  outline:2px solid var(--ink);outline-offset:2px;border-radius:var(--r-sm)}
+
+/* ---- 05 · campi (un solo stile) --------------------------------------- */
+input,select,textarea{
+  font-family:inherit;font-size:13px;color:var(--ink);
+  background:var(--d-1);border:1px solid var(--hair);border-radius:var(--r-sm);
+  padding:9px 11px;transition:border-color var(--dur);
+}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none}
+input::placeholder,textarea::placeholder{color:color-mix(in srgb,var(--ink2) 80%,transparent)}
+select{cursor:pointer}
+.urlrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.urlrow .grow{flex:1 1 320px;min-width:0}
+.urlrow textarea{flex:1 1 320px;min-height:78px;resize:vertical;line-height:1.5}
+#txtBody{flex:1 1 100%!important;min-height:104px}
+#txtTitle{flex:1 1 260px;min-width:0}
+.opts{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:13px;color:var(--ink2)}
+.opts label{display:flex;gap:7px;align-items:center;cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;cursor:pointer}
+
+/* ---- 06 · chip di stato ---------------------------------------------- */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{
+  padding:4px 11px;border-radius:99px;font-size:12px;
+  border:1px solid var(--hair);background:var(--d-1);color:var(--ink2);
+}
+.chip.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--hair))}
+.chip.no{color:var(--ko);border-color:color-mix(in srgb,var(--ko) 45%,var(--hair))}
+
+/* ---- 07 · elenchi (lezioni, archivio, file unici) -------------------- */
+.row{
+  display:flex;align-items:center;gap:10px;padding:9px 0;flex-wrap:wrap;
+  border-bottom:1px solid var(--hair);
+}
+.row:last-child{border-bottom:none}
+.row .name{font-weight:700;flex:1;min-width:160px;word-break:break-all;color:var(--ink)}
+.row .meta{color:var(--ink2);font-size:12px;min-width:110px}
+.badge{
+  font-size:11px;font-weight:600;padding:3px 9px;border-radius:99px;
+  background:var(--d1);color:var(--ink2);border:1px solid var(--hair);
+}
+.badge.exists{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,var(--hair))}
+.badge.link{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,var(--hair))}
+.empty{font-size:13px;padding:8px 0}
+a.apri{text-decoration:none;font-weight:700}
+a.apri:hover{text-decoration:underline}
+
+/* ---- 08 · zona di caricamento ---------------------------------------- */
+.upzone{
+  border:1.5px dashed var(--hair2);border-radius:var(--r-lg);padding:26px 22px;
+  margin:0 0 14px;color:var(--ink2);font-size:14px;cursor:pointer;user-select:none;
+  text-align:center;transition:border-color var(--dur),background var(--dur),color var(--dur);
+}
+.upzone:hover,.upzone.drag{border-color:var(--accent);background:var(--wash);color:var(--ink)}
+.upzone .big{font-size:15px;font-weight:700;color:var(--ink);display:block;margin-bottom:4px}
+.upzone .sub2{font-size:12.5px}
+.uprow,.upmsg{font-size:12.5px}
+.uprow{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+#uprow{justify-content:center}
+.upmsg{margin:6px 0 0}
+.upmsg.ok,.upmsg.err{font-weight:600}
+.upmsg.ok{color:var(--ok)}.upmsg.err{color:var(--ko)}
+
+/* ---- 09 · registro di generazione ------------------------------------ */
 .logcard{padding:12px 18px 10px;margin-bottom:12px}
 .logcard h2{margin:0 0 8px;gap:8px}
-/* la fase sta sulla riga del titolo: una riga risparmiata, non un blocco */
-.logcard .prog{flex:1 1 auto;min-width:0;color:var(--warn);font-size:12px;
-font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#log{height:74px;padding:8px 10px;font:11.5px/1.45 Consolas,'Cascadia Mono',monospace}
+.logcard .prog{
+  flex:1 1 auto;min-width:0;color:var(--warn);font-size:12px;font-weight:400;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+pre{
+  background:var(--d-1);border:1px solid var(--hair);border-radius:var(--r-sm);
+  padding:12px;height:160px;overflow:auto;margin:0;
+  font:12px/1.55 var(--font-mono);white-space:pre-wrap;word-break:break-word;
+}
+#log{height:74px;padding:8px 10px;font-size:11.5px;line-height:1.45}
 #log.big{height:min(46vh,380px);font-size:12.5px;line-height:1.55}
-#lan{color:var(--warn)}
-a.apri{text-decoration:none;color:#8ecaff;font-weight:700}
-.empty{color:var(--mut);font-size:13px;padding:8px 0}
-.upzone{border:2px dashed var(--line);border-radius:14px;padding:26px 22px;
-margin:0 0 14px;color:var(--mut);font-size:14px;cursor:pointer;user-select:none;text-align:center;
-transition:border-color .2s,background .2s}
-.upzone:hover,.upzone.drag{border-color:var(--acc);background:#18233f;color:#c8d8ff}
-.upzone .big{font-size:15px;font-weight:700;color:var(--txt);display:block;margin-bottom:4px}
-.upzone .sub2{font-size:12.5px}
-#uprow{justify-content:center;margin-top:12px}
-.uprow{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
-.upmsg{font-size:12px;margin:6px 0 0}
-.upmsg.ok{color:var(--ok)}.upmsg.err{color:var(--err)}
-/* Esito della diagnostica: `pre` ha un font monospaced di default e margini
-   grossi, che in un riquadro stretto facevano uscire il testo dal bordo.
-   I colori usano le variabili del pannello (--acc/--txt/--bg): con nomi inesistenti
-   (`--accent`, `--fg`) il testo sarebbe risultato trasparente. */
-#diagnostica{margin:12px 0 0;padding:12px 14px;font-size:13px;line-height:1.6;
-  white-space:pre-wrap;word-break:break-word;
-  border:1px solid var(--line);border-radius:10px;
-  background:color-mix(in srgb,var(--acc) 8%,var(--bg));color:var(--txt)}
-#diagnostica[hidden]{display:none}
+
+/* ---- 10 · QR e finestre a schermo intero ----------------------------- */
+#lanQr{
+  width:140px;height:140px;border-radius:var(--r-md);border:1px solid var(--hair);
+  background:#fff;padding:6px;cursor:zoom-in;
+}
+#lanQr:hover,#lanQr:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.lanrow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.lanrow .grow{flex:1;min-width:200px}
+.qrOv,#focusOv{
+  position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;
+  padding:22px;flex-direction:column;gap:14px;
+  background:color-mix(in srgb,var(--d-1) 92%,transparent);
+  backdrop-filter:blur(6px);
+}
+.qrOv img{
+  width:min(88vmin,720px);height:min(88vmin,720px);background:#fff;padding:18px;
+  border-radius:var(--r-lg);box-shadow:var(--shadow-2);
+}
+.qrOv .qru{color:var(--ink);font-size:16px;font-weight:700;word-break:break-all;text-align:center}
+.bigbtn{
+  width:100%;display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;
+  background:var(--brand);color:var(--accent-ink);border:none;border-radius:var(--r-md);
+  padding:15px 18px;font-size:15.5px;font-weight:800;cursor:pointer;font-family:inherit;
+  box-shadow:0 8px 26px color-mix(in srgb,var(--accent) 34%,transparent);
+  transition:transform var(--dur),filter var(--dur);
+}
+.bigbtn:hover{filter:brightness(1.08);transform:translateY(-1px)}
+
+/* ---- 11 · finestra "scelta lezione" ---------------------------------- */
+#focusOv .fbox{
+  background:linear-gradient(180deg,var(--card2),var(--card));
+  border:1px solid var(--hair);border-radius:var(--r-lg);padding:18px;
+  width:min(720px,100%);max-height:92vh;overflow:auto;
+  display:flex;flex-direction:column;gap:12px;box-shadow:var(--shadow-2);
+}
+#focusOv h3{margin:0;font-size:16px;display:flex;align-items:center;gap:8px}
+#focusSearch{flex:0 0 auto;width:100%}
+#focusList{
+  flex:0 0 auto;max-height:34vh;min-height:120px;overflow:auto;
+  border:1px solid var(--hair);border-radius:var(--r-sm);padding:6px;
+  display:flex;flex-direction:column;gap:4px;background:var(--d-1);
+}
+#focusList button{
+  width:100%;text-align:left;justify-content:flex-start;font-size:13.5px;padding:9px 11px;
+  background:transparent;border:1px solid transparent;border-radius:var(--r-xs);color:var(--ink);
+}
+#focusList button:hover{background:var(--wash);border-color:transparent}
+#focusList button.sel{border-color:var(--accent);background:var(--wash);font-weight:700}
+#focusList .fkind{
+  flex:0 0 auto;font-size:11px;font-weight:800;padding:3px 8px;border-radius:99px;
+  border:1px solid var(--hair);color:var(--ink2);
+}
+#focusList .ftitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#focusList .fempty{padding:14px;color:var(--ink2);font-size:13px}
+#focusOv #focusQr{
+  flex:0 0 auto;align-self:center;width:min(46vmin,320px);height:min(46vmin,320px);
+  background:#fff;padding:10px;border-radius:var(--r-md);border:1px solid var(--hair);cursor:zoom-in;
+}
+#focusOv .fhint{font-size:12px;margin:0}
+#focusOv .fclose{align-self:flex-end}
+#focusNow,#lan,#lanWarn{word-break:break-all}
+
+.urlrow .flex1{flex:1;min-width:0}
+.h2sub{color:var(--ink2);font-weight:400;font-size:12px}
+#hist{margin-top:8px;font-size:12px;color:var(--ink2)}
+#setPin{letter-spacing:.18em}
+
+/* ---- 12 · griglie (istruzioni, impostazioni) ------------------------- */
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
-.grid2 label{display:flex;flex-direction:column;gap:5px;color:var(--mut);font-size:13px}
-.grid2 input,.grid2 select{background:#0d1220;border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:9px 12px;font-size:13px}
-.settingsgrid{padding:9px 0;border-bottom:1px solid var(--line)}
-.helpbox{background:#0d1220;border:1px solid var(--line);border-radius:9px;padding:10px}
+.grid2 label{display:flex;flex-direction:column;gap:5px;color:var(--ink2);font-size:13px}
+.settingsgrid{padding:9px 0;border-bottom:1px solid var(--hair)}
+.helpbox{background:var(--d-1);border:1px solid var(--hair);border-radius:var(--r-sm);padding:10px}
+details.adv,details{margin-top:12px;font-size:13px;color:var(--ink2)}
+details summary{cursor:pointer;padding:6px 0;user-select:none}
+details summary:hover{color:var(--ink)}
+#diagnostica{
+  margin:12px 0 0;padding:12px 14px;font-size:13px;line-height:1.6;
+  white-space:pre-wrap;word-break:break-word;
+  border:1px solid var(--hair);border-radius:var(--r-sm);
+  background:color-mix(in srgb,var(--accent) 8%,var(--d0));color:var(--ink);
+}
+#diagnostica[hidden]{display:none}
+#stale{
+  margin:10px 0;padding:10px 14px;border-radius:var(--r-sm);font-size:13.5px;
+  border:1px solid color-mix(in srgb,var(--warn) 45%,var(--hair));
+  background:color-mix(in srgb,var(--warn) 14%,var(--card));color:var(--warn);
+}
+
+/* ---- 13 · adattamento ------------------------------------------------ */
+@media (max-width:760px){
+  body{padding:16px 12px 44px}
+  h1{font-size:18px}
+  .card{padding:14px 14px;border-radius:var(--r-md)}
+  .urlrow{gap:6px}
+  .urlrow button{flex:1 1 auto}
+  #lanQr{width:120px;height:120px}
+  body{background-image:radial-gradient(700px 420px at 50% -14%,var(--wash),transparent 72%)}
+}
+@media (max-width:440px){
+  .topbar h1 .h1sub{display:none}
+  .grid2{grid-template-columns:1fr}
+  .row .meta{min-width:0}
+}
+@media (pointer:coarse){
+  button{min-height:40px;padding:9px 15px}
+  input,select,textarea{min-height:40px;font-size:14px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
+}
+@media print{
+  body{background:#fff;color:#000;padding:0}
+  .card{box-shadow:none;border-color:#bbb;break-inside:avoid}
+  #qrOv,#focusOv,.bigbtn,#btnTheme{display:none!important}
+}

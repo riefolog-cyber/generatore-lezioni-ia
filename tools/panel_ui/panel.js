@@ -3,7 +3,9 @@ function applyPanelTheme(tt){
   document.documentElement.dataset.theme = tt;
   try{localStorage.setItem('panel-theme', tt);}catch(e){}
   const b = document.querySelector('#btnTheme');
-  if(b) b.textContent = tt === 'dark' ? '☀️' : '🌙';
+  const sun = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.1M12 19.4v2.1M2.5 12v0h2.1M19.4 12h2.1M5.2 5.2l1.5 1.5M17.3 17.3l1.5 1.5M18.8 5.2l-1.5 1.5M6.7 17.3l-1.5 1.5"/></svg>';
+  const moon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20.5 14.2A8.6 8.6 0 1 1 9.8 3.5 7 7 0 0 0 20.5 14.2z"/></svg>';
+  if (b) b.innerHTML = tt === 'dark' ? sun : moon;
 }
 let _startTheme = 'dark';
 try{_startTheme = localStorage.getItem('panel-theme') || 'dark';}catch(e){}
@@ -74,7 +76,6 @@ function fmtSize(n) {
 function depChips(d) {
   const map = [
     ['python_docx', 'python-docx (.docx)'],
-    ['edge_tts', 'edge-tts (voce)'],
     ['pypdf', 'pypdf (.pdf)'],
     ['youtube_transcript_api', 'youtube-transcript-api (YouTube)'],
     ['whisper', 'Whisper (trascrizione audio locale)'],
@@ -93,7 +94,6 @@ async function loadSettings() {
     const j = await api('settings'), s = j.settings || {};
     $('#setPorta').value = s.porta || 8341;
     $('#setUpload').value = s.max_upload_mb || 100;
-    $('#setCache').value = s.cache_max_mb || 300;
     $('#setWhisper').value = s.whisper_model || 'base';
     $('#setLanIp').value = s.lan_ip_fisso || '';
     $('#setPin').value = s.pin_configured ? '••••' : '';
@@ -106,7 +106,7 @@ $('#btnSaveSettings').onclick = async () => {
   msg.textContent = 'Salvataggio…'; msg.className = 'upmsg';
   try {
     const body = { porta:+$('#setPorta').value, max_upload_mb:+$('#setUpload').value,
-      cache_max_mb:+$('#setCache').value, whisper_model:$('#setWhisper').value,
+      whisper_model:$('#setWhisper').value,
       lan_ip_fisso:$('#setLanIp').value.trim() };
     const pin = $('#setPin').value.trim();
     if ($('#clearPin').checked) body.pin_docente = '';
@@ -210,7 +210,6 @@ function lessonRow(l) {
     <a class="apri" href="/${escAttr(l.name)}/index.html" target="_blank">Apri →</a>
     <button class="mini ghost" onclick="openEditor('${escAttr(l.name)}')">Modifica</button>
     <button class="mini ghost" onclick="single('${escAttr(l.name)}')">HTML singolo</button>
-    <button class="mini ghost" onclick="reaudio('${escAttr(l.name)}')">Rigenera audio</button>
     <button class="mini ghost" onclick="lessonAction('${escAttr(l.name)}','duplicate')" title="Duplica">⧉</button>
     <button class="mini ghost" onclick="lessonAction('${escAttr(l.name)}','rename')" title="Rinomina">✎</button>
     <button class="mini ghost" onclick="lessonAction('${escAttr(l.name)}','archive')" title="Archivia">⌸</button>
@@ -231,7 +230,7 @@ async function refresh() {
     window._stateLessons = s.lessons || [];
     serverRetryAt = 0;
     serverRetryStep = 0;
-    if (s.pipeline_stantia) $('#stale').style.display = 'block';
+    if (s.pipeline_stantia) $('#stale').hidden = false;
     $('#statusline').innerHTML =
       `Porta ${esc(s.port)} · server locale` + (s.lan_ip ? ` · da tablet/telefono: <span id="lan">http://${esc(s.lan_ip)}:${esc(s.port)}/</span>` : '');
     $('#deps').innerHTML = depChips(s.deps);
@@ -378,10 +377,6 @@ async function gen(name) {
                       whisper: $('#whisperAudio').checked, profilo: profilo() });
 }
 
-async function reaudio(lesson) {
-  startJob('reaudio?lesson=' + encodeURIComponent(lesson), {});
-}
-
 // ------------------------------------------------- lezione da mostrare agli alunni
 // Un'unica finestra con tutte le lezioni: il docente sceglie QUALE lezione far
 // vedere e gli alunni la ricevono intera (dall'inizio alla fine), non a pezzi.
@@ -409,7 +404,7 @@ function renderFocusList() {
     const mins = l.duration ? Math.max(1, Math.round(l.duration / 60)) : null;
     const sel = _focusSel && _focusSel.name === l.name;
     return '<button type="button" data-lesson="' + escAttr(l.name) + '" class="' + (sel ? 'sel' : '') + '">'
-      + '<span class="fkind">📚</span>'
+      + '<span class="fkind">' + (mins || '—') + '</span>'
       + '<span class="ftitle">' + esc(l.title || lessonTitle(l.name))
       + (mins ? ' · ' + mins + ' min' : '') + '</span></button>';
   }).join('');
@@ -633,7 +628,7 @@ async function runDiagnostica() {
     // Le dipendenze mancanti spiegano metà dei "non funziona": senza ffmpeg
     // non c'è audio, senza pypdf i PDF non si leggono. Erano calcolate dal
     // backend e mai mostrate: il docente non poteva sapere perché mancava.
-    const nomi = { docx: 'documenti Word', edge_tts: 'voce (edge-tts)',
+    const nomi = { docx: 'documenti Word',
                    pypdf: 'file PDF', youtube_transcript_api: 'trascrizioni YouTube',
                    ffmpeg: 'audio (ffmpeg)' };
     const mancanti = Object.keys(d.deps || {}).filter(k => !d.deps[k]);
@@ -902,33 +897,7 @@ $('#btnUrl').onclick = () => {
   startJob('build', payload).then((ok) => { if (ok) campo.value = ''; });
 };
 
-// ---------------------------------------------------- voce anteprima + editor
-async function loadVoices() {
-  try {
-    const r = await fetch('/api/voices');
-    const j = await r.json();
-    $('#voiceSel').innerHTML = (j.voices || []).map(v =>
-      `<option value="${v}"${v === j.current ? ' selected' : ''}>${v.replace('it-IT-', '').replace('MultilingualNeural', '')}</option>`).join('');
-  } catch (e) { /* resta vuoto */ }
-}
-
-$('#btnVoice').onclick = async () => {
-  const msg = $('#voiceMsg'), au = $('#voiceAudio');
-  msg.hidden = true; au.hidden = true;
-  msg.textContent = 'Sintesi…'; msg.hidden = false; msg.className = 'upmsg';
-  try {
-    const r = await pfetch('/api/tts_preview', { method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ text: $('#voiceTxt').value, voice: $('#voiceSel').value, rate: $('#rateSel').value }) });
-    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || ('Errore ' + r.status)); }
-    const blob = await r.blob();
-    au.src = URL.createObjectURL(blob);
-    au.hidden = false;
-    msg.hidden = true;
-    au.play().catch(() => {});
-  } catch (e) { msg.textContent = '✗ ' + e.message; msg.className = 'upmsg err'; }
-};
-
+// ---------------------------------------------------------------- editor
 let ED = { lesson: null, slides: [], idx: 0 };
 async function openEditor(lesson) {
   const r = await fetch('/api/lesson_data?lesson=' + encodeURIComponent(lesson));
@@ -950,11 +919,11 @@ function renderEditor() {
   $('#edQuizQ').value = q.q || q.domanda || '';
   const opts = q.opts || q.opzioni || [];
   $('#edQuizOpts').value = opts.map(o => ((o.ok || o.corretta) ? '* ' : '') + (o.t || o.testo || '')).join('\n');
-  $('#edMeta').textContent = `Slide ${ED.idx + 1}/${ED.slides.length} · durata ${s.duration || '?'}s` +
+  $('#edMeta').textContent = `Slide ${ED.idx + 1}/${ED.slides.length}` +
     (s.quiz ? '' : ' · (nessun quiz: compila domanda+opzioni per aggiungerlo)');
   $('#edMsg').hidden = true;
 }
-async function saveEditor(reaudio) {
+async function saveEditor() {
   const msg = $('#edMsg');
   const lines = $('#edQuizOpts').value.split('\n').map(x => x.trim()).filter(Boolean);
   let quiz = null;
@@ -973,17 +942,9 @@ async function saveEditor(reaudio) {
       headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.error || ('Errore ' + r.status));
-    msg.textContent = '✔ Salvato. ' + (j.warning || '');
+    msg.textContent = '✔ Salvato.';
     msg.className = 'upmsg ok';
-    if (reaudio) {
-      msg.textContent = '✔ Salvato. Rigenero audio slide…';
-      const r2 = await pfetch('/api/reaudio_slide?lesson=' + encodeURIComponent(ED.lesson) + '&index=' + ED.idx, { method: 'POST' });
-      const j2 = await r2.json().catch(() => ({}));
-      if (!r2.ok) throw new Error(j2.reason || j2.error || ('Errore ' + r2.status));
-      busy = true; pollLog();
-    } else {
-      openEditor(ED.lesson);
-    }
+    openEditor(ED.lesson);
   } catch (e) { msg.textContent = '✗ ' + e.message; msg.className = 'upmsg err'; }
 }
 async function moveEditor(d) {
@@ -1013,8 +974,6 @@ async function delEditor() {
 }
 document.querySelector('#btnTheme').onclick = () =>
   applyPanelTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-loadVoices();
-
 refresh();
 loadLan();
 loadSettings();

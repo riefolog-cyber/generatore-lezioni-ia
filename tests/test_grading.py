@@ -215,7 +215,7 @@ window.addEventListener('load', () => setTimeout(() => {
     att.click();
     const dd = document.getElementById('actdrop');
     esito.menu_aperto = !dd.hidden;
-    esito.strumenti = ['btnZoom', 'btnContrast', 'btnSpeed']
+    esito.strumenti = ['btnZoom', 'btnContrast']
       .every(id => dd.querySelector('#' + id));
     out.textContent = JSON.stringify(esito);
   } catch (e) { out.textContent = 'ERRORE: ' + e.message; }
@@ -262,7 +262,7 @@ def test_il_menu_attivita_apre_e_contiene_l_accessibilita(lezione_wb):
     r = _autoavvanza_gen(lezione_wb, WB_JS)
     assert r["menu_aperto"] is True, "il menu Attivita' non si e' aperto"
     assert r["strumenti"] is True, (
-        "il menu Attivita' non contiene testo/contrasto/velocita'")
+        "il menu Attivita' non contiene testo e contrasto")
 
 
 WB_SLIDES = [
@@ -745,281 +745,21 @@ def test_risposta_esatta_crea_il_punto_e_non_il_segnalibro(lezione):
     assert not r["segnalibri"], "una risposta corretta non deve generare un segnalibro"
 
 
-AUTOAVVIO_JS = r"""
-// Simula la fine dell'audio e controlla se il player cambia slide.
-window.addEventListener('load', () => setTimeout(() => {
-  const out = document.getElementById('r');
-  try {
-    const A = window.LESSON_API;
-    // ATTENZIONE: LESSON_STATE e' un getter che restituisce un'istantanea,
-    // quindi `cur` va riletto ogni volta, non tenuto in una variabile.
-    const cur = () => window.LESSON_STATE.cur;
-    const esito = {};
-    // 1) slide di CONTENUTO (indice 0, nessuna attivita'): finito l'audio
-    //    NON deve avanzare da solo, l'avanti e' una scelta dello studente
-    A.go(0);
-    esito.contenuto_parte = cur();
-    A.audio.dispatchEvent(new Event('ended'));
-    esito.contenuto_dopo = cur();
-    // 2) slide con ATTIVITA' (indice 1, quiz): non deve avanzare
-    A.go(1);
-    esito.attivita_parte = cur();
-    A.audio.dispatchEvent(new Event('ended'));
-    esito.attivita_dopo = cur();
-    // 3) il pulsante "Avanti" resta l'unico modo di proseguire
-    A.go(0);
-    document.getElementById('btnNext').click();
-    esito.dopo_tasto_avanti = cur();
-    esito.slide0_ha_attivita = A.slideHaAttivita(0);
-    esito.slide1_ha_attivita = A.slideHaAttivita(1);
-    out.textContent = JSON.stringify(esito);
-  } catch (e) { out.textContent = 'ERRORE: ' + e.message; }
-}, 1300));
-"""
+# ------------------- BES/DSA e assenza di chiamate al server
+def test_in_bes_nasconde_solo_i_contatori_e_il_player_non_contatta_il_server():
+    """In BES/DSA spariscono streak e punteggio, non le attività.
 
-
-def _autoavvanza(lezione):
-    if not CHROME:
-        pytest.skip("Chrome/Edge non trovato")
-    import html as _h
-    import re
-
-    import start_lesson
-
-    root = Path(tempfile.mkdtemp())
-    shutil.copytree(lezione, root / "l")
-    L = root / "l"
-    (L / "auto.js").write_text(AUTOAVVIO_JS, encoding="utf-8")
-    idx = (L / "index.html").read_text(encoding="utf-8")
-    idx = idx.replace('</body>', '<pre id="r">PENDING</pre>\n'
-                                 '<script src="auto.js"></script>\n</body>')
-    (L / "index.html").write_text(idx, encoding="utf-8")
-    handler = functools.partial(start_lesson._RangeHandler, directory=str(root))
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    out_f = tempfile.NamedTemporaryFile(suffix=".html", delete=False)
-    out_f.close()
-    try:
-        with open(out_f.name, "w", encoding="utf-8") as fo:
-            subprocess.run(
-                chrome_args(8000) + ["--dump-dom",
-                                 f"http://127.0.0.1:{httpd.server_address[1]}/l/index.html"],
-                stdout=fo, stderr=subprocess.DEVNULL, timeout=60)
-    finally:
-        httpd.shutdown()
-        shutil.rmtree(root, ignore_errors=True)
-    dom = Path(out_f.name).read_text(encoding="utf-8", errors="replace")
-    m = re.search(r'<pre id="r">(.*?)</pre>', dom, re.S)
-    testo = (m.group(1) if m else "").strip()
-    assert testo and testo != "PENDING", f"nessun risultato (DOM {len(dom)} byte)"
-    if testo.startswith("ERRORE"):
-        pytest.fail(testo)
-    return json.loads(_h.unescape(testo))
-
-
-def test_l_avanzamento_automatico_e_disattivato(lezione):
-    """Richiesta del docente: a fine audio il player non deve passare da solo
-    alla slide successiva, nemmeno su quelle di solo contenuto.
-
-    Prima l'avanzamento automatico saltava le attivita' (dopo un reclamo dello
-    studente), ma restava attivo sul contenuto: chi ascoltava non decideva
-    quando ripartire. Ora la scelta e' sempre sua e l'unico modo di proseguire
-    e' il pulsante "Avanti" (o la freccia destra).
-    """
-    r = _autoavvanza(lezione)
-    assert r["slide0_ha_attivita"] is False, "la slide 0 dovrebbe essere di solo contenuto"
-    assert r["slide1_ha_attivita"] is True, "la slide 1 dovrebbe avere il quiz"
-
-    # sul contenuto NON avanza da solo
-    assert r["contenuto_dopo"] == r["contenuto_parte"], (
-        f"l'avanzamento automatico e' ancora attivo sul contenuto: "
-        f"{r['contenuto_parte']} -> {r['contenuto_dopo']}")
-    # sull'attivita' resta fermo
-    assert r["attivita_dopo"] == r["attivita_parte"], (
-        f"il player e' andato avanti mentre lo studente leggeva l'attivita': "
-        f"{r['attivita_parte']} -> {r['attivita_dopo']}")
-    # il tasto "Avanti" porta avanti: e' l'unico modo di proseguire
-    assert r["dopo_tasto_avanti"] == 1, (
-        f"il pulsante Avanti non ha funzionato dalla slide 0: "
-        f"si e' arrivati a {r['dopo_tasto_avanti']}")
-
-
-def test_il_pulsante_avanti_e_ancora_utile_sulle_attivita(lezione):
-    """Il pulsante "Avanti" e' l'unico modo di proseguire (l'avanzamento
-    automatico non esiste piu'): deve funzionare anche dopo aver risposto."""
-    r = _valuta_clic_e_avanti(lezione)
-    assert r["cur_dopo_avanti"] == 2, (
-        f"il pulsante Avanti non ha funzionato dalla slide 1: "
-        f"si e' arrivati a {r['cur_dopo_avanti']}")
-
-
-def _valuta_clic_e_avanti(lezione):
-    import start_lesson
-
-    JS = r"""
-    window.addEventListener('load', () => setTimeout(() => {
-      const out = document.getElementById('r');
-      try {
-        const A = window.LESSON_API;
-        const cur = () => window.LESSON_STATE.cur;
-        A.go(1);
-        const btn = document.getElementById('btnNext');
-        const prima = cur();
-        btn.click();
-        out.textContent = JSON.stringify({ prima: prima, cur_dopo_avanti: cur() });
-      } catch (e) { out.textContent = 'ERRORE: ' + e.message; }
-    }, 1300));
-    """
-    root = Path(tempfile.mkdtemp())
-    shutil.copytree(lezione, root / "l")
-    L = root / "l"
-    (L / "avanti.js").write_text(JS, encoding="utf-8")
-    idx = (L / "index.html").read_text(encoding="utf-8")
-    idx = idx.replace('</body>', '<pre id="r">PENDING</pre>\n'
-                                 '<script src="avanti.js"></script>\n</body>')
-    (L / "index.html").write_text(idx, encoding="utf-8")
-    handler = functools.partial(start_lesson._RangeHandler, directory=str(root))
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    out_f = tempfile.NamedTemporaryFile(suffix=".html", delete=False)
-    out_f.close()
-    try:
-        with open(out_f.name, "w", encoding="utf-8") as fo:
-            subprocess.run(
-                chrome_args(7000) + ["--dump-dom",
-                                 f"http://127.0.0.1:{httpd.server_address[1]}/l/index.html"],
-                stdout=fo, stderr=subprocess.DEVNULL, timeout=60)
-    finally:
-        httpd.shutdown()
-        shutil.rmtree(root, ignore_errors=True)
-    dom = Path(out_f.name).read_text(encoding="utf-8", errors="replace")
-    import html as _h
-    import re
-    m = re.search(r'<pre id="r">(.*?)</pre>', dom, re.S)
-    testo = (m.group(1) if m else "").strip()
-    assert testo and testo != "PENDING", f"nessun risultato (DOM {len(dom)} byte)"
-    if testo.startswith("ERRORE"):
-        pytest.fail(testo)
-    return json.loads(_h.unescape(testo))
-
-
-def test_ordine_opzioni_stabile_ma_giusta_risposta_riconosciuta(lezione):
-    """Le opzioni vengono mescolate, ma l'ordine non cambia se lo studente
-    torna indietro e poi avanti: altrimenti risponde alla posizione invece
-    che al contenuto, e il "Rileggi" gli cambia la domanda sotto gli occhi.
-
-    Il bug che questo presidia: shuffleOpts() veniva rieseguito a ogni render,
-    quindi ogni visita alla slide presentava un ordine diverso.
-    """
-    primo, secondo, terzo = _ordine_stabile(lezione)
-    assert primo == secondo, (
-        f"l'ordine cambia tornando indietro: {primo} poi {secondo}")
-    assert primo == terzo, (
-        f"l'ordine cambia al secondo giro: {primo} poi {terzo}")
-    assert sorted(primo) == ["giusta", "sbagliata A", "sbagliata B", "sbagliata C"], (
-        f"le opzioni mostrate non sono quelle del quiz: {primo}")
-    # la risposta giusta resta riconoscibile: cliccandola si ottiene il punto
-    r = _clicca(lezione, [{"slide": 1, "testo": "giusta"}])
-    assert r["score"]["e"] == 1, "la risposta corretta non e' stata riconosciuta"
-
-
-def test_la_risposta_corretta_non_e_mai_in_prima_posizione(lezione):
-    """`shuffleOpts` sposta la corretta se capita prima, per non creare il
-    pattern "la risposta giusta e' sempre A".
-
-    Il controllo e' deterministico, non statistico: la garanzia e' costruita nel
-    codice, quindi basta verificare l'invariante su molti campionamenti. Senza
-    la correzione il test fallirebbe con probabilita' ~1 su 10^30.
-    """
-    if not CHROME:
-        _browser_obligatorio()
-    import html as _h
-    import re
-
-    import start_lesson
-
-    JS = r"""
-    window.addEventListener('load', () => setTimeout(() => {
-      const out = document.getElementById('r');
-      try {
-        const A = window.LESSON_API;
-        const q = window.LESSON_STATE.slides[1].blocks[0].quiz;
-        const good = q.opts.findIndex(o => o.ok);
-        let prima = 0, distribuzione = {};
-        for (let i = 0; i < 400; i++) {
-          const ord = A.shuffleOpts(q.opts);
-          if (ord[0] === good) prima++;
-          distribuzione[ord.indexOf(good)] = (distribuzione[ord.indexOf(good)] || 0) + 1;
-        }
-        out.textContent = JSON.stringify({ good: good, prima: prima, dist: distribuzione });
-      } catch (e) { out.textContent = 'ERRORE: ' + e.message; }
-    }, 1300));
-    """
-    root = Path(tempfile.mkdtemp())
-    shutil.copytree(lezione, root / "l")
-    L = root / "l"
-    (L / "guardia.js").write_text(JS, encoding="utf-8")
-    idx = (L / "index.html").read_text(encoding="utf-8")
-    idx = idx.replace('</body>', '<pre id="r">PENDING</pre>\n'
-                                 '<script src="guardia.js"></script>\n</body>')
-    (L / "index.html").write_text(idx, encoding="utf-8")
-    handler = functools.partial(start_lesson._RangeHandler, directory=str(root))
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    out_f = tempfile.NamedTemporaryFile(suffix=".html", delete=False)
-    out_f.close()
-    try:
-        with open(out_f.name, "w", encoding="utf-8") as fo:
-            subprocess.run(
-                chrome_args(7000) + ["--dump-dom",
-                                 f"http://127.0.0.1:{httpd.server_address[1]}/l/index.html"],
-                stdout=fo, stderr=subprocess.DEVNULL, timeout=60)
-    finally:
-        httpd.shutdown()
-        shutil.rmtree(root, ignore_errors=True)
-    dom = Path(out_f.name).read_text(encoding="utf-8", errors="replace")
-    m = re.search(r'<pre id="r">(.*?)</pre>', dom, re.S)
-    testo = (m.group(1) if m else "").strip()
-    assert testo and testo != "PENDING", f"nessun risultato (DOM {len(dom)} byte)"
-    if testo.startswith("ERRORE"):
-        pytest.fail(testo)
-    d = json.loads(_h.unescape(testo))
-    assert d["prima"] == 0, (
-        f"la risposta corretta e' comparsa per prima {d['prima']} volte su 400")
-    assert len(d["dist"]) >= 2, (
-        f"la risposta corretta compare sempre nella stessa posizione: {d['dist']}")
-
-
-# ------------------- BES/DSA: la classifica di classe deve RESTARE
-def test_in_bes_la_classifica_di_classe_resta_disponibile():
-    """La classifica si invia col bottone `sendbtn`, creato nel riepilogo.
-
-    Una versione precedente di `_nascondiCompetizione` provava a nascondere un
-    `rankBtn`: nel player quell'id NON esiste, quindi era un no-op. Il pericolo
-    e' che la riga sembrasse proteggere la classifica mentre non lo faceva, e
-    un domani qualcuno avrebbe "completato" il lavoro togliendo un id sbagliato.
-    Qui si verifica il comportamento REALE: con BES attivo il bottone c'e'.
+    Il player semplificato non invia più risultati a una classifica di classe:
+    deve restare un file autonomo, senza fetch verso /api/.
     """
     js = (BASE / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
     i = js.find("function _nascondiCompetizione()")
     assert i > 0
     corpo = js[i:i + 700]
-    # gli id nascosti sono solo streak e score
     ids = re.search(r"\[([^\]]*streak[^\]]*)\]\.forEach", corpo)
     assert ids, "il ciclo di occultamento degli elementi di competizione e' sparito"
     nascosti = [x.strip().strip("\'") for x in ids.group(1).split(",")]
-    assert "rankBtn" not in nascosti, (
-        "rankBtn non esiste nel player: nasconderlo e' un no-op fuorviante")
     assert set(nascosti) == {"streak", "score"}, (
         f"in BES/DSA vanno nascosti solo streak e score, non {nascosti}")
-    # il bottone della classifica esiste ed e' creato FUORI dal ramo `done > 0`
-    assert "'sendbtn', '🏆 Invia alla classifica di classe'" in js, (
-        "il bottone della classifica non c'e' piu'")
-    # la classifica resta disponibile in BES, ma solo se la lezione prevede
-    # la classe (`classe:false` = file autonomo senza server)
-    k = js.find("if (CLASSE && window.LESSON_DIR)")
-    assert k > 0
-    blocco = js[k:k + 200]
-    assert "done > 0" not in blocco, (
-        "il bottone della classifica non deve dipendere da `done > 0`: con zero "
-        "attivita' svolte lo studente deve poterlo usare lo stesso")
+    assert "sendbtn" not in js and "/api/classifica" not in js
+    assert "fetch('/api/" not in js

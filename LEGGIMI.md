@@ -2,17 +2,17 @@
 
 ## Versione semplificata: solo testo, un file, nessun server
 
-Dal ramo `senza-voce` il progetto gira così:
+Questa è la versione **senza voce e senza classifica**: tutto quello che serve
+allo studente sta in un unico file HTML.
 
-1. **Voce disattivata** (`"voce": false` in config.json, predefinito). La
-   build salta edge-tts, Piper, ffmpeg e la cache audio: la generazione dura
-   pochi secondi. Il testo che la voce leggeva resta **scritto** su ogni
-   slide, nel riquadro 📖 **Spiegazione**. Per riaverla: `"voce": true` in
-   config.json oppure `python new_lesson.py build file.docx --con-voce`.
-2. **Niente classifica né timer di classe** (`"classe": false`). Le funzioni
-   che richiedevano il server non compaiono nel player.
-3. **Il pannello ascolta solo su questo computer** (`127.0.0.1`): non espone
-   nulla sulla rete. Per la vecchia modalità LAN: avvia con `LEZIONI_LAN=1`.
+1. **La voce è stata eliminata** (non è una spunta da riaccendere): niente
+   edge-tts, Piper, ffmpeg, MP3 o cache audio. La generazione dura pochi
+   secondi. Il testo che prima veniva letto resta **scritto** su ogni slide,
+   nel riquadro 📖 **Spiegazione**.
+2. **Niente classifica né timer di classe**: erano le uniche funzioni che
+   richiedevano il server, e non ci sono più nel player.
+3. **Il pannello ascolta solo su questo computer** (127.0.0.1): non espone
+   nulla sulla rete. Per la vecchia modalità LAN: avvia con LEZIONI_LAN=1.
 4. **File HTML unico** predefinito: la lezione è UN file (circa 200 KB),
    senza cartella né audio. Doppio clic, oppure invialo a chi vuoi.
 
@@ -42,26 +42,21 @@ il **pannello di controllo** (pagina grafica), con cui puoi:
    livello (base/intermedio/avanzato), obiettivo Bloom
    (conoscenza/comprensione/applicazione/analisi) e accessibilità
    (standard oppure **BES/DSA**, con meno opzioni e meno attività);
-4. impostare le **opzioni**: rigenera anche le lezioni esistenti (`--force`),
-   bozza senza LLM (`--bozza`), rigenera solo l'audio di una lezione,
-   generare come **file HTML unico** (senza cartella) e attivare la
-   **trascrizione audio locale con Whisper**;
-5. **mostrare in classe**: scegli la lezione con «📚 Scegli la lezione da
-   mostrare» e, se serve, armare il **timer di attività** (il conto alla
-   rovescia compare in alto sulla pagina degli studenti);
-6. usare le **impostazioni** del pannello per porta, limite upload, cache,
+4. impostare le **opzioni**: rigenera anche le lezioni esistenti (--force),
+   bozza senza LLM (--bozza), generare come **file HTML unico** (senza
+   cartella) e attivare la **trascrizione audio locale con Whisper**;
+5. **mostrare in classe**: scegli la lezione con «Scegli la lezione da mostrare»;
+6. usare le **impostazioni** del pannello per porta, limite upload,
    modello Whisper, IP e PIN docente;
 7. in **Manutenzione**, «Aggiorna il player» per riscrivere grafica e script
    delle lezioni già generate (serve dopo un aggiornamento del player: senza,
    le lezioni continuano a servire la versione precedente);
-8. **modificare** le slide dopo la generazione (titolo, narrazione, quiz)
-   con rigenerazione audio della singola slide;
-9. provare le **voci** neurali (anteprima audio) prima di generare;
-10. seguire il **log** in tempo reale (errori anche in `panel_errors.log`);
-11. **aprire** le lezioni generate (anche da tablet/telefono sulla stessa rete
+8. **modificare** le slide dopo la generazione (titolo, spiegazione, quiz);
+9. seguire il **log** in tempo reale (errori anche in panel_errors.log);
+10. **aprire** le lezioni generate (anche da tablet/telefono sulla stessa rete
     Wi-Fi: l'indirizzo LAN è mostrato nel pannello).
 
-`AVVIA.bat gui` → vecchia GUI desktop (tkinter: anteprima, genera, esporta ZIP).
+AVVIA.bat gui` → vecchia GUI desktop (tkinter: anteprima, genera, esporta ZIP).
 `python avvia.py` → flusso automatico da terminale (senza pannello).
 
 In alternativa al pannello, da terminale: `python new_lesson.py build <file|URL>`.
@@ -81,7 +76,7 @@ La pipeline accetta qualsiasi di queste fonti (stessa struttura interna):
 - **Video YouTube**: `python new_lesson.py build https://www.youtube.com/watch?v=...`
   (usa la trascrizione automatica via `youtube-transcript-api`; se manca o non
   è disponibile, ripiega su titolo + descrizione).
-- **Anteprima** senza audio: `python new_lesson.py preview <file|URL>`.
+- **Anteprima** veloce: `python new_lesson.py preview <file|URL>`.
 
 Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extra.txt`.
 
@@ -91,24 +86,11 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
   richiesta il codice scrive il player (HTML/CSS/JS) adattando **grafica e
   numero di attività** al tema (`theme` in config.json) e al contenuto del
   documento. La tinta d'accento deriva dal titolo della lezione.
-- Slide: apertura → moduli (contenuto narrato) → attività interattive a
-  rotazione (quiz, Vero/Falso, Compila il vuoto, Ordina la sequenza, Cosa
-  faresti?, Trova l'errore — con passaggi guidati Leggi→Individua→Correggi,
-  opzioni come pulsanti e suggerimento dopo due errori, abbinamenti) → conclusione
-- **Audio neurale sempre presente e sincronizzato**: ogni slide contiene la
-  propria narrazione, quindi la voce legge esattamente il passaggio mostrato.
-  Motore primario edge-tts (voci neurali Microsoft, `edge_voice` in
-  config.json) con word boundary reali al millisecondo per i sottotitoli;
-  fallback Piper locale e infine silenzio della durata stimata — l'audio non
-  manca mai. **Post-produzione ffmpeg** su ogni traccia: loudness uniformata
-  tra le slide (`loudnorm`), micro-fade anti-pop e ricodifica a 44.1 kHz /
-  96 kbps (`audio_bitrate` in config.json). Il player mostra la didascalia a
-  frasi naturali durante la lettura e offre controlli: ▶/pausa (Spazio),
-  riascolta ⟲ (R), velocità 0.8×/1×/1.25×. **Non c'è auto-avanti**: quando
-  l'audio finisce il player resta sulla slide e a proseguire si sceglie con il
-  pulsante **Avanti →** o con la freccia destra. Il testo letto viene ripulito
-  prima della sintesi (abbreviazioni espanse, simboli %/€/→ detti a parole,
-  punteggiatura normalizzata) per una voce più naturale.
+- Slide: apertura → moduli (contenuto con spiegazione scritta) → attività
+  interattive a rotazione (quiz, Vero/Falso, Compila il vuoto, Ordina la
+  sequenza, Cosa faresti?, Trova l'errore — con passaggi guidati
+  Leggi→Individua→Correggi, opzioni come pulsanti e suggerimento dopo due
+  errori, abbinamenti) → conclusione
 - **Gamification nel player**: ogni attività assegna punti (chip ⭐ in alto),
   le slide dei moduli hanno una barra di navigazione rapida, la conclusione
   mostra medaglia/stelle/confetti con riepilogo del percorso, una **Sfida
@@ -138,11 +120,11 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
 - **Hub multi-lezione**: con più lezioni generate, il server apre una pagina
   indice da cui scegliere quale lezione avviare.
 - **Self-test**: `python tools/selftest.py` verifica in un colpo solo file,
-  dati, audio, sottotitoli, server e rendering headless (zero errori JS).
+  dati, server e rendering headless (zero errori JS).
 - **File unico "HTML singolo"**: con `python new_lesson.py build <file> --single`
   (o la casella **"Genera come file HTML unico"** nel pannello) la build produce
-  un solo `Nome_singola.html` auto-contenuto — CSS, script, dati e TUTTO l'audio
-  incorporato — e rimuove la cartella: basta un doppio clic per aprirlo su
+  un solo `Nome_singola.html` auto-contenuto — CSS, script e dati incorporati —
+  e rimuove la cartella: basta un doppio clic per aprirlo su
   qualsiasi computer, anche da pendrive o via email, senza server né internet.
   `--keep-folder` conserva anche la cartella. I file unici generati compaiono
   nel pannello sotto "File unici" con il link per aprirli/salvarli.
@@ -155,27 +137,21 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
 AVVIA.bat            avvio unico (tutto automatico, o interfaccia con "gui")
 avvia.py             flusso automatico: dipendenze -> build mancanti -> serve
 panel.py             pannello di controllo web: upload materiale (solo upload,
-                      niente scansione cartella), profilo lezione, voci,
+                      niente scansione cartella), profilo lezione,
                       editor slide, genera da file/link, coda job, log live,
                       apre le lezioni
 app.py               GUI: verifica, anteprima, genera, apri, esporta
-new_lesson.py        pipeline: watch | build | preview | reaudio
+new_lesson.py        pipeline: watch | build | preview
 start_lesson.py      server locale con porta libera (8341-8350);
                      senza argomenti serve la prima lezione, con più
                      lezioni apre l'indice per scegliere
 check_env.py         controllo ambiente
-config.json          llm_url, llm_model, llm_api_key (opzionale), voice,
-                     edge_voice, edge_voice_domande (opzionale: voci alternate),
-                     edge_rate, audio_bitrate, audio_lufs, audio_true_peak,
-                     audio_lra, audio_fade_in_s, audio_durata_minima_s,
-                     parole_per_secondo, theme,
+config.json          llm_url, llm_model, llm_api_key (opzionale), theme,
                      num_moduli_min/max, porta, cache_max_mb,
-                     tts_workers, tts_retries, profilo_durata/livello/obiettivo/
-                     accessibilita, llm_modo (due_fasi|unica),
+                     profilo_durata/livello/obiettivo,
+                     llm_modo (due_fasi|unica),
                      llm_modelli_fallback, llm_max_tokens, llm_timeout,
                      llm_deadline, llm_parallel, llm_cache_attivita
-classifica.sqlite3   archivio SQLite locale della classifica (rigenerabile;
-                     classifica.json è la copia di compatibilità)
 rigenera_player.py   riscrive il player (grafica e script) delle lezioni già
                      generate, senza toccare audio o contenuti. Serve dopo un
                      aggiornamento del player: nel pannello c'è il pulsante
@@ -183,7 +159,7 @@ rigenera_player.py   riscrive il player (grafica e script) delle lezioni già
 generatore-lezioni-mappa.html   mappa interattiva del sistema (Archify):
                      apri nel browser per esplorare componenti e percorsi
 generatore-lezioni-mappa.json   sorgente dell'IR per rigenerare la mappa
-requirements.txt     python-docx, edge-tts (ffmpeg serve per durata/fallback)
+requirements.txt     python-docx, pypdf, richieste HTTP
 requirements.lock    versioni esatte testate (pip install -r requirements.lock)
 requirements-extra.txt  pypdf, YouTube e faster-whisper (audio locale)
 requirements-dev.txt    pytest (test unitari)
@@ -191,8 +167,7 @@ tools/               common, player_template (player autogenerato),
                      sources (fonti e Whisper), export_zip, export_single,
                      class_report, selftest (QA), netdiag, qr, jobs,
                      multipart, uploads, panel_ui, panel_settings,
-                     class_repository, classifica_score, lesson_admin, http_safety
-assets/voice/        modello Piper + cache audio
+                     lesson_admin, http_safety
 ```
 
 ## Note
@@ -215,37 +190,15 @@ assets/voice/        modello Piper + cache audio
 - **Anti-concorrenza**: un blocco (`.generazione.lock`) evita che watch, GUI e
   riga di comando generino due lezioni insieme; un blocco "vecchio" (oltre 30
   minuti) viene considerato abbandonato e sostituito.
-- **Cache audio** in `assets/voice/cache`: riusa le tracce per lo stesso
-  testo+voce e si autolimita a `cache_max_mb` (default 300 MB) eliminando le
-  voci più vecchie.
 - **Cache LLM** (`.llm_cache/`): rigenerando con `--force` la stessa fonte e lo
   stesso modello configurato, la struttura dei contenuti si riusa al posto di
   rifare la chiamata LLM (risparmio di minuti). Con `--no-cache` si forza una
   nuova strutturazione. Autolimitata a 200 voci (le più vecchie vengono rimosse).
-- **Timer di classe**: accanto al pulsante «📚 Scegli la lezione da mostrare» c'è
-  «⏱ Timer attività» (nessuno / 5 / 10 / 15 / 20 / 30 / 45 minuti) con
-  **▶ Avvia** e **⏹ Ferma**. Il conto alla rovescia compare in alto sulla pagina
-  degli studenti, con chip `⏱ mm:ss` e banner con l'ora di fine, e resta
-  leggibile anche su telefono. La scadenza è un **istante assoluto** salvato dal
-  server: tutti gli alunni vedono la stessa fine, anche se aprono la lezione in
-  momenti diversi. Il pannello mostra il proprio conto e lo risincronizza ogni
-  15 s, così il docente può prolungare o fermare mentre la classe sta già
-  leggendo. **Non blocca nulla**: allo scadere restano l'avviso e la lezione
-  utilizzabile (un orologio che blocca la pagina lascia gli studenti fermi davanti
-  alle risposte). Dopo gli ultimi 60 secondi il chip passa al rosso.
-  Il timer è indipendente dalla lezione scelta e sopravvive al riavvio del
-  pannello (`lezione_in_classe.json`).
-  È l'unica API in lettura aperta alla rete di classe:
-  `/api/class_timer` espone solo `{minuti, scadenza, attivo, residuo}` — un
-  orario di fine, nessun dato del docente — e **solo in lettura**; avviarlo o
-  fermarlo è riservato al PC del docente (`tests/test_panel_routes.py` lo blocca).
-  Su un file aperto dal disco o su una lezione servita da `start_lesson.py` il
-  timer semplicemente non compare: non c'è il pannello a riceverlo.
 - Log in `generazione.log`, errori API del pannello in `panel_errors.log`.
   Rigenera con `python new_lesson.py build file.docx --force`.
 - **Codice modulare**: `panel.py` contiene logica HTTP e compatibilità API;
-  interfaccia, coda/job, upload, impostazioni, rete e
-  classifica vivono in moduli `tools/` separati e testati.
+  interfaccia, coda/job, upload, impostazioni e rete vivono in moduli
+  	ools/ separati e testati.i.
 - **Niente pagina bianca da cache**: il server della lezione invia intestazioni
   no-cache e i file sono caricati con versione (`main.js?v=<hash>`); il server
   comprime inoltre CSS, script e dati (gzip, circa il 70% in meno sulla rete) e
@@ -257,14 +210,14 @@ assets/voice/        modello Piper + cache audio
   un `index.html` vecchio, il player mostra un messaggio con il pulsante
   "Ricarica la pagina" invece di restare bianco.
 - `check_env.py` distingue i blocchi veri (Python/python-docx) dagli avvisi:
-  edge-tts, voce Piper e ffmpeg mancanti NON impediscono di generare (l'audio
-  degrada a Piper/silenzio), avvia.py prosegue e segnala.
+  una dipendenza facoltativa mancante (pypdf, Whisper) NON impedisce di
+  generare: `avvia.py` prosegue e segnala.
 - L'export ZIP (`tools/export_zip.py`) ora include `start_lesson.bat` +
   `avvia_qui.py` funzionanti: il destinatario estrae, fa doppio clic sul .bat
   (o apre `index.html`) e la lezione parte senza installare nulla.
-- Anteprima veloce senza audio: `python new_lesson.py preview file.docx`.
-- Riaudio/riplayer senza rifare l'LLM (dopo aver cambiato voce o tema in
-  config.json): `python new_lesson.py reaudio Nome_Lezione_lesson`.
+- Anteprima veloce: `python new_lesson.py preview file.docx`.
+- Rigenerare solo la grafica (dopo un cambio di tema in config.json):
+  `python rigenera_player.py`, oppure «Aggiorna il player» nel pannello.
 - File HTML unico senza cartella: `python new_lesson.py build file.docx --single`.
 - **Trascrizione audio con Whisper**: carica un `.mp3`, `.m4a` o `.wav`,
   spunta l'opzione nel pannello e premi «Carica e genera». La trascrizione avviene
@@ -280,36 +233,14 @@ assets/voice/        modello Piper + cache audio
   quando il materiale offre categorie nette): elementi da smistare su 2-3
   colonne con drag & drop o tap; punteggio al primo collocamento. Valida dal
   validatore e visualizzata nel player.
-- **Voci alternate**: imposta `edge_voice_domande` in config.json (es.
-  `it-IT-ElsaNeural`) e le domande/verifiche saranno lette da una seconda voce:
-  la lezione suona come un dialogo. Cache audio distinta per voce.
 - **Mappa del percorso**: sotto la barra di avanzamento le stazioni dei moduli
   (verde = raggiunta, lampeggiante = dove sei): tap per saltare al modulo.
 - **Badge collezionabili**: 10 badge sbloccati in base a come giochi (serie,
   precisione, velocità, esplorazione) con toast di sblocco e armadietto nel
   menu ☰; persistiti per lezione nel browser.
-- **Classifica di classe**: dal pannello finale lo studente invia il risultato
-  con un tap («🏆 Invia alla classifica»); il docente vede la classifica per
-  lezione nella sezione 🏆 del pannello, con export CSV e inserimento manuale.
-  Nessun servizio esterno: l'archivio è un SQLite locale (`classifica.sqlite3`),
-  con `classifica.json` mantenuto come copia di compatibilità.
-  **La classifica contiene dati di minori**: dalla rete di classe la sua
-  consultazione e il CSV richiedono il **PIN docente**; in locale no.
-  Lo studente può sempre inviare il proprio risultato.
-  **L'ordine è la media degli errori e del tempo impiegato** a concludere le
-  attività: ogni risultato riceve un indice 0-100
-  (`indice = 100 − media(penalità errori, penalità tempo)`, metà e metà, con
-  entrambe le componenti riportate al peggiore della classe → 100 = nessun
-  errore e il tempo più rapido). Il player manda il numero di errori insieme
-  al resto (`errori`); chi ha più tentativi mostra il migliore, chi non ha
-  concluso il percorso resta in coda e non fa da termometro. Nell'inserimento
-  manuale si possono indicare errori e minuti. Formula in
-  `tools/classifica_score.py`; la colonna `errori` viene aggiunta in automatico
-  a un archivio già in uso.
-- **Sicurezza del pannello**: le API sono raggiungibili solo da localhost, con
-  due eccezioni dichiarate e verificate nei test: l'invio del risultato da parte
-  dello studente (`POST /api/classifica`) e la lettura del timer di classe
-  (`GET /api/class_timer`, un orario e nient'altro). L'header `Host` deve essere
+- **Sicurezza del pannello**: le API sono raggiungibili solo da localhost (le
+  vecchie eccezioni per la classifica e per il timer di classe non esistono più:
+  il player dello studente non chiama il server). L'header `Host` deve essere
   un indirizzo di questa macchina (blocca il DNS-rebinding) e le POST con origine
   esterna vengono rifiutate. Se imposti un **PIN docente** in Impostazioni, è
   richiesto per ogni operazione che modifica qualcosa — non solo per le

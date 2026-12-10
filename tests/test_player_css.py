@@ -125,7 +125,7 @@ def test_foglio_di_stile_applicato_con_gzip(lezione):
     n = int(re.search(r"REGOLE=(\d+)", esito).group(1))
     assert n > 100, f"foglio di stile quasi vuoto: {esito}"
     # il tema scuro deve essere applicato
-    assert "rgb(11, 17, 29)" in esito, f"fondo non scuro: {esito}"
+    assert "rgb(8, 16, 27)" in esito, f"fondo non scuro: {esito}"
 
 
 def test_gzip_davvero_attivo_e_corretto():
