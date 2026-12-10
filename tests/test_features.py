@@ -379,3 +379,22 @@ def test_zip_bomba_documento_rifiutato(tmp_path):
         raise AssertionError("la zip bomba deve essere rifiutata prima della lettura")
     except ValueError as e:
         assert "troppo grande" in str(e)
+
+
+def test_numero_fantasma_e_timeline_nella_mappa():
+    """Restyling v3: il JS crea .slidenum a ogni slide; il CSS lo disegna in
+    controluce solo da desktop e traccia la linea della timeline."""
+    from player_assets import base_css, main_js
+
+    assert "slidenum" in main_js()
+    css = base_css()
+    assert "#slide .slidenum" in css
+    assert "#map::before" in css
+    assert "min-width: 761px" in css
+    assert "var(--accent) 15%" in css  # aurora ammorbidita
+
+
+def test_topbar_pannello_appiccicosa():
+    root = Path(__file__).resolve().parent.parent
+    css = (root / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
+    assert "position:sticky" in css and "backdrop-filter" in css

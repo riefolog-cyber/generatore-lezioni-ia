@@ -50,7 +50,11 @@ a{color:color-mix(in srgb,var(--accent) 70%,var(--ink))}
   box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 42%,transparent);
 }
 .mk svg{width:21px;height:21px}
-.topbar{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.topbar{display:flex;align-items:center;gap:12px;margin-bottom:14px;
+  position:sticky;top:8px;z-index:40;border:1px solid var(--hair);border-radius:16px;
+  padding:10px 14px;background:color-mix(in srgb,var(--d0) 80%,transparent);
+  backdrop-filter:blur(14px) saturate(1.35);-webkit-backdrop-filter:blur(14px) saturate(1.35);
+  box-shadow:var(--shadow-1)}
 h1{font-family:var(--font-display);font-size:23px;line-height:1.2;margin:0;flex:1;min-width:0;
   letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis}
 h1 .h1sub{display:block;font-size:12.5px;font-weight:500;color:var(--ink2);

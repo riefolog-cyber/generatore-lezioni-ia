@@ -1102,6 +1102,11 @@ function render(i) {
   const s = slides[i];
   const box = $('#slide');
   box.innerHTML = '';
+  // numero fantasma in controluce (solo desktop, vedi .slidenum nel CSS):
+  // orienta senza rubare spazio al testo.
+  const num = el('div', 'slidenum');
+  num.textContent = String(i + 1).padStart(2, '0') + '/' + String(slides.length).padStart(2, '0');
+  box.appendChild(num);
   closeCmp();
   try { window.__attivo = null; } catch (e) {}
   // riavvia l'animazione d'ingresso nella direzione di navigazione
