@@ -261,9 +261,10 @@ def setup_logging(name="lezioni", max_bytes=2 * 1024 * 1024, backup=3):
     return logger
 
 
-def validate_lesson(out_dir, slides):
+def validate_lesson(out_dir, slides, voce=True):
     """Validazione del pacchetto lezione (player autogenerato, nessun video).
-    `slides` = lista di dict {title, audio, duration, blocks}. Ritorna (ok, errori, stats)."""
+    `slides` = lista di dict {title, audio, duration, blocks}. Ritorna (ok, errori, stats).
+    Con voce=False non si pretendono tracce audio né sottotitoli."""
     out_dir = Path(out_dir)
     errs = []
     if not (out_dir / "index.html").exists():
@@ -381,6 +382,8 @@ def validate_lesson(out_dir, slides):
                         if not isinstance(t, dict) or not t.get("t") or not t.get("d"):
                             errs.append(f"slide {i + 1}: voce di glossario malformata")
                             break
+        if not voce:
+            continue
         if s.get("audio") is None:
             errs.append(f"slide {i + 1}: audio mancante")
         else:

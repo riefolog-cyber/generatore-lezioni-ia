@@ -40,6 +40,27 @@ const DATA_KEY = 'lesson-' + (data.titolo || 'lezione') + '-'
   + slides.length + 's-'
   + _fingerprint(slides.map(s2 => s2.narration || '').join('|'));
 const IS_LOCAL_FILE = location.protocol === 'file:';
+// Lezioni nuove: `voce:false` = nessun audio, `classe:false` = nessun timer
+// né classifica (il file si apre da solo, senza server). Le lezioni vecchie
+// non hanno questi campi: restano com'erano.
+const VOCE = data.voce !== false;
+const CLASSE = data.classe !== false;
+if (!VOCE) {
+  ['audioBar', 'btnMute', 'btnSpeed'].forEach(id => {
+    const n = _btn(id); if (n) n.style.display = 'none';
+  });
+  document.documentElement.dataset.voce = '0';
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('#kbd .krow').forEach(r => {
+      if (/Spazio|riascolta|Riascolta/i.test(r.textContent || '')) r.style.display = 'none';
+    });
+  });
+}
+if (!CLASSE) {
+  ['classTimer', 'classTimerBanner'].forEach(id => {
+    const n = _btn(id); if (n) n.style.display = 'none';
+  });
+}
 // nome dello studente per il report del docente (una sola volta, poi salvato)
 let studentName = '';
 try { studentName = localStorage.getItem(DATA_KEY + '-nome') || ''; } catch (e) {}
@@ -379,6 +400,7 @@ function avviaTimerClasse() {
   // assente su un file aperto dal disco o su una lezione servita da
   // start_lesson.py: in quel caso non c'e' pannello, quindi nessun timer, e il
   // silenzio e' la risposta giusta
+  if (!CLASSE) return;
   if (!/^https?:$/.test(location.protocol || '')) return;
   fetch('/api/class_timer', { cache: 'no-store' })
     .then(r => (r.ok ? r.json() : null))
@@ -1157,7 +1179,7 @@ function buildFinishPanel() {
   // Invia alla classifica di classe: FUORI dal ramo `done > 0` degli export.
   // Era dentro, quindi con zero attivita' svolte spariva proprio il bottone
   // che chiude il percorso: lo studente non aveva piu' modo di inviare.
-  if (window.LESSON_DIR) {
+  if (CLASSE && window.LESSON_DIR) {
     const crow = el('div', 'exprow sendrow');
     const cbtn = el('button', 'sendbtn', '🏆 Invia alla classifica di classe');
     cbtn.onclick = async () => {
@@ -1313,6 +1335,14 @@ function render(i) {
     if (!REDUCED_MOTION) nav.style.animation = 'rise .4s both';
     box.insertBefore(nav, box.firstChild);
   }
+  // Senza voce la narrazione non va persa: era il testo che la voce leggeva,
+  // quindi diventa un paragrafo da leggere sotto il contenuto della slide.
+  if (!VOCE && s.narration) {
+    const nar = el('div', 'narrazione');
+    nar.appendChild(el('span', 'narlab', '📖 Spiegazione'));
+    nar.appendChild(el('p', null, s.narration));
+    box.appendChild(nar);
+  }
   if (i === LAST) box.appendChild(finishPanel());
   // annuncia SOLO il titolo della slide al lettore di schermo
   const ann = _safe('slideAnnounce');
@@ -1320,7 +1350,7 @@ function render(i) {
     + (i + 1) + ' di ' + slides.length;
   // quando la slide completa un'attività interattiva, riparte la lettura:
   // la voce accompagna anche il feedback (non solo la teoria)
-  if (window.__attivo && !RIPASSO.length) {
+  if (VOCE && window.__attivo && !RIPASSO.length) {
     try { audio.currentTime = 0; tryPlay(); } catch (e) {}
   }
   const bPrev = _btn('btnPrev'), bNext = _btn('btnNext');
@@ -1338,7 +1368,7 @@ function render(i) {
   const pf = _btn('pfill');
   if (pf) pf.style.transform = 'scaleX(' + ((i + 1) / slides.length) + ')';
   paintDots();
-  loadAudio(i, true);
+  if (VOCE) loadAudio(i, true);
   savePos();
 }
 
@@ -2158,7 +2188,7 @@ let audioUnlocked = false;
 let pendingAutoplay = false;
 function showAudioUnlock() { const u = _btn('audioUnlock'); if (u) u.hidden = false; }
 function hideAudioUnlock() { const u = _btn('audioUnlock'); if (u) u.hidden = true; }
-if (IS_LOCAL_FILE) showAudioUnlock();
+if (VOCE && IS_LOCAL_FILE) showAudioUnlock();
 function tryPlay() {
   if (!audio.src || audioMuted) return Promise.resolve();
   return audio.play().then(() => { audioUnlocked = true; hideAudioUnlock(); pendingAutoplay = false; }).catch(err => {
@@ -2280,7 +2310,10 @@ try {
   const savedMode = localStorage.getItem(DATA_KEY + '-mode');
   if (savedMode === 'exam') setLessonMode('student');
   else setLessonMode('student');
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  // Il service worker esiste solo nella cartella della lezione. In un file
+  // singolo (LESSON_DIR vuoto) non c'è: registrarlo produrrebbe un 404.
+  if (CLASSE && window.LESSON_DIR && 'serviceWorker' in navigator
+      && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 } catch (e) { setLessonMode('student'); }

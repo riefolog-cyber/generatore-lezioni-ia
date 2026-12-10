@@ -1015,7 +1015,9 @@ def test_in_bes_la_classifica_di_classe_resta_disponibile():
     # il bottone della classifica esiste ed e' creato FUORI dal ramo `done > 0`
     assert "'sendbtn', '🏆 Invia alla classifica di classe'" in js, (
         "il bottone della classifica non c'e' piu'")
-    k = js.find("if (window.LESSON_DIR)")
+    # la classifica resta disponibile in BES, ma solo se la lezione prevede
+    # la classe (`classe:false` = file autonomo senza server)
+    k = js.find("if (CLASSE && window.LESSON_DIR)")
     assert k > 0
     blocco = js[k:k + 200]
     assert "done > 0" not in blocco, (

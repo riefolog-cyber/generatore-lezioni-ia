@@ -245,6 +245,18 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
   border-radius: 999px; padding: 5px 14px; margin-bottom: 16px;
 }
 .callout::before { content: '✦'; font-size: 11px; }
+/* Senza voce: il testo che la voce leggeva resta sulla slide, in un riquadro
+   discreto che non compete con il contenuto né con le attività. */
+.narrazione {
+  margin: 20px 0 8px; padding: 14px 16px; border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.narrazione .narlab {
+  display: block; font-size: .7em; font-weight: 800; letter-spacing: .09em;
+  text-transform: uppercase; color: var(--accent); margin-bottom: 6px;
+}
+.narrazione p { margin: 0; color: var(--muted); font-size: .96em; line-height: 1.7; }
 #slide ul { margin: 12px 0 6px 6px; list-style: none; }
 #slide li {
   font-size: .97em; line-height: 1.65; margin: 8px 0; padding-left: 26px; position: relative;

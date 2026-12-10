@@ -12,6 +12,8 @@
   "llm_modo": "due_fasi",
   "llm_parallel": 4,
   "llm_contesto_caratteri": 18000,
+  "voce": false,
+  "classe": false,
   "voice": "it_IT-serena-high",
   "edge_voice": "it-IT-GiuseppeMultilingualNeural",
   "edge_rate": "-4%",

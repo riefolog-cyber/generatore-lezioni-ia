@@ -2592,19 +2592,21 @@ def _unlock_build():
 
 
 def build_from_source(path, force=False, bozza=False, no_cache=False,
-                    single=False, keep_folder=False, profilo=None):
+                    single=False, keep_folder=False, profilo=None, voce=None):
     """Avvia la generazione (con blocco anti-concorrenza: una alla volta).
     `path` può essere un file (.docx/.pdf/.txt/.md/.html) oppure un URL
     (sito web o video YouTube). no_cache=True salta la cache LLM.
-    single=True: resta UN SOLO file HTML completo (audio incorporato) e la
-    cartella temporanea viene rimossa (keep_folder=True la conserva).
-    profilo: dict {durata, livello, obiettivo} (validato, default da config)."""
+    single=True: resta UN SOLO file HTML completo e la cartella temporanea
+    viene rimossa (keep_folder=True la conserva).
+    voce=False (default da config `voce`): nessuna sintesi audio, lezione di
+    solo testo. profilo: dict {durata, livello, obiettivo} (validato)."""
     if not _lock_build():
         print(f"  ⚠ Un'altra generazione è già in corso ({LOCK.name} presente): salto {path}.")
         return None, False
     try:
         return _build_impl(path, force=force, bozza=bozza, no_cache=no_cache,
-                           single=single, keep_folder=keep_folder, profilo=profilo)
+                           single=single, keep_folder=keep_folder, profilo=profilo,
+                           voce=voce)
     finally:
         try:
             from sources import set_transcription_progress
@@ -2642,7 +2644,7 @@ def _merge_sources(estrazioni, fonti=()):
 
 
 def build_from_sources(sources, force=False, bozza=False, no_cache=False,
-                       single=False, keep_folder=False, profilo=None):
+                       single=False, keep_folder=False, profilo=None, voce=None):
     """UNA lezione che unisce il contenuto di piu' fonti (link o file).
 
     Usata dalla sezione "genera da link" del pannello quando gli indirizzi
@@ -2680,7 +2682,8 @@ def build_from_sources(sources, force=False, bozza=False, no_cache=False,
         etichette = ", ".join((e.get("title") or "")[:48] for e in estrazioni)
         return _build_impl(None, force=force, bozza=bozza, no_cache=no_cache,
                            single=single, keep_folder=keep_folder, profilo=profilo,
-                           ext=est, display=f"{len(estrazioni)} fonti ({etichette})")
+                           voce=voce, ext=est,
+                           display=f"{len(estrazioni)} fonti ({etichette})")
     finally:
         try:
             from sources import set_transcription_progress
@@ -2751,8 +2754,14 @@ def _complete_modules(testo, struct, nmin, profilo):
 
 
 def _build_impl(source, force=False, bozza=False, no_cache=False,
-                single=False, keep_folder=False, profilo=None, ext=None, display=None):
+                single=False, keep_folder=False, profilo=None, ext=None, display=None,
+                voce=None):
     log = setup_logging()
+    if voce is None:
+        # default del progetto semplificato: niente voce. `voce: true` in
+        # config.json (o --con-voce da riga di comando) la riattiva.
+        voce = bool(CONFIG.get("voce", True))
+    voce = bool(voce)
     src = str(source or "")
     if display is None:
         display = src if is_url(src) else (Path(src).name if src else "materiale")
@@ -2872,23 +2881,32 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
     print(f"[4/6] Player autogenerato (tema {tema}, si adatta al titolo)…")
     write_player(out_dir, struct["titolo"], tema=tema)
 
-    _set_progress("audio neurale", 70, f"{len(slides)} slide")
-    print("[5/6] Audio neurale edge-tts per ogni slide (cache) + sottotitoli sincronizzati…")
-    t_au = time.time()
-    cached, measured = generate_audio(out_dir, slides)
-    write_vtt(out_dir, slides)
-    _times["audio"] = round(time.time() - t_au, 1)
-    audio_probs = _validate_audio(out_dir, slides, measured)
-    print(f"  cache audio: {cached}/{len(slides)} tracce riusate")
+    audio_probs = []
+    if voce:
+        _set_progress("audio neurale", 70, f"{len(slides)} slide")
+        print("[5/6] Audio neurale edge-tts per ogni slide (cache) + sottotitoli sincronizzati…")
+        t_au = time.time()
+        cached, measured = generate_audio(out_dir, slides)
+        write_vtt(out_dir, slides)
+        _times["audio"] = round(time.time() - t_au, 1)
+        audio_probs = _validate_audio(out_dir, slides, measured)
+        print(f"  cache audio: {cached}/{len(slides)} tracce riusate")
+    else:
+        # Modalità senza voce: niente TTS, niente ffmpeg, niente cache audio.
+        # Le slide restano testo + attività, e il player nasconde i comandi
+        # dell'audio e le funzioni che richiedono il server (timer/classifica).
+        _set_progress("senza voce", 70, "salto la sintesi audio")
+        print("[5/6] Voce disattivata: nessuna sintesi audio (lezione di testo).")
 
-    data = {"titolo": struct["titolo"], "slides": slides, "profilo": profilo}
+    data = {"titolo": struct["titolo"], "slides": slides, "profilo": profilo,
+            "voce": voce, "classe": bool(CONFIG.get("classe", True))}
     # atomico + escape di U+2028/U+2029 (vedi dumps_js)
     write_text_atomic(out_dir / "lesson-data.js",
                       "window.LESSON_DATA = " + dumps_js(data) + ";\n")
     bust_cache(out_dir)   # versiona i riferimenti con l'hash dei file
 
     print("[6/6] Validazione…")
-    ok, errs, stats = validate_lesson(out_dir, slides)
+    ok, errs, stats = validate_lesson(out_dir, slides, voce=voce)
     errs.extend(audio_probs)   # problemi audio emersi dopo la sintesi
     print(f'Slide: {stats["slide"]} | Quiz: {stats["quiz"]} | V/F: {stats.get("vf", 0)} | '
           f'Sequenze: {stats.get("seq", 0)} | Compila: {stats.get("compila", 0)} | '
@@ -2933,7 +2951,7 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
             export_single(out_dir, out_path=out_single)
             mb = out_single.stat().st_size / 1024 / 1024
             print(f"→ FILE UNICO PRONTO: {out_single} ({mb:.1f} MB — "
-                  "ha tutto dentro: audio, testi, attività)", flush=True)
+                  "ha tutto dentro: testi, attività, report)", flush=True)
             if not keep_folder:
                 shutil.rmtree(out_dir, ignore_errors=True)
                 print(f"  cartella {out_dir.name} rimossa: basta il file unico.\n",
@@ -3444,7 +3462,8 @@ def main():
                             no_cache="--no-cache" in sys.argv,
                             single="--single" in sys.argv,
                             keep_folder="--keep-folder" in sys.argv,
-                            profilo=_cli_prof)
+                            profilo=_cli_prof,
+                            voce=True if "--con-voce" in sys.argv else None)
         except Exception as e:  # noqa: BLE001
             print(f"✗ Generazione fallita: {e}")
             log.error(f"build {f if isinstance(f, str) else f.name}: {e}")

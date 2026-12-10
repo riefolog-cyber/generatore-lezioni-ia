@@ -34,6 +34,7 @@ import http.server
 import importlib.util
 import io
 import json
+import os
 import re
 import shutil
 import socket
@@ -1850,15 +1851,21 @@ def main():
     print(f"  URL: {url}")
     print("  Premi CTRL+C per fermare il server.")
     print("=" * 60)
-    ip = lan_ip()
-    if ip:
-        print(f"  Lezioni per tablet/telefono sulla stessa rete: http://{ip}:{port}/")
+    # Versione semplificata: il pannello serve solo a generare, sul PC del
+    # docente. I file prodotti sono HTML autonomi, quindi non c'è niente da
+    # esporre sulla rete di classe. Chi vuole la vecchia modalità LAN può
+    # avviare con LEZIONI_LAN=1.
+    host = "0.0.0.0" if os.environ.get("LEZIONI_LAN") == "1" else "127.0.0.1"
+    if host == "0.0.0.0":
+        ip = lan_ip()
+        if ip:
+            print(f"  Lezioni per tablet/telefono sulla stessa rete: http://{ip}:{port}/")
     try:
         webbrowser.open(url)
     except Exception:
         pass
     handler = functools.partial(PanelHandler, directory=str(BASE))
-    httpd = http.server.ThreadingHTTPServer(("0.0.0.0", port), handler)
+    httpd = http.server.ThreadingHTTPServer((host, port), handler)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

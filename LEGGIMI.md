@@ -1,5 +1,32 @@
 # Simulatore Mindsmith — genera lezioni interattive da Word
 
+## Versione semplificata: solo testo, un file, nessun server
+
+Dal ramo `senza-voce` il progetto gira così:
+
+1. **Voce disattivata** (`"voce": false` in config.json, predefinito). La
+   build salta edge-tts, Piper, ffmpeg e la cache audio: la generazione dura
+   pochi secondi. Il testo che la voce leggeva resta **scritto** su ogni
+   slide, nel riquadro 📖 **Spiegazione**. Per riaverla: `"voce": true` in
+   config.json oppure `python new_lesson.py build file.docx --con-voce`.
+2. **Niente classifica né timer di classe** (`"classe": false`). Le funzioni
+   che richiedevano il server non compaiono nel player.
+3. **Il pannello ascolta solo su questo computer** (`127.0.0.1`): non espone
+   nulla sulla rete. Per la vecchia modalità LAN: avvia con `LEZIONI_LAN=1`.
+4. **File HTML unico** predefinito: la lezione è UN file (circa 200 KB),
+   senza cartella né audio. Doppio clic, oppure invialo a chi vuoi.
+
+**La correzione resta automatica.** Ogni attività si corregge nel browser
+(verde/rosso, risposta giusta, suggerimenti, punti, badge). Alla fine lo
+studente ha punteggio, precisione, attività svolte, tempo e registro delle
+risposte: lo scarica in **CSV/JSON** o lo **stampa in PDF**. Per raccogliere
+i risultati ti basta ricevere quei file: non serve un server.
+
+Le lezioni già generate prima di questo cambio continuano a funzionare come
+prima (hanno il loro player, audio compreso).
+
+---
+
 ## Avvio (un solo file)
 
 Doppio clic su **`AVVIA.bat`**: crea/usa l'ambiente virtuale `.venv`,

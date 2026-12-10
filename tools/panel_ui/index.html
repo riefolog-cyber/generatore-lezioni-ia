@@ -71,13 +71,13 @@
       <div class="opts">
         <label><input type="checkbox" id="forceAll"> Rigenera anche le lezioni già esistenti</label>
         <label><input type="checkbox" id="bozzaAll"> Bozza veloce senza IA (solo struttura dal testo)</label>
-        <label><input type="checkbox" id="singleAll"> Genera come file HTML unico, senza cartella</label>
+        <label><input type="checkbox" id="singleAll" checked> Genera come file HTML unico, senza cartella</label>
         <label><input type="checkbox" id="whisperAudio"> 🎙️ Trascrizione audio con Whisper (MP3, M4A, WAV)</label>
       </div>
     </details>
   </div>
 
-  <div class="card">
+  <div class="card" hidden>
     <h2>Voce — anteprima</h2>
     <div class="urlrow">
       <select id="voiceSel" style="max-width:320px;background:#0d1220;border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:9px"></select>

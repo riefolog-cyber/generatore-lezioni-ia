@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """Esporta una lezione già generata in UN SOLO file HTML autonomo.
 
-Il file risultante contiene TUTTO: CSS, JavaScript, dati della lezione e
-le tracce audio incorporate (in base64). Si apre con un doppio clic in
-qualsiasi browser, funziona anche da pendrive o via email, senza bisogno
-del server locale né di Internet.
+Il file risultante contiene TUTTO: CSS, JavaScript e i dati della lezione
+(con le tracce audio incorporate in base64, se la lezione ne ha). Si apre con
+un doppio clic in qualsiasi browser, funziona anche da pendrive o via email,
+senza bisogno del server locale né di Internet.
 
 Uso:
   python tools/export_single.py <cartella_lesson> [--out file.html]
@@ -60,6 +60,11 @@ def export_single(lesson_dir, out_path=None):
     # 1. CSS inline
     html = re.sub(r'<link rel="stylesheet" href="[^"]+">',
                   lambda m: "<style>\n" + css + "\n</style>", html, count=1)
+    # Un file singolo non ha manifest, service worker né server: via i
+    # riferimenti che, aperti via http, farebbero richieste 404 in console.
+    html = re.sub(r'<link rel="manifest"[^>]*>', "", html)
+    html = re.sub(r'<script>window\.LESSON_DIR = [^<]*</script>',
+                  '<script>window.LESSON_DIR = "";</script>', html)
 
     # 2. audio -> data URI dentro lesson-data.js (verifica che resti dentro la lezione)
     def _audio_repl(m):
