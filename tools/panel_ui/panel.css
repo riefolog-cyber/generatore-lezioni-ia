@@ -321,3 +321,10 @@ details summary:hover{color:var(--ink)}
 .upzone{border-radius:22px;background:radial-gradient(420px 150px at 50% 0%,var(--wash),transparent 75%)}
 .upzone.drag{transform:scale(1.012);box-shadow:0 0 0 4px var(--wash),var(--shadow-2)}
 .mk{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--accent) 70%,transparent))}
+
+/* ---- 11 · griglia lezioni e rifiniture ----------------------------------- */
+#lessons{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}
+#lessons .row{border:1px solid var(--hair2);border-radius:14px;padding:12px 14px;background:var(--card2)}
+.card{box-shadow:inset 3px 0 0 var(--accent),var(--shadow-1)}
+.upzone.wldrag{border-color:var(--accent);background:var(--wash);color:var(--ink);box-shadow:0 0 0 4px var(--wash),var(--shadow-2)}
+@media (max-width:640px){#lessons{grid-template-columns:1fr}}

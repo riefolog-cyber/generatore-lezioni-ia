@@ -718,6 +718,30 @@ upZone.addEventListener('keydown', e => {
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); upFile.click(); }
 });
 upZone.addEventListener('dragover', e => { e.preventDefault(); upZone.classList.add('drag'); });
+// trascinamento su tutta la finestra: la zona si illumina dovunque si passi
+// col file, e si puo' mollare anche fuori dalla zona (contatore per non
+// sfarfallare entrando/uscendo dai figli). Il drop DENTRO la zona resta
+// gestito dal listener della zona qui sopra.
+let _dragDepth = 0;
+const _fileDrag = e => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
+window.addEventListener('dragenter', e => {
+  if (!_fileDrag(e)) return;
+  _dragDepth++;
+  upZone.classList.add('wldrag');
+});
+window.addEventListener('dragleave', () => {
+  _dragDepth = Math.max(0, _dragDepth - 1);
+  if (!_dragDepth) upZone.classList.remove('wldrag');
+});
+window.addEventListener('dragover', e => { if (_fileDrag(e)) e.preventDefault(); });
+window.addEventListener('drop', e => {
+  if (!_fileDrag(e) || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+  _dragDepth = 0;
+  upZone.classList.remove('wldrag');
+  if (e.target.closest && e.target.closest('#upzone')) return;  // gia' gestito sopra
+  e.preventDefault();
+  pickUpload(e.dataTransfer.files);
+});
 upZone.addEventListener('dragleave', () => upZone.classList.remove('drag'));
 upZone.addEventListener('drop', e => {
   e.preventDefault();

@@ -1109,6 +1109,9 @@ function render(i) {
   const s = slides[i];
   const box = $('#slide');
   box.innerHTML = '';
+  // copertina: la prima slide e' la «copertina» della lezione (titolo grande,
+  // centrato — vedi #slide.cover nel CSS), come la prima pagina di un libro.
+  box.classList.toggle('cover', i === 0);
   // numero fantasma in controluce (solo desktop, vedi .slidenum nel CSS):
   // orienta senza rubare spazio al testo.
   const num = el('div', 'slidenum');

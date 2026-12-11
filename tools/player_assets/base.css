@@ -1135,7 +1135,30 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
 #pfill { background: linear-gradient(90deg, var(--accent), var(--accent2));
   box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 65%, transparent); }
 .callout { background: linear-gradient(90deg, var(--wash), transparent 75%); }
+/* ------------------------------------------------ 33 · copertina, pannelli attivita', mappa viva
+   La prima slide diventa una copertina centrata con titolo grande; ogni
+   attivita' sta in un pannello unico con filo laterale (prima ognuna era
+   un mucchio di elementi sciolti); la stazione corrente della mappa
+   pulsa piano, senza distrarre. */
+#slide.cover { align-items: center; text-align: center; padding: 54px 36px 60px; }
+#slide.cover .icon { width: 76px; height: 76px; font-size: 38px; border-radius: 22px; }
+#slide.cover h1 { font-size: clamp(32px, 6vw, 54px); line-height: 1.12; }
+#slide.cover h1::after { margin-left: auto; margin-right: auto; }
+#slide.cover .callout { align-self: center; }
+#slide.cover p { max-width: 52ch; }
+#slide .quiz, #slide .scn, #slide .vf, #slide .seq, #slide .wbk, #slide .match,
+#slide .comp, #slide .flash, #slide .classif {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 55%), var(--d-1);
+  border: 1px solid var(--hair2); border-left: 3px solid var(--accent);
+  border-radius: 18px; padding: 18px; margin: 18px 0; }
+@keyframes stpulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+  70% { box-shadow: 0 0 0 12px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; } }
+#map .st.now .stico { animation: stpulse 1.8s ease-out infinite; }
 @media print {
+  #slide.cover h1 { font-size: 28pt; }
+  #slide .quiz, #slide .scn, #slide .vf, #slide .seq, #slide .wbk, #slide .match { background: none !important; border-color: #bbb !important; }
   .modghost, .slidenum { display: none !important; }
   #slide { box-shadow: none !important; }
   #slide h1::after { display: none !important; }

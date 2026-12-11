@@ -580,3 +580,21 @@ def test_restyling_hero_pannello_e_numero_fantasma_player():
     assert "statLessons" in pjs and "ltile" in pjs
     assert ".hero" in pcss and ".ltile" in pcss
     assert "modghost" in mjs and ".modghost" in css
+
+
+def test_restyling_copertina_player_griglia_pannello_e_drop_finestra():
+    """Contratto statico del restyling: copertina del player (classe
+    'cover' sulla prima slide), pannelli attivita' e stazione pulsante,
+    griglia lezioni e trascinamento su tutta la finestra nel pannello,
+    OCR dichiarato anche da check_env."""
+    root = Path(__file__).resolve().parent.parent
+    mjs = (root / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
+    css = (root / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
+    pjs = (root / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
+    pcss = (root / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
+    assert "classList.toggle('cover'" in mjs
+    assert "#slide.cover" in css
+    assert "#slide .quiz" in css and ".st.now .stico" in css
+    assert "#lessons{display:grid" in pcss
+    assert "wldrag" in pjs and "addEventListener('drop'" in pjs
+    assert "Tesseract" in (root / "check_env.py").read_text(encoding="utf-8")

@@ -6,6 +6,8 @@ Bloccanti (senza questi non si parte):  Python >= 3.10, python-docx.
 Avvisi (il flusso continua, con qualità ridotta): PDF, YouTube, Whisper.
 """
 import importlib.metadata
+import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -93,6 +95,20 @@ cfg = load_config()
 avviso(f"Whisper: modello {cfg.get('whisper_model', 'base')}; cache in .whisper_cache/",
        cfg.get("whisper_model") in ("tiny", "base", "small"),
        "modello non valido: usa tiny, base o small")
+
+
+def _tesseract_ok():
+    """Stesso binario cercato da sources._find_tesseract e dal pannello:
+    PATH, poi la posizione standard dell'installer Windows."""
+    if shutil.which("tesseract"):
+        return True
+    pf = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tesseract-OCR" / "tesseract.exe"
+    return pf.is_file()
+
+
+avviso("OCR immagini (Tesseract): foto con testo", _tesseract_ok(),
+       "installa Tesseract-OCR per leggere il testo nelle foto; senza, "
+       "le foto usano solo la visione del LLM")
 
 
 print(f"Config: llm={cfg.get('llm_url')} modello={cfg.get('llm_model')} | "
