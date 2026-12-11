@@ -2452,21 +2452,35 @@ def start_9router():
     if not cmd:
         print("  ⚠ 9router o Node.js non trovati: installa Node.js (nodejs.org) e avvialo manualmente (comando: 9router)")
         return False
-    flags = ["-n", "--skip-update", "-t"]
+    args9 = ["-n", "--skip-update", "-t"]
     # NB: niente `shell=True`. Su Windows con shell=True la lista viene
     # passata a `cmd.exe /c`, e il percorso deriva da %APPDATA%: un valore
     # contenente `&` o `^` diventerebbe esecuzione di comandi arbitrari. Il
     # secondo giro con shell=True che c'era prima era anche inutile: il primo
     # tentativo (shell=False) e' quello corretto e, se fallisce, fallisce
     # anche l'altro.
+    # SGANCIO DALLA CONSOLE: senza DETACHED_PROCESS il router condivide la
+    # console del pannello (AVVIA.bat) e muore quando quella finestra si
+    # chiude — sintomo riportato: "9router non si avvia" a sessione avviata.
+    # Output su .9router.log (non DEVNULL): se si chiude subito, la causa
+    # si legge li' invece di sparire.
+    log = None
     try:
-        subprocess.Popen(cmd + flags, cwd=str(BASE),
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         shell=False)
+        log = open(BASE / ".9router.log", "ab", buffering=0)
+        kw = dict(cwd=str(BASE), stdin=subprocess.DEVNULL,
+                  stdout=log, stderr=log, shell=False)
+        det = (getattr(subprocess, "DETACHED_PROCESS", 0)
+               | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        if det:
+            kw["creationflags"] = det
+        subprocess.Popen(cmd + args9, **kw)
         return True
     except Exception as e:
         print(f"  ⚠ Impossibile avviare 9router: {e}")
         return False
+    finally:
+        if log is not None:
+            log.close()
 
 
 def ensure_llm(timeout=NINE_ROUTER_START_TIMEOUT):

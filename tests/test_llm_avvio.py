@@ -324,3 +324,25 @@ def test_config_json_e_json_valido():
         # comboact in catena non deve generare duplicati: llm_structure() deduplica,
         # ma la config resta leggibile
         assert isinstance(cfg["llm_modelli_fallback"], list)
+
+
+def test_start_9router_sganciato_dalla_console_e_log_su_file(monkeypatch, tmp_path):
+    """Regressione \"9router non si avvia\": senza DETACHED_PROCESS il router
+    condivide la console del pannello e muore chiudendo AVVIA.bat; con output
+    su DEVNULL la causa spariva. Ora: sganciato + log su .9router.log."""
+    catturato = {}
+
+    class _FintoPopen:
+        def __init__(self, cmd, **kw):
+            catturato.update(cmd=cmd, **kw)
+
+    monkeypatch.setattr(new_lesson, "BASE", tmp_path)
+    monkeypatch.setattr(new_lesson, "_find_9router_cli", lambda: ["node", "cli.js"])
+    monkeypatch.setattr(new_lesson.subprocess, "Popen", _FintoPopen)
+    assert new_lesson.start_9router() is True
+    assert catturato["shell"] is False
+    assert catturato["stdin"] == new_lesson.subprocess.DEVNULL
+    assert catturato["stdout"] != new_lesson.subprocess.DEVNULL
+    if hasattr(new_lesson.subprocess, "DETACHED_PROCESS"):
+        assert catturato["creationflags"] & new_lesson.subprocess.DETACHED_PROCESS
+    assert (tmp_path / ".9router.log").exists()

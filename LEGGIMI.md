@@ -173,7 +173,9 @@ tools/               common, player_template (player autogenerato),
 ## Note
 
 - **9router** si avvia da solo quando apri il pannello (o generando da
-  riga di comando); se è già attivo non viene riavviato. Senza di lui la lezione
+  riga di comando) e resta attivo anche chiudendo il pannello; se è già
+  attivo non viene riavviato. Se non parte, l'errore e' in `.9router.log`.
+  Senza di lui la lezione
   esce in modalità ridotta (banner BOZZA, senza quiz).
 - **LLM in due fasi** (default `llm_modo: "due_fasi"`): prima la struttura
   (titolo, testi e scaletta dei moduli), poi le attività **modulo per modulo in

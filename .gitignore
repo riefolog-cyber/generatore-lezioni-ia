@@ -62,3 +62,6 @@ out.json
 
 # config locale: contiene chiave LLM e PIN, non deve finire su GitHub
 config.json
+
+# log di avvio di 9router (diagnostica)
+.9router.log

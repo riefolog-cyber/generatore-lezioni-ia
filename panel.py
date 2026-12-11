@@ -1528,7 +1528,7 @@ def main():
                 _log("✓ 9router avviato: lezioni complete disponibili.")
             else:
                 _log("○ 9router non disponibile: lezioni in modalità ridotta "
-                     "(avvialo a mano con: 9router).")
+                     "(dettagli in .9router.log; si avvia da solo dal pannello).")
         except Exception as e:  # noqa: BLE001 - il pannello deve partire comunque
             _log(f"○ avvio automatico di 9router non riuscito: {e}")
 
