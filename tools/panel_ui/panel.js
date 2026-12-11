@@ -767,7 +767,7 @@ async function openEditor(lesson) {
 function renderEditor() {
   const s = ED.slides[ED.idx];
   $('#edSel').innerHTML = ED.slides.map((x, i) =>
-    `<option value="${i}"${i === ED.idx ? ' selected' : ''}>${i + 1}. ${(x.title || '').slice(0, 50)}</option>`).join('');
+    `<option value="${i}"${i === ED.idx ? ' selected' : ''}>${i + 1}. ${esc((x.title || '').slice(0, 50))}</option>`).join('');
   $('#edTitle').value = s.title || '';
   $('#edNarr').value = s.narration || '';
   const q = s.quiz || {};
@@ -835,7 +835,7 @@ loadSettings();
 refreshProg();
 // il progresso si legge anche a job fermo: altrimenti la riga resta con la
 // fase intermedia dell'ultima generazione ("strutturazione LLM — 15%")
-setInterval(refreshProg, 2000);
+setInterval(() => { if (visibile()) refreshProg(); }, 2000);
 setInterval(() => { if (!busy && visibile()) refresh(); }, 4000);
 // tornando in primo piano l'elenco va ricaricato subito: con la scheda
 // nascosta i timer sono throttlati e la lista potrebbe essere vecchia

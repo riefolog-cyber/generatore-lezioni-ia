@@ -426,3 +426,14 @@ def test_mappa_evidenzia_il_modulo_corrente_non_solo_la_sua_prima_slide():
     js = main_js()
     assert "_mapStations[k].i <= cur" in js
     assert "toggle('now', k === nowK)" in js
+
+
+def test_pannello_sanifica_titoli_editor_e_poll_si_ferma_da_nascosto():
+    """Audit: (1) i titoli slide nell'editor venivano interpolati in
+    innerHTML senza esc() — l'unico punto non sanificato del pannello;
+    (2) il polling del progresso (2 s) girava anche a scheda nascosta,
+    a differenza di refresh() gia' protetto da visibile()."""
+    root = Path(__file__).resolve().parent.parent
+    js = (root / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
+    assert "esc((x.title || '').slice(0, 50))" in js
+    assert "if (visibile()) refreshProg()" in js
