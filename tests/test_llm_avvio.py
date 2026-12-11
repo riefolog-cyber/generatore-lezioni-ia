@@ -310,9 +310,17 @@ def test_il_reconfigure_e_a_livello_di_modulo(modulo):
         "main(): i chiamanti che importano la libreria altrimenti restano su cp1252")
 
 def test_config_json_e_json_valido():
-    cfg = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
-    assert cfg["llm_url"].rstrip("/").endswith("/v1")
-    assert cfg["llm_model"] == "comboact"
-    # comboact in catena non deve generare duplicati: llm_structure() deduplica,
-    # ma la config resta leggibile
-    assert isinstance(cfg["llm_modelli_fallback"], list)
+    # config.json e' un file LOCALE (non tracciato da git: puo' contenere
+    # chiave LLM e PIN), quindi su un clone fresco — come in CI — non esiste
+    # e il programma usa i default. Il template versionato e'
+    # config.example.json: si valida sempre quello, e il config locale se c'e'.
+    for nome in ("config.example.json", "config.json"):
+        p = BASE / nome
+        if not p.exists():
+            continue
+        cfg = json.loads(p.read_text(encoding="utf-8"))
+        assert cfg["llm_url"].rstrip("/").endswith("/v1")
+        assert cfg["llm_model"] == "comboact"
+        # comboact in catena non deve generare duplicati: llm_structure() deduplica,
+        # ma la config resta leggibile
+        assert isinstance(cfg["llm_modelli_fallback"], list)

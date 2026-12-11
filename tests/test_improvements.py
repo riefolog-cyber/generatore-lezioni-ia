@@ -189,6 +189,10 @@ def test_panel_qr_is_clickable_and_fullscreen():
 def test_panel_lan_prefers_configured_ip_and_warns_on_dual_net(monkeypatch):
     import panel
 
+    # L'IP fisso va impostato dal test, non letto dal config.json locale
+    # (che su un clone fresco/CI non esiste: varrebbe il default vuoto).
+    monkeypatch.setitem(panel.CONFIG, "lan_ip_fisso", "192.168.0.2")
+
     def _no_cache():
         # l'IP LAN è in cache 30 s (prima ogni refresh del pannello faceva
         # 2 getaddrinfo + 2 socket): il test cambia rete, quindi la svuota
