@@ -19,6 +19,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import threading
@@ -812,18 +813,89 @@ def extract_text_raw(text, title=None):
     return _split_into_sections(text, title=title or "Materiale incollato")
 
 
+def _find_tesseract():
+    """Binario Tesseract per l'OCR delle immagini: variabile d'ambiente
+    TESSERACT_PATH, poi PATH, poi la posizione standard dell'installer
+    Windows. Stringa vuota = OCR non disponibile (e l'immagine resta
+    comunque valida per visione LLM ed embedding)."""
+    cand = (os.environ.get("TESSERACT_PATH") or "").strip()
+    if cand and Path(cand).is_file():
+        return cand
+    trov = shutil.which("tesseract")
+    if trov:
+        return trov
+    pf = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tesseract-OCR" / "tesseract.exe"
+    return str(pf) if pf.is_file() else ""
+
+
+def _scegli_lingue_ocr(disponibili):
+    """Italiano+inglese se ci sono entrambi (le scansioni scolastiche sono
+    quasi sempre in italiano, ma nomi propri e termini tecnici sono inglesi),
+    altrimenti la prima disponibile, infine 'eng' come ripiego."""
+    if "ita" in disponibili and "eng" in disponibili:
+        return "ita+eng"
+    if "ita" in disponibili:
+        return "ita"
+    if "eng" in disponibili:
+        return "eng"
+    return disponibili[0] if disponibili else "eng"
+
+
+_OCR_LINGUE = None
+
+
+def _ocr_lingue(exe):
+    global _OCR_LINGUE
+    if _OCR_LINGUE is None:
+        try:
+            out = subprocess.run([exe, "--list-langs"], capture_output=True,
+                                 text=True, timeout=20)
+            disp = [ln.strip() for ln in out.stdout.splitlines()[1:] if ln.strip()]
+        except Exception:
+            disp = []
+        _OCR_LINGUE = _scegli_lingue_ocr(disp)
+    return _OCR_LINGUE
+
+
+def _ocr_immagine(p):
+    """Testo letto da una foto con Tesseract (pagina scansionata, foto di
+    lavagna/slide). Stringa vuota se Tesseract non c'e' o non legge nulla:
+    mai un'eccezione, perche' l'immagine resta materiale valido lo stesso
+    (visione LLM + foto incorporata). PSM 6 = blocco di testo uniforme,
+    il piu' adatto a pagine e documenti fotografati."""
+    exe = _find_tesseract()
+    if not exe:
+        return ""
+    try:
+        out = subprocess.run([exe, str(p), "stdout", "-l", _ocr_lingue(exe), "--psm", "6"],
+                             capture_output=True, text=True, encoding="utf-8",
+                             errors="ignore", timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    righe = [ln.strip() for ln in (out.stdout or "").splitlines() if ln.strip()]
+    return "\n".join(righe).strip()
+
+
 def extract_image(p):
-    """Immagine come materiale: localmente non c'e' testo da estrarre (niente
-    OCR), ma la foto viene incorporata nella lezione e, se 9router e' attivo,
-    il LLM la guarda con la visione e struttura i contenuti da cio' che si vede
-    (vedi new_lesson._parti_contenuto_immagine). Il meta `image` porta percorso
-    e tipo MIME al generatore."""
+    """Immagine come materiale. Se la foto contiene testo leggibile
+    (pagina scansionata, foto della lavagna) e Tesseract e' installato, il
+    testo letto con OCR diventa materiale testuale vero; in ogni caso la
+    foto viene incorporata nella lezione e, con 9router attivo, il LLM la
+    guarda anche con la visione (vedi new_lesson._parti_contenuto_immagine).
+    Il meta `image` porta percorso e tipo MIME al generatore."""
     titolo = p.stem.replace("_", " ").replace("-", " ").strip() or "Immagine"
-    return {"title": titolo[:80],
+    titolo = titolo[:80]
+    meta = {"path": str(p), "name": p.name,
+            "mime": IMAGE_MIME.get(p.suffix.lower(), "image/png")}
+    testo = _ocr_immagine(p)
+    if len(testo) >= 40:
+        est = _split_into_sections(testo, title=titolo)
+        est["image"] = {**meta, "ocr": True}
+        return est
+    return {"title": titolo,
             "sections": [{"heading": None,
                           "paras": [f"Immagine fornita dal docente: {p.name}"]}],
-            "image": {"path": str(p), "name": p.name,
-                      "mime": IMAGE_MIME.get(p.suffix.lower(), "image/png")}}
+            "image": meta}
 
 
 # ------------------------------------------------------------------ dispatch

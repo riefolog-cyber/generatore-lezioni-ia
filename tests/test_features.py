@@ -444,11 +444,15 @@ def _png_finta(path, n=256):
     return path
 
 
-def test_estrazione_immagine(tmp_path):
+def test_estrazione_immagine(tmp_path, monkeypatch):
     """Un'immagine e' materiale valido: meta con percorso e MIME, titolo
     dal nome file, paragrafo-segnaposto (il contenuto vero lo legge il
-    LLM con la visione, non l'estrattore locale)."""
+    LLM con la visione, non l'estrattore locale). OCR azzerato via mock:
+    sul PC del docente Tesseract puo' esserci davvero e leggere qualcosa
+    finche' la PNG finta non e' un'immagine valida."""
+    import sources as _s
     from sources import extract_source
+    monkeypatch.setattr(_s, "_ocr_immagine", lambda p: "")
     p = _png_finta(tmp_path / "foto_gatto.png")
     ext = extract_source(str(p))
     assert ext["image"]["mime"] == "image/png"
@@ -514,3 +518,65 @@ def test_pannello_e_player_supportano_le_immagini():
     assert "Immagine troppo grande" in js
     assert "b.img" in main and "data:image" in main
     assert ".fig img" in css
+
+
+def test_ocr_immagine_con_testo_diventa_materiale(tmp_path, monkeypatch):
+    """Foto con testo (pagina scansionata): se l'OCR legge abbastanza
+    testo, le sezioni portano il testo vero (non il segnaposto) e la foto
+    resta nel meta per essere incorporata nella lezione."""
+    import sources as _s
+    from sources import extract_source
+    testo = "Il moto rettilineo uniforme ha velocita costante nel tempo. " * 3
+    monkeypatch.setattr(_s, "_ocr_immagine", lambda p: testo)
+    p = _png_finta(tmp_path / "pagina.png")
+    ext = extract_source(str(p))
+    assert ext["image"].get("ocr") is True
+    uniti = " ".join(par for sec in ext["sections"] for par in sec["paras"])
+    assert "moto rettilineo" in uniti
+    assert "Immagine fornita dal docente" not in uniti
+
+
+def test_find_tesseract_cerca_env_path_e_program_files(tmp_path, monkeypatch):
+    """Ricerca del binario: TESSERACT_PATH vince, poi PATH, poi la cartella
+    standard di installazione Windows (dove vive sul PC del docente,
+    anche se non e' nel PATH)."""
+    import sources as _s
+    monkeypatch.setattr(_s.shutil, "which", lambda _x: None)
+    monkeypatch.delenv("TESSERACT_PATH", raising=False)
+    monkeypatch.setenv("ProgramFiles", str(tmp_path))
+    assert _s._find_tesseract() == ""
+    exe = tmp_path / "Tesseract-OCR" / "tesseract.exe"
+    exe.parent.mkdir(parents=True)
+    exe.touch()
+    assert _s._find_tesseract().endswith("tesseract.exe")
+    altro = tmp_path / "mio_tesseract.exe"
+    altro.touch()
+    monkeypatch.setenv("TESSERACT_PATH", str(altro))
+    assert _s._find_tesseract() == str(altro)
+
+
+def test_scegli_lingue_ocr():
+    """ita+eng quando entrambe ci sono, la singola disponibile altrimenti,
+    eng come ultima spiaggia (mai stringa vuota: Tesseract rifiuta -l '')."""
+    from sources import _scegli_lingue_ocr
+    assert _scegli_lingue_ocr(["eng", "ita", "osd"]) == "ita+eng"
+    assert _scegli_lingue_ocr(["ita"]) == "ita"
+    assert _scegli_lingue_ocr(["eng"]) == "eng"
+    assert _scegli_lingue_ocr(["fra"]) == "fra"
+    assert _scegli_lingue_ocr([]) == "eng"
+
+
+def test_restyling_hero_pannello_e_numero_fantasma_player():
+    """Contratto statico del restyling: hero con statistiche nel pannello
+    (riempite via textContent dai numeri dello stato), tessera-lettera
+    delle lezioni, numero fantasma del modulo nel player."""
+    root = Path(__file__).resolve().parent.parent
+    html = (root / "tools" / "panel_ui" / "index.html").read_text(encoding="utf-8")
+    pjs = (root / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
+    pcss = (root / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
+    mjs = (root / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
+    css = (root / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
+    assert 'class="hero"' in html and 'id="statLessons"' in html
+    assert "statLessons" in pjs and "ltile" in pjs
+    assert ".hero" in pcss and ".ltile" in pcss
+    assert "modghost" in mjs and ".modghost" in css

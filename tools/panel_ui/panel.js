@@ -80,6 +80,7 @@ function depChips(d) {
     ['youtube_transcript_api', 'youtube-transcript-api (YouTube)'],
     ['whisper', 'Whisper (trascrizione audio locale)'],
     ['ffmpeg', 'ffmpeg (audio)'],
+    ['ocr_immagini', 'OCR immagini (Tesseract)'],
   ];
   return map.map(([k, label]) =>
     `<span class="chip ${d[k] ? 'ok' : 'no'}">${d[k] ? '✓' : '✗'} ${label}</span>`).join('');
@@ -136,6 +137,7 @@ function lessonRow(l) {
   }
   const mins = Math.max(1, Math.round((l.duration || 0) / 60));
   return `<div class="row" data-lesson-search="${escAttr(((l.title || '') + ' ' + l.name).toLowerCase())}">
+    <span class="ltile" aria-hidden="true">${esc((l.title || '?').trim().charAt(0).toUpperCase() || '?')}</span>
     <span class="name">${esc(l.title)}<div class="meta">${fmtSize(l.size)} · ${mins} min</div></span>
     <a class="apri" href="/${escAttr(l.name)}/index.html" target="_blank">Apri →</a>
     <button class="mini ghost" onclick="openEditor('${escAttr(l.name)}')">Modifica</button>
@@ -166,6 +168,9 @@ async function refresh() {
       (s.lan_bind && s.lan_ip ? ` · da tablet/telefono: <span id="lan">http://${esc(s.lan_ip)}:${esc(s.port)}/</span>`
         : ' · solo su questo PC — per la rete di classe riavvia con LEZIONI_LAN=1');
     $('#deps').innerHTML = depChips(s.deps);
+    const stL = $('#statLessons'); if (stL) stL.textContent = (s.lessons || []).filter(l => !l.incompleta).length;
+    const stM = $('#statMats'); if (stM) stM.textContent = (s.materials || []).length;
+    const stP = $('#statPort'); if (stP) stP.textContent = s.port || '–';
     $('#uptxt').textContent = 'Più file insieme · documenti, .png/.jpg/.webp/.gif (immagini, max 10 MB) · massimo ' +
       (s.max_upload_mb || 100) + ' MB per file';
 

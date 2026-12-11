@@ -74,7 +74,10 @@ La pipeline accetta qualsiasi di queste fonti (stessa struttura interna):
   guarda con la visione e costruisce i contenuti su ciò che si vede
   (oggetti, testi scritti, schemi); senza LLM resta una lezione ridotta con
   la foto in evidenza. Vale anche da terminale:
-  `python new_lesson.py build foto.png`.
+  `python new_lesson.py build foto.png`. Se la foto contiene testo
+  (pagina scansionata, foto della lavagna) e **Tesseract** è installato,
+  il testo viene letto con OCR e usato come materiale vero; si trova in
+  automatico, oppure si indica con la variabile `TESSERACT_PATH`.
   Da terminale restano validi file locali e `watch`:
   `python new_lesson.py build <file|URL>` (con `--durata= --livello=
   --obiettivo=` per il profilo).

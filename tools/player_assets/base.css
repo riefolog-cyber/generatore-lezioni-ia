@@ -1110,3 +1110,34 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
     border-color: #bbb !important; background: #fff !important; }
   .narrazione { border-left-color: #888 !important; }
 }
+
+/* ------------------------------------------------ 32 · numero fantasma del modulo
+   Rifinitura radicale: il numero del modulo in controluce dietro il
+   contenuto (i figli diretti della slide stanno sopra grazie allo
+   z-index qui sotto), barretta gradiente sotto il titolo, opzioni quiz
+   piu' grandi con lettera che si accende in gradiente, barra di
+   avanzamento luminosa. In stampa tutto questo sparisce (sotto). */
+#slide .modghost { position: absolute; right: 16px; bottom: -14px; z-index: 0;
+  font-family: var(--font-display); font-weight: 900; line-height: 1;
+  font-size: clamp(120px, 22vw, 240px); pointer-events: none; user-select: none;
+  color: color-mix(in srgb, var(--accent) 11%, transparent); }
+#slide > :not(.modghost):not(.slidenum) { position: relative; z-index: 1; }
+#slide h1::after { content: ''; display: block; width: 72px; height: 4px;
+  border-radius: 4px; margin-top: 12px;
+  background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+#slide { box-shadow: 0 24px 60px rgba(2, 6, 18, .45), 0 4px 14px rgba(2, 6, 18, .30),
+  inset 0 1px 0 rgba(255, 255, 255, .05); }
+.opt { border-radius: 18px; padding: 14px 16px; }
+.opt .letter { width: 32px; height: 32px; border-radius: 11px; font-size: 14px; }
+.opt:hover .letter { background: linear-gradient(135deg, var(--accent), var(--accent2));
+  color: #fff; border-color: transparent; }
+.quiz q, .scn .q { font-size: clamp(19px, 2.6vw, 23px); }
+#pfill { background: linear-gradient(90deg, var(--accent), var(--accent2));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 65%, transparent); }
+.callout { background: linear-gradient(90deg, var(--wash), transparent 75%); }
+@media print {
+  .modghost, .slidenum { display: none !important; }
+  #slide { box-shadow: none !important; }
+  #slide h1::after { display: none !important; }
+  #pfill { box-shadow: none !important; background: none !important; }
+}

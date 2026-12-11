@@ -1114,6 +1114,10 @@ function render(i) {
   const num = el('div', 'slidenum');
   num.textContent = String(i + 1).padStart(2, '0') + '/' + String(slides.length).padStart(2, '0');
   box.appendChild(num);
+  // numero fantasma del modulo corrente, in controluce (vedi .modghost):
+  // MODNAV conosce la prima slide di ogni modulo, basta l'ultima gia' vista.
+  const _mn = MODNAV.filter(m => m.i <= i).pop();
+  if (_mn) box.appendChild(el('div', 'modghost', String(_mn.n).padStart(2, '0')));
   closeCmp();
   try { window.__attivo = null; } catch (e) {}
   // riavvia l'animazione d'ingresso nella direzione di navigazione

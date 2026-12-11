@@ -491,6 +491,13 @@ def _deps():
             return find_binary() is not None
         except Exception:
             return False
+    def tesseract_disponibile():
+        """OCR per le foto con testo: lo stesso binario cercato da sources
+        (PATH, poi la posizione standard dell'installer Windows)."""
+        if shutil.which("tesseract"):
+            return True
+        pf = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tesseract-OCR" / "tesseract.exe"
+        return pf.is_file()
     return {
         "python_docx": have("docx"),
             "pypdf": have("pypdf"),
@@ -499,6 +506,7 @@ def _deps():
         # solo se la trascrizione è possibile
         "whisper": whisper_disponibile(),
         "ffmpeg": bool(shutil.which("ffmpeg")),
+        "ocr_immagini": tesseract_disponibile(),
     }
 
 

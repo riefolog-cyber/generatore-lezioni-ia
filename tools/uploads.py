@@ -26,7 +26,8 @@ def save_upload(base, raw_name, data, supported_ext, max_bytes):
     if Path(safe).suffix.lower() not in supported_ext:
         raise ValueError(
             f"Formato non supportato ({Path(safe).suffix or 'nessuna estensione'}): "
-            "usa .docx, .pdf, .pptx, .epub, .txt, .md, .html, .mp3, .m4a o .wav.")
+            "usa .docx, .pdf, .pptx, .epub, .txt, .md, .html, .mp3, .m4a, .wav "
+            "o immagini .png/.jpg/.webp/.gif.")
     if not data:
         raise ValueError("Il file ricevuto è vuoto.")
     if len(data) > max_bytes:

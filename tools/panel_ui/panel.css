@@ -299,3 +299,25 @@ details summary:hover{color:var(--ink)}
   .card{box-shadow:none;border-color:#bbb;break-inside:avoid}
   #qrOv,#focusOv,.bigbtn,#btnTheme{display:none!important}
 }
+
+/* ---- 10 · hero e tessera lezione (rifinitura radicale) ------------------ */
+.hero{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between;
+  border:1px solid var(--hair2);border-radius:var(--r-lg);padding:22px 24px;margin:0 0 14px;
+  background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 30%,var(--card)),
+    color-mix(in srgb,var(--accent2) 24%,var(--card)) 70%,var(--card));
+  box-shadow:var(--shadow-2)}
+.heroTxt{flex:1 1 320px;min-width:240px}
+.heroK{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--accent2)}
+.heroTxt h2{font-family:var(--font-display);font-size:26px;line-height:1.15;margin:6px 0 8px;color:var(--ink)}
+.heroTxt p{margin:0;font-size:14px;color:var(--ink2);max-width:56ch}
+.heroStats{display:flex;gap:12px;flex-wrap:wrap}
+.hstat{min-width:118px;text-align:center;padding:14px 16px;border-radius:var(--r-md);
+  background:color-mix(in srgb,var(--ink) 7%,transparent);border:1px solid color-mix(in srgb,var(--ink) 16%,transparent)}
+.hstat b{display:block;font-family:var(--font-display);font-size:26px;line-height:1.1;color:var(--ink)}
+.hstat span{font-size:11.5px;color:var(--ink2)}
+.ltile{flex:0 0 auto;width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+  font-weight:800;font-size:16px;color:#fff;background:var(--brand);box-shadow:var(--shadow-1)}
+.row:hover{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.upzone{border-radius:22px;background:radial-gradient(420px 150px at 50% 0%,var(--wash),transparent 75%)}
+.upzone.drag{transform:scale(1.012);box-shadow:0 0 0 4px var(--wash),var(--shadow-2)}
+.mk{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--accent) 70%,transparent))}
