@@ -69,6 +69,12 @@ La pipeline accetta qualsiasi di queste fonti (stessa struttura interna):
   inoltre `.mp3`, `.m4a`, `.wav` vengono trascritti localmente con Whisper.
   Dal pannello si caricano con drag & drop o pulsante
   "Carica e genera": il file atterra nella cartella del progetto.
+- **Immagini**: `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif` (massimo 10 MB).
+  La foto viene incorporata nella lezione e, con 9router attivo, il LLM la
+  guarda con la visione e costruisce i contenuti su ciò che si vede
+  (oggetti, testi scritti, schemi); senza LLM resta una lezione ridotta con
+  la foto in evidenza. Vale anche da terminale:
+  `python new_lesson.py build foto.png`.
   Da terminale restano validi file locali e `watch`:
   `python new_lesson.py build <file|URL>` (con `--durata= --livello=
   --obiettivo=` per il profilo).

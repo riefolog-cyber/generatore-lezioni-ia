@@ -1210,6 +1210,20 @@ function renderBlock(b, idx, bidx) {
     if (b.attr) w.appendChild(el('div', 'attr', '— ' + b.attr));
     return w;
   }
+  if (b.img) {
+    // foto del materiale caricata dal docente: solo data-URI (niente URL
+    // esterni traccianti in lezione), didascalia come testo, mai HTML
+    const src = (b.img && b.img.src) || '';
+    if (!/^data:image\//i.test(src)) return null;
+    const fig = el('figure', 'fig');
+    const im = document.createElement('img');
+    im.src = src;
+    im.alt = b.img.cap || '';
+    im.loading = 'lazy';
+    fig.appendChild(im);
+    if (b.img.cap) fig.appendChild(el('figcaption', null, b.img.cap));
+    return fig;
+  }
   if (b.list) {
     const ul = el('ul');
     b.list.forEach(it => ul.appendChild(el('li', null, it)));

@@ -437,3 +437,80 @@ def test_pannello_sanifica_titoli_editor_e_poll_si_ferma_da_nascosto():
     js = (root / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
     assert "esc((x.title || '').slice(0, 50))" in js
     assert "if (visibile()) refreshProg()" in js
+
+
+def _png_finta(path, n=256):
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * n)
+    return path
+
+
+def test_estrazione_immagine(tmp_path):
+    """Un'immagine e' materiale valido: meta con percorso e MIME, titolo
+    dal nome file, paragrafo-segnaposto (il contenuto vero lo legge il
+    LLM con la visione, non l'estrattore locale)."""
+    from sources import extract_source
+    p = _png_finta(tmp_path / "foto_gatto.png")
+    ext = extract_source(str(p))
+    assert ext["image"]["mime"] == "image/png"
+    assert ext["image"]["name"] == "foto_gatto.png"
+    assert "foto gatto" in ext["title"]
+    assert "foto_gatto.png" in ext["sections"][0]["paras"][0]
+
+
+def test_build_immagine_senza_llm_incorpora_la_foto(tmp_path, monkeypatch):
+    """Senza 9router la lezione ridotta contiene comunque la foto in
+    data-URI (niente file esterni da portare dietro)."""
+    monkeypatch.setattr(new_lesson, "BASE", tmp_path)
+    monkeypatch.setattr(new_lesson, "ensure_llm", lambda: False)
+    p = _png_finta(tmp_path / "foto_gatto.png")
+    out, _creata = new_lesson.build_from_source(str(p), force=True)
+    dati = (out / "lesson-data.js").read_text(encoding="utf-8")
+    assert "data:image/png;base64," in dati
+    assert '"img"' in dati
+
+
+def test_build_immagine_visione_in_fallback_se_llm_fallisce(tmp_path, monkeypatch):
+    """9router raggiungibile ma LLM in errore sulla visione: la build non
+    muore, ripiega sulla struttura ridotta e incorpora la foto."""
+    monkeypatch.setattr(new_lesson, "BASE", tmp_path)
+    monkeypatch.setattr(new_lesson, "ensure_llm", lambda: True)
+    monkeypatch.setattr(new_lesson, "_vision_models", lambda: ["comboact"])
+    monkeypatch.setattr(new_lesson, "pick_model", lambda: "comboact")
+
+    def _boom(*a, **kw):
+        raise RuntimeError("LLM giu")
+
+    monkeypatch.setattr(new_lesson, "_llm_json", _boom)
+    p = _png_finta(tmp_path / "schema_rombo.jpg")
+    out, _creata = new_lesson.build_from_source(str(p), force=True)
+    dati = (out / "lesson-data.js").read_text(encoding="utf-8")
+    assert "data:image/jpeg;base64," in dati
+
+
+def test_inserisci_immagine_dopo_il_titolo(tmp_path):
+    """Il blocco foto finisce nella prima slide di modulo, subito dopo l'h1."""
+    p = _png_finta(tmp_path / "a_b.png")
+    slides = [{"title": "Apertura", "blocks": [{"h1": "T"}]},
+              {"title": "Modulo 1 - X",
+               "blocks": [{"callout": "Modulo 1 di 1"}, {"h1": "X"}, {"p": "testo"}]}]
+    ext = {"image": {"path": str(p), "name": "a_b.png", "mime": "image/png"}}
+    new_lesson._inserisci_immagine(slides, ext)
+    blocchi = slides[1]["blocks"]
+    assert blocchi[2]["img"]["src"].startswith("data:image/png;base64,")
+    assert "a b" in blocchi[2]["img"]["cap"]
+    assert all("img" not in b for b in slides[0]["blocks"])
+
+
+def test_pannello_e_player_supportano_le_immagini():
+    """Contratto statico: picker del pannello accetta le immagini con tetto
+    10 MB, il player rende il blocco img solo da data-URI."""
+    root = Path(__file__).resolve().parent.parent
+    html = (root / "tools" / "panel_ui" / "index.html").read_text(encoding="utf-8")
+    js = (root / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
+    main = (root / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
+    css = (root / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
+    assert ".png,.jpg,.jpeg,.webp,.gif" in html
+    assert "png|jpe?g|webp|gif" in js
+    assert "Immagine troppo grande" in js
+    assert "b.img" in main and "data:image" in main
+    assert ".fig img" in css

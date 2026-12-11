@@ -31,6 +31,7 @@ Configurazione (config.json): llm_url, llm_model, theme, porta.
 """
 from concurrent.futures import ThreadPoolExecutor
 
+import base64
 import contextlib
 import hashlib
 import json
@@ -59,7 +60,7 @@ except Exception:
 from common import (load_config, setup_logging, validate_lesson,
                      write_report, write_text_atomic)
 from player_template import write_player, bust_cache
-from sources import extract_source, is_url, SUPPORTED_EXT
+from sources import IMAGE_MIME, extract_source, is_url, SUPPORTED_EXT
 
 CONFIG = load_config()
 LLM_URL = CONFIG.get("llm_url", "http://localhost:20128/v1").rstrip("/")
@@ -117,6 +118,70 @@ def pick_model():
     except Exception:
         pass
     return "comboact"
+
+
+_VISION_MODELS = None  # cache dei modelli con visione noti a 9router (una per processo)
+
+
+def _vision_models():
+    """Modelli con visione (capabilities.vision) offerti da 9router, poi la
+    catena abituale: con un'immagine allegata un modello senza occhi
+    risponderebbe 400 e farebbe perdere tempo a tutta la catena."""
+    global _VISION_MODELS
+    if _VISION_MODELS is None:
+        ids = []
+        try:
+            with urllib.request.urlopen(f"{LLM_URL}/models", timeout=8) as r:
+                data = json.loads(r.read().decode())
+            for m in data.get("data", []):
+                if (m.get("capabilities") or {}).get("vision"):
+                    ids.append(m.get("id", ""))
+        except Exception:
+            ids = []
+        _VISION_MODELS = [i for i in ids if i]
+    catena = CONFIG.get("llm_modelli_fallback")
+    if not isinstance(catena, list) or not catena:
+        catena = ["groq/openai/gpt-oss-120b", "comboact"]
+    modelli = []
+    for m in [*_VISION_MODELS, LLM_MODEL or pick_model(), *catena]:
+        if m and m not in modelli:
+            modelli.append(m)
+    return modelli
+
+
+def _parti_contenuto_immagine(ext, profilo=None):
+    """Parti OpenAI-style (testo + image_url in data-URI) per strutturare una
+    lezione da una foto: il prompt resta quello abituale, con una riga che
+    dice al modello che il materiale e' l'immagine allegata e che deve
+    costruire la lezione solo su cio' che si vede."""
+    meta = ext.get("image") or {}
+    path = Path(meta.get("path") or "")
+    dati = path.read_bytes()
+    if len(dati) > 10 * 1024 * 1024:
+        raise ValueError(f"immagine troppo grande per la visione ({path.name}: "
+                         "massimo 10 MB), uso la struttura ridotta")
+    mime = meta.get("mime") or IMAGE_MIME.get(path.suffix.lower(), "image/png")
+    uri = "data:" + mime + ";base64," + base64.b64encode(dati).decode("ascii")
+    testo = _flatten(ext)
+    # la lunghezza del testo-segnaposto (il nome file) non dice nulla sulla
+    # ricchezza dell'immagine: si finge un materiale medio, cosi' il numero
+    # di moduli segue il profilo scelto e non il nome del file
+    regole, nmin, nmax = _regole_adattive(max(len(testo), 6000), profilo)
+    if LLM_MODO == "unica":
+        prompt = PROMPT_TMPL.format(nmin=nmin, nmax=nmax, regole=regole,
+                                    profilo_istruzioni=profilo_istruzioni(profilo),
+                                    schema=SCHEMA, testo=testo)
+    else:
+        prompt = PROMPT_SCHELETRO.format(nmin=nmin, nmax=nmax, regole=regole,
+                                         profilo_istruzioni=profilo_istruzioni(profilo),
+                                         obiettivo=(profilo or {}).get("obiettivo", "auto"),
+                                         schema=SCHEMA_SCHELETRO, testo=testo)
+    prompt = ("Il materiale di questa lezione e' l'immagine allegata "
+              f"({path.name}): descrivi e spiega cio' che si vede nell'immagine "
+              "(oggetti, persone, testi scritti, schemi) e costruisci la lezione "
+              "solo su quello, senza inventare contenuti non visibili.\n\n" + prompt)
+    return [{"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": uri}}]
 
 
 SCHEMA = """{
@@ -822,7 +887,7 @@ def _contesto_modulo(testo, modulo, posizione, totale):
     return testo[max(0, centro - 750):centro + 750]
 
 
-def llm_structure(ext, use_cache=True, profilo=None):
+def llm_structure(ext, use_cache=True, profilo=None, primo_contenuto=None):
     """Chiama 9router e restituisce (struttura, via).
     via è "cache" se la struttura viene riusata da una chiamata precedente
     sulla stessa fonte (stesso hash testo+modello+parametri+profilo), altrimenti "llm".
@@ -846,10 +911,15 @@ def llm_structure(ext, use_cache=True, profilo=None):
     catena = CONFIG.get("llm_modelli_fallback")
     if not isinstance(catena, list) or not catena:
         catena = ["groq/openai/gpt-oss-120b", "comboact"]
-    models = []
-    for m in [LLM_MODEL or pick_model(), *catena]:
-        if m and m not in models:
-            models.append(m)
+    if primo_contenuto is not None:
+        # materiale immagine: solo modelli con visione, la catena testuale
+        # dopo servirebbe a poco (400 a raffica) ma resta come ultima spiaggia
+        models = _vision_models()
+    else:
+        models = []
+        for m in [LLM_MODEL or pick_model(), *catena]:
+            if m and m not in models:
+                models.append(m)
     _LLM_MORTE.clear()
     if LLM_MODO == "unica":
         # una sola richiesta con tutte le attività: regge solo con modelli che
@@ -868,7 +938,8 @@ def llm_structure(ext, use_cache=True, profilo=None):
                                          profilo_istruzioni=profilo_istruzioni(profilo),
                                          obiettivo=(profilo or {}).get("obiettivo", "auto"),
                                          schema=SCHEMA_SCHELETRO, testo=testo)
-    struct, modello = _llm_json(prompt, models)
+    struct, modello = _llm_json(
+        primo_contenuto if primo_contenuto is not None else prompt, models)
     struct.setdefault("moduli", [])
     if not struct.get("titolo"):
         struct["titolo"] = ext["title"]
@@ -1588,6 +1659,33 @@ def _extra_keys(i, modulo=None, profilo=None, usati=()):
     return (nuove + vecchie)[:maxn]
 
 
+def _inserisci_immagine(slides, ext):
+    """Incorpora la foto del materiale nella prima slide di contenuto.
+
+    La foto viaggia in data-URI dentro lesson-data.js: funziona identica
+    nella cartella e nel FILE HTML singolo, senza file esterni da portare
+    dietro. Oltre 10 MB si salta (il file esploderebbe) e il motivo resta
+    nel log."""
+    meta = (ext or {}).get("image") or {}
+    path = Path(meta.get("path") or "")
+    if not slides or not path.is_file():
+        return
+    dati = path.read_bytes()
+    if len(dati) > 10 * 1024 * 1024:
+        print(f"  \u26a0 {path.name}: immagine oltre 10 MB, non la incorporo nella lezione",
+              flush=True)
+        return
+    mime = meta.get("mime") or IMAGE_MIME.get(path.suffix.lower(), "image/png")
+    nome = path.stem.replace("_", " ").replace("-", " ").strip() or path.name
+    blocco = {"img": {"src": "data:" + mime + ";base64," + base64.b64encode(dati).decode("ascii"),
+                      "cap": f"Immagine fornita dal docente: {nome}"}}
+    bersaglio = next((s for s in slides if (s.get("title") or "").startswith("Modulo 1")),
+                     slides[1] if len(slides) > 1 else slides[0])
+    blocchi = bersaglio.setdefault("blocks", [])
+    pos = next((i + 1 for i, b in enumerate(blocchi) if b.get("h1")), len(blocchi))
+    blocchi.insert(pos, blocco)
+
+
 def build_slides(struct, draft=False, profilo=None):
     """Costruisce le slide CON la narrazione dentro.
     Ogni slide = un passaggio del percorso; la narrazione resta come testo."""
@@ -2018,7 +2116,13 @@ def _merge_sources(estrazioni, fonti=()):
             sections.append({"heading": heading, "paras": paras})
     titolo_lezione = (" — ".join(t[:60] for t in titoli) if n <= 2
                       else f"{titoli[0][:50]} — +{n - 1} altre fonti")
-    return {"title": titolo_lezione, "sections": sections, "fonti": list(fonti)}
+    unito = {"title": titolo_lezione, "sections": sections, "fonti": list(fonti)}
+    img = next((e.get("image") for e in estrazioni if e.get("image")), None)
+    if img:
+        # senza questo passaggio, in una lezione multi-fonte la foto si
+        # perderebbe: viene incorporata nella prima slide del modulo 1
+        unito["image"] = img
+    return unito
 
 
 def build_from_sources(sources, force=False, bozza=False, no_cache=False,
@@ -2206,7 +2310,12 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
     elif ensure_llm():
         print("[2/6] 9router raggiungibile: strutturazione contenuti (LLM)…")
         try:
-            struct, _via = llm_structure(ext, use_cache=not no_cache, profilo=profilo)
+            if ext.get("image"):
+                parti = _parti_contenuto_immagine(ext, profilo)
+                struct, _via = llm_structure(ext, use_cache=False, profilo=profilo,
+                                             primo_contenuto=parti)
+            else:
+                struct, _via = llm_structure(ext, use_cache=not no_cache, profilo=profilo)
             via_llm = True
             if _via == "cache":
                 print("  (struttura dalla cache LLM: stessa fonte e modello)", flush=True)
@@ -2239,6 +2348,7 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
     print("[3/6] Costruisco le slide (narrazione dentro ogni passaggio)…")
     t_sl = time.time()
     slides = build_slides(struct, draft=not via_llm, profilo=profilo)
+    _inserisci_immagine(slides, ext)
     _times["slide"] = round(time.time() - t_sl, 1)
 
     if out_dir.exists():

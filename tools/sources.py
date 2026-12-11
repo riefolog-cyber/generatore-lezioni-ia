@@ -68,7 +68,10 @@ def cancel_transcription():
 
 def is_transcription_cancelled():
     return _TRANSCRIBE_CANCEL.is_set()
-SUPPORTED_EXT = {".docx", ".pdf", ".txt", ".md", ".html", ".htm", ".pptx", ".epub", ".mp3", ".m4a", ".wav"}
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+              ".webp": "image/webp", ".gif": "image/gif"}
+SUPPORTED_EXT = {".docx", ".pdf", ".txt", ".md", ".html", ".htm", ".pptx", ".epub", ".mp3", ".m4a", ".wav"} | IMAGE_EXT
 
 _UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                      "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"}
@@ -809,6 +812,20 @@ def extract_text_raw(text, title=None):
     return _split_into_sections(text, title=title or "Materiale incollato")
 
 
+def extract_image(p):
+    """Immagine come materiale: localmente non c'e' testo da estrarre (niente
+    OCR), ma la foto viene incorporata nella lezione e, se 9router e' attivo,
+    il LLM la guarda con la visione e struttura i contenuti da cio' che si vede
+    (vedi new_lesson._parti_contenuto_immagine). Il meta `image` porta percorso
+    e tipo MIME al generatore."""
+    titolo = p.stem.replace("_", " ").replace("-", " ").strip() or "Immagine"
+    return {"title": titolo[:80],
+            "sections": [{"heading": None,
+                          "paras": [f"Immagine fornita dal docente: {p.name}"]}],
+            "image": {"path": str(p), "name": p.name,
+                      "mime": IMAGE_MIME.get(p.suffix.lower(), "image/png")}}
+
+
 # ------------------------------------------------------------------ dispatch
 def extract_source(source):
     """Punto d'ingresso unico: accetta un percorso file oppure un URL."""
@@ -830,8 +847,11 @@ def extract_source(source):
         return extract_audio(p)
     if ext == ".pdf":
         return extract_pdf(p)
+    if ext in IMAGE_EXT:
+        return extract_image(p)
     if ext in SUPPORTED_EXT:
         return extract_text(p)
     raise ValueError(f"Formato non supportato ({ext or 'nessuna estensione'}): "
-                     "usa .docx, .pdf, .pptx, .epub, .txt, .md, .html, .mp3, .m4a, .wav "
+                     "usa .docx, .pdf, .pptx, .epub, .txt, .md, .html, .mp3, .m4a, .wav, "
+                     "immagini .png/.jpg/.webp/.gif "
                      "oppure un URL di sito/YouTube.")

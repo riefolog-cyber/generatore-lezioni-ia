@@ -292,6 +292,11 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
   background: var(--wash); border: 1px solid var(--wash2);
   border-radius: 999px; padding: 5px 13px; margin-bottom: 16px;
 }
+/* Immagine del materiale (foto caricata dal docente): centrata, mai piu' larga della colonna */
+.fig { margin: 6px 0 14px; align-self: center; max-width: 100%; }
+.fig img { display: block; max-width: 100%; height: auto; margin: 0 auto;
+  border-radius: var(--r-lg, 16px); border: 1px solid var(--hair); box-shadow: var(--shadow-2); }
+.fig figcaption { text-align: center; font-size: .82em; color: var(--muted); margin-top: 8px; }
 .callout::before { content: '✦'; font-size: 11px; }
 /* Senza voce: il testo che la voce leggeva resta sulla slide, in un riquadro
    discreto che non compete con il contenuto né con le attività. */

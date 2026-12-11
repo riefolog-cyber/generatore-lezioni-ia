@@ -166,7 +166,7 @@ async function refresh() {
       (s.lan_bind && s.lan_ip ? ` · da tablet/telefono: <span id="lan">http://${esc(s.lan_ip)}:${esc(s.port)}/</span>`
         : ' · solo su questo PC — per la rete di classe riavvia con LEZIONI_LAN=1');
     $('#deps').innerHTML = depChips(s.deps);
-    $('#uptxt').textContent = 'Più file insieme · .docx, .pdf, .txt, .md, .html · massimo ' +
+    $('#uptxt').textContent = 'Più file insieme · documenti, .png/.jpg/.webp/.gif (immagini, max 10 MB) · massimo ' +
       (s.max_upload_mb || 100) + ' MB per file';
 
     const mats = s.materials;
@@ -642,9 +642,11 @@ function upMsg(text, ok) {
 function pickUpload(files) {
   files = Array.from(files || []);
   if (!files.length) return;
-  const bad = files.filter(f => !/\.(docx|pdf|txt|md|html?|pptx|epub|mp3|m4a|wav)$/i.test(f.name));
+  const bad = files.filter(f => !/\.(docx|pdf|txt|md|html?|pptx|epub|mp3|m4a|wav|png|jpe?g|webp|gif)$/i.test(f.name));
   if (bad.length) { upMsg('Formato non supportato: ' + bad.map(f => f.name).join(', '), false); return; }
   if (files.length > 10) { upMsg('Carica al massimo 10 file per volta.', false); return; }
+  const imgBig = files.find(f => /\.(png|jpe?g|webp|gif)$/i.test(f.name) && f.size > 10 * 1024 * 1024);
+  if (imgBig) { upMsg('Immagine troppo grande: ' + imgBig.name + ' (massimo 10 MB: oltre, la lezione diventerebbe enorme).', false); return; }
   pendingFiles = files;
   const total = files.reduce((n, f) => n + f.size, 0);
   $('#upname').textContent = files.length === 1 ? files[0].name : files.length + ' materiali';
