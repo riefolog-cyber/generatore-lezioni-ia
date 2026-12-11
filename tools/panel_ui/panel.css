@@ -256,8 +256,6 @@ pre{
 /* ---- 12 · griglie (istruzioni, impostazioni) ------------------------- */
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
 .grid2 label{display:flex;flex-direction:column;gap:5px;color:var(--ink2);font-size:13px}
-.settingsgrid{padding:9px 0;border-bottom:1px solid var(--hair)}
-.helpbox{background:var(--d-1);border:1px solid var(--hair);border-radius:var(--r-sm);padding:10px}
 details.adv,details{margin-top:12px;font-size:13px;color:var(--ink2)}
 details summary{cursor:pointer;padding:6px 0;user-select:none}
 details summary:hover{color:var(--ink)}

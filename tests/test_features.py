@@ -398,3 +398,31 @@ def test_topbar_pannello_appiccicosa():
     root = Path(__file__).resolve().parent.parent
     css = (root / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
     assert "position:sticky" in css and "backdrop-filter" in css
+
+
+def test_mappa_mobile_mostra_etichetta_del_modulo_corrente():
+    """Su telefono le etichette della mappa sono nascoste (icone anonime), ma
+    quella del modulo corrente resta visibile: e' l'ancora di orientamento."""
+    from player_assets import base_css
+
+    assert "#map .st.now .stlab { display: block; }" in base_css()
+
+
+def test_panel_css_senza_classi_orfane_note():
+    """Audit 2026-12: .helpbox e .settingsgrid erano definite ma mai usate
+    in HTML/JS/Python (codice morto CSS). Devono restare fuori."""
+    root = Path(__file__).resolve().parent.parent
+    css = (root / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
+    assert ".helpbox" not in css and ".settingsgrid" not in css
+
+
+def test_mappa_evidenzia_il_modulo_corrente_non_solo_la_sua_prima_slide():
+    """paintMap() marcava .now solo se cur == inizio modulo: per tutte le
+    altre slide del modulo nessuna stazione era evidenziata (e su mobile
+    spariva l'etichetta del modulo corrente). Ora vince l'ultimo modulo
+    gia' iniziato."""
+    from player_assets import main_js
+
+    js = main_js()
+    assert "_mapStations[k].i <= cur" in js
+    assert "toggle('now', k === nowK)" in js

@@ -627,9 +627,16 @@ function paintMap() {
   }
   if (!_mapStations || !_mapStations.length) return;
   const finito = activeIdx.length > 0 && doneCount() === activeIdx.length;
+  // stazione "corrente": l'ultimo modulo gia' iniziato (non solo la sua
+  // prima slide: col confronto esatto l'evidenziazione spariva per tutto il
+  // resto del modulo — e con essa, su mobile, l'etichetta del modulo)
+  let nowK = -1;
+  for (let k = 0; k < _mapStations.length; k++) {
+    if (_mapStations[k].i <= cur) nowK = k;
+  }
   for (let k = 0; k < _mapStations.length; k++) {
     const s = _mapStations[k];
-    s.el.classList.toggle('now', cur === s.i);
+    s.el.classList.toggle('now', k === nowK);
     s.el.classList.toggle('reached', s.i === LAST ? (cur === LAST || finito) : (cur >= s.i));
   }
 }

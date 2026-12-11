@@ -1068,6 +1068,9 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
   .clzones { grid-template-columns: 1fr; }
   #map { gap: 7px; padding: 8px 12px 2px; }
   #map .stlab { display: none; }
+  /* solo il modulo corrente conserva l'etichetta: sulle icone anonime lo
+     studente non distinguerebbe dove si trova (le altre restano pulite) */
+  #map .st.now .stlab { display: block; }
   #map .stico { width: 28px; height: 28px; font-size: 13px; }
   #slide .slidenum { display: none; }
   .badge-toast { bottom: 126px; }

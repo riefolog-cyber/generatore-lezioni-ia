@@ -146,7 +146,10 @@ start_lesson.py      server locale con porta libera (8341-8350);
                      senza argomenti serve la prima lezione, con più
                      lezioni apre l'indice per scegliere
 check_env.py         controllo ambiente
-config.json          llm_url, llm_model, llm_api_key (opzionale), theme,
+config.json          SOLO locale (non va su GitHub: puo' contenere chiave
+                     LLM e PIN). Per crearla: copia config.example.json
+                     e modifica la copia. Campi: llm_url, llm_model,
+                     llm_api_key (opzionale), theme,
                      num_moduli_min/max, porta, cache_max_mb,
                      profilo_durata/livello/obiettivo,
                      llm_modo (due_fasi|unica),
@@ -156,9 +159,9 @@ rigenera_player.py   riscrive il player (grafica e script) delle lezioni già
                      generate, senza toccare i contenuti. Serve dopo un
                      aggiornamento del player: nel pannello c'è il pulsante
                      «Aggiorna il player», altrimenti da riga di comando.
-requirements.txt     python-docx, pypdf, richieste HTTP
+requirements.txt     python-docx (documenti .docx)
 requirements.lock    versioni esatte testate (pip install -r requirements.lock)
-requirements-extra.txt  pypdf, YouTube e faster-whisper (audio locale)
+requirements-extra.txt  pypdf (.pdf) e YouTube (trascrizioni video)
 requirements-dev.txt    pytest (test unitari)
 tools/               common, player_template (player autogenerato),
                      sources (fonti e Whisper), export_zip, export_single,
@@ -169,7 +172,8 @@ tools/               common, player_template (player autogenerato),
 
 ## Note
 
-- **9router** viene avviato da solo se non è attivo; senza di lui la lezione
+- **9router** si avvia da solo quando apri il pannello (o generando da
+  riga di comando); se è già attivo non viene riavviato. Senza di lui la lezione
   esce in modalità ridotta (banner BOZZA, senza quiz).
 - **LLM in due fasi** (default `llm_modo: "due_fasi"`): prima la struttura
   (titolo, testi e scaletta dei moduli), poi le attività **modulo per modulo in
