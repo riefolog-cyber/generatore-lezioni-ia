@@ -328,3 +328,10 @@ details summary:hover{color:var(--ink)}
 .card{box-shadow:inset 3px 0 0 var(--accent),var(--shadow-1)}
 .upzone.wldrag{border-color:var(--accent);background:var(--wash);color:var(--ink);box-shadow:0 0 0 4px var(--wash),var(--shadow-2)}
 @media (max-width:640px){#lessons{grid-template-columns:1fr}}
+/* 12 · filo superiore delle card, anello di focus, tessera hero cliccabile, log da terminale */
+.card{box-shadow:inset 3px 0 0 var(--accent),inset 0 3px 0 color-mix(in srgb,var(--accent2) 65%,transparent),var(--shadow-1)}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 60%,transparent);outline-offset:1px}
+.hstat.link{cursor:pointer}
+.hstat.link:hover{border-color:var(--hair2);background:var(--d-1)}
+.hstat.link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#log{font-family:ui-monospace,'Cascadia Mono',Consolas,monospace;background:var(--d-1);box-shadow:inset 0 1px 4px rgba(2,6,18,.35)}

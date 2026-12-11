@@ -710,6 +710,18 @@ async function doUpload(andGenerate) {
   }
 }
 
+// la tessera "lezioni pronte" della hero apre l'ultima lezione generata
+const _apriUltima = () => {
+  const l = (window._stateLessons || []).filter(x => !x.incompleta)
+    .sort((a, b) => (b.modified || 0) - (a.modified || 0))[0];
+  if (l) window.open('/' + encodeURI(l.name) + '/index.html', '_blank');
+};
+const _stOpen = $('#statOpen');
+if (_stOpen) {
+  _stOpen.addEventListener('click', _apriUltima);
+  _stOpen.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') _apriUltima(); });
+}
+
 upZone.addEventListener('click', e => {
   if (e.target.closest && e.target.closest('button')) return;   // niente dialogo sui bottoni
   upFile.click();

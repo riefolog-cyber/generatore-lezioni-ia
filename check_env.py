@@ -6,6 +6,7 @@ Bloccanti (senza questi non si parte):  Python >= 3.10, python-docx.
 Avvisi (il flusso continua, con qualità ridotta): PDF, YouTube, Whisper.
 """
 import importlib.metadata
+import json
 import os
 import shutil
 import sys
@@ -118,11 +119,17 @@ import urllib.request  # noqa: E402
 try:
     with urllib.request.urlopen(f"{cfg['llm_url'].rstrip('/')}/models", timeout=4) as r:
         reachable = r.status == 200
+        _ids = ([m.get("id", "") for m in json.loads(r.read().decode("utf-8", "replace")).get("data", [])]
+                if reachable else [])
 except Exception:
     reachable = False
+    _ids = []
 print(("✓ 9router raggiungibile" if reachable else
        "○ 9router non raggiungibile: verrà avviato in automatico quando "
        "serve (build, anteprima, osservazione cartella)"))
+if reachable and cfg.get("llm_model"):
+    avviso(f"Modello 9router configurato: {cfg['llm_model']}", cfg["llm_model"] in _ids,
+           "modello non tra quelli di 9router: controlla llm_model in config.json")
 
 print("=== " + ("PRONTO" if ok else "MANCA QUALCOSA DI ESSENZIALE — vedi sopra") + " ===")
 if avvisi:

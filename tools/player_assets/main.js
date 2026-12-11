@@ -1112,6 +1112,8 @@ function render(i) {
   // copertina: la prima slide e' la «copertina» della lezione (titolo grande,
   // centrato — vedi #slide.cover nel CSS), come la prima pagina di un libro.
   box.classList.toggle('cover', i === 0);
+  // sulle pagine attivita' lo sfondo aurora si attenua: il palco e' del quiz
+  document.body.classList.toggle('actstage', activeIdx.includes(i));
   // numero fantasma in controluce (solo desktop, vedi .slidenum nel CSS):
   // orienta senza rubare spazio al testo.
   const num = el('div', 'slidenum');

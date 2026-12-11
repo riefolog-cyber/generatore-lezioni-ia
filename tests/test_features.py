@@ -598,3 +598,23 @@ def test_restyling_copertina_player_griglia_pannello_e_drop_finestra():
     assert "#lessons{display:grid" in pcss
     assert "wldrag" in pjs and "addEventListener('drop'" in pjs
     assert "Tesseract" in (root / "check_env.py").read_text(encoding="utf-8")
+
+
+def test_player_titoli_gradiente_palco_e_dock():
+    root = Path(__file__).resolve().parent.parent
+    css = (root / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
+    js = (root / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
+    assert "actstage" in js and "body.actstage::before" in css
+    assert "#slide h2" in css and "-webkit-text-fill-color" in css
+    assert 'html[data-contrast="1"] #slide h2' in css
+    assert "width: fit-content" in css and "min-width: 761px" in css
+
+
+def test_panel_tessera_hero_apre_ultima_lezione():
+    root = Path(__file__).resolve().parent.parent
+    html = (root / "tools" / "panel_ui" / "index.html").read_text(encoding="utf-8")
+    js = (root / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
+    css = (root / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
+    assert 'id="statOpen"' in html
+    assert "_apriUltima" in js and "statOpen" in js
+    assert ".hstat.link" in css

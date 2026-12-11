@@ -1164,3 +1164,48 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
   #slide h1::after { display: none !important; }
   #pfill { box-shadow: none !important; background: none !important; }
 }
+
+/* ------------------------------------------------ 34 · titoli a gradiente, dock di navigazione, palco delle attivita'
+   Ultimo giro di rifinitura: l'h1 di slide lo sa fare da tempo (sezione 32),
+   ora lo stesso gradiente arriva al titolo piccolo dell'intestazione e ai
+   sottotitoli h2, cosi' la pagina ha un solo modo di "gridare" il titolo.
+   Il gradiente si appoggia a color:transparent: senza le guardie qui sotto
+   la modalita' contrasto lo renderebbe illeggibile e in stampa il testo
+   sparirebbe (i browser sopprimono gli sfondi). */
+header h1, #slide h2 {
+  background: linear-gradient(92deg, var(--text) 26%, color-mix(in srgb, var(--accent) 82%, var(--text)) 76%, var(--accent2));
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+}
+html[data-contrast="1"] header h1, html[data-contrast="1"] #slide h2 {
+  background: none; color: var(--text); -webkit-text-fill-color: var(--text);
+}
+/* Dock di navigazione (solo schermi larghi): Indietro, pallini e Avanti
+   stanno in una pillola di vetro centrata invece di occupare tutta la
+   larghezza ai due angoli opposti. In flusso (non fixed): non copre mai
+   il fondo scorrevole della slide. Su mobile resta la barra intera. */
+@media (min-width: 761px) {
+  nav {
+    width: fit-content; max-width: calc(100vw - 24px);
+    margin: 8px auto 16px; padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
+    border-radius: 999px; border: 1px solid var(--hair2);
+    background: color-mix(in srgb, var(--d0) 80%, transparent);
+    box-shadow: 0 14px 34px rgba(2, 6, 18, .45);
+  }
+  nav button { border-radius: 999px; padding: 9px 20px; }
+}
+/* Sulle pagine attivita' lo sfondo aurora si ritira (fiore attenuato via
+   filter, non opacity: l'animazione aurora pilota gia' l'opacita' e
+   vincerebbe lei). Fa il cambio classe render() in main.js. */
+body::before { transition: filter .6s ease; }
+body.actstage::before { filter: brightness(.5) saturate(.65); }
+::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb { background: var(--hair2); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+*::-webkit-scrollbar-thumb:hover { background: var(--accent); background-clip: padding-box; }
+@media print {
+  #slide h2 { background: none !important; color: #000 !important; -webkit-text-fill-color: #000 !important; }
+  nav { width: auto; margin: 0; border-radius: 0; border: none; box-shadow: none; background: none !important; }
+  nav button { border-radius: var(--r-sm); }
+  body.actstage::before { filter: none; }
+}
