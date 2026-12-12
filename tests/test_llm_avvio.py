@@ -118,7 +118,7 @@ def test_start_9router_segnala_se_non_trova_la_cli(monkeypatch, capsys):
 
 
 def test_find_node_anche_fuori_dal_path(monkeypatch, tmp_path):
-    """Regressione: su questa macchina `node` non e' nel PATH, quindi
+    r"""Regressione: su questa macchina `node` non e' nel PATH, quindi
     _find_9router_cli restituiva ["node", cli.js] alla cieca e Popen moriva
     con WinError 2: l'avvio automatico di 9router non partiva mai. Ora
     _find_node() cerca anche l'installazione standard e il Node impacchettato

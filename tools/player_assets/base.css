@@ -19,7 +19,7 @@
   --wash2: color-mix(in srgb, var(--accent) 34%, transparent);
   --shadow-1: 0 2px 10px rgba(2, 6, 18, .14);
   --shadow-2: 0 18px 48px var(--cardsh);
-  --r-xs: 7px; --r-sm: 10px; --r-md: 12px; --r-lg: 15px; --r-xl: 18px;
+  --r-xs: 7px; --r-sm: 10px; --r-md: 12px; --r-lg: 18px; --r-xl: 22px;
   --font-ui: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
   --font-display: "Inter Tight", "Inter", "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
@@ -74,7 +74,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   border-color: var(--accent); outline: none; }
 input::placeholder, textarea::placeholder { color: var(--ink2); }
 select { cursor: pointer; }
-::selection { background: color-mix(in srgb, var(--accent) 32%, transparent); }
+::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 body::before {
   content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
   background:
@@ -208,14 +208,11 @@ header h1 {
    frame della transizione; scaleX resta sul compositorio. */
 #pfill {
   position: absolute; inset: 0; transform-origin: left center; transform: scaleX(0);
-  background: linear-gradient(90deg, var(--accent), var(--accent2) 62%, var(--accent));
-  background-size: 200% 100%; animation: progshine 3s linear infinite;
-  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+  /* gradiente fermo: l'animazione background-position di prima girava per
+     sempre anche quando il riempimento non cambiava (repaint continuo) */
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 65%, transparent);
   transition: transform .45s var(--ease);
-}
-@keyframes progshine {
-  from { background-position: 0% 0; }
-  to   { background-position: 200% 0; }
 }
 
 /* ------------------------------------------------ 04 · stage + slide */
@@ -231,19 +228,21 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
      ritorni), sfondando lo schermo. Ora la slide e un blocco. */
   display: flex; flex-direction: column; flex-wrap: wrap; min-width: 0;
   border: 1px solid var(--hair);
-  border-radius: var(--r-xl); padding: 32px 36px 34px;
+  border-radius: var(--r-xl); padding: 38px 46px 42px;
   /* filo in alto con il gradiente del marchio, poi la superficie */
   background:
-    linear-gradient(90deg, var(--accent), var(--accent2) 55%, transparent) top left / 100% 3px no-repeat,
+    linear-gradient(90deg, var(--accent), var(--accent2) 55%, transparent) top left / 100% 4px no-repeat,
     linear-gradient(180deg, color-mix(in srgb, var(--accent) 4%, var(--d0)) 0%, var(--d1) 62%);
   box-shadow: var(--shadow-2);
   transition: background .3s ease, border-color .3s ease;
+  /* scala del testo (sez. 17 la definisce, i livelli BES/DSA la moltiplicano)
+     e animazione d'ingresso: erano due regole #slide separate a fine file */
+  font-size: var(--slide-fs);
+  animation: slideIn .4s var(--ease);
 }
-/* alone d'angolo: non ritaglia, non cattura i tocchi, non costa layout */
-#slide::before {
-  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
-  border-radius: var(--r-xl) var(--r-xl) 0 0; pointer-events: none;
-}
+/* alone d'angolo: non ritaglia, non cattura i tocchi, non costa layout.
+   (il filo superiore e' il layer gradiente di #slide qui sopra: una regola
+   ::before senza sfondo c'era ma non disegnava nulla, rimossa) */
 #slide::after {
   content: ''; position: absolute; top: -30px; right: -44px; width: 280px; height: 210px;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 12%, transparent), transparent);
@@ -258,7 +257,7 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
   -webkit-text-stroke: 1.5px color-mix(in srgb, var(--accent) 38%, transparent);
   opacity: .8; }
 #slide h1 { font-family: var(--font-display);
-  font-size: clamp(23px, 2.9vw, 31px); line-height: 1.2; margin-bottom: 14px;
+  font-size: clamp(24px, 3.2vw, 34px); line-height: 1.2; margin-bottom: 14px;
   font-weight: 700; letter-spacing: -.025em; }
 @supports (-webkit-background-clip: text) or (background-clip: text) {
   #slide h1 {
@@ -279,7 +278,6 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
    1920 px passa a ~21 px); `--slide-fs` è l'unica leva e i livelli di
    ingrandimento dell'accessibilità la MOLTIPLICANO, non la sovrascrivono. */
 :root { --slide-fs: var(--slide-fs-base); }
-#slide { font-size: var(--slide-fs); }
 /* lunghezza della riga: oltre ~75 caratteri l'occhio perde il ritorno */
 #slide p, #slide li, #slide blockquote, .scn .situ, .erra .brano, .vfq, .wbkq {
   max-width: 68ch;
@@ -289,7 +287,8 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
   display: inline-flex; align-items: center; gap: 8px; align-self: flex-start;
   font-size: .7em; font-weight: 750; letter-spacing: .1em;
   text-transform: uppercase; color: var(--accent);
-  background: var(--wash); border: 1px solid var(--wash2);
+  background: linear-gradient(90deg, var(--wash), transparent 75%);
+  border: 1px solid var(--wash2);
   border-radius: 999px; padding: 5px 13px; margin-bottom: 16px;
 }
 /* Immagine del materiale (foto caricata dal docente): centrata, mai piu' larga della colonna */
@@ -355,19 +354,19 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
    Quiz, scenario e attività a opzioni condividono il vocabolario:
    domanda grande, opzioni-bottone, esito con icona (mai solo colore). */
 .quiz q, .scn .q { display: block; max-width: 62ch; font-family: var(--font-display);
-  font-size: clamp(18px, 2.3vw, 21px); font-weight: 680;
+  font-size: clamp(19px, 2.6vw, 23px); font-weight: 680;
   line-height: 1.42; margin-bottom: 16px; letter-spacing: -.015em; }
 .opt {
   display: flex; gap: 12px; align-items: center; width: 100%; text-align: left;
   background: var(--d-1); border: 1px solid var(--hair2); color: var(--text);
-  border-radius: var(--r-md); padding: 12px 14px; margin: 8px 0; cursor: pointer;
+  border-radius: 18px; padding: 14px 16px; margin: 8px 0; cursor: pointer;
   font: inherit; font-size: 15px; line-height: 1.5;
   transition: border-color var(--dur), background var(--dur), box-shadow var(--dur);
 }
 .opt:hover { border-color: var(--wash2); background: var(--d0);
   box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 12%, transparent); }
 .opt .letter {
-  flex: 0 0 auto; width: 28px; height: 28px; border-radius: 9px; font-weight: 750; font-size: 13px;
+  flex: 0 0 auto; width: 32px; height: 32px; border-radius: 11px; font-weight: 750; font-size: 14px;
   display: flex; align-items: center; justify-content: center;
   background: var(--wash); color: var(--accent); border: 1px solid var(--wash2);
   transition: background var(--dur), color var(--dur);
@@ -577,7 +576,8 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
 .erra .w.miss { background: color-mix(in srgb, var(--ko) 24%, transparent); }
 .erra .msg { margin-top: 12px; font-size: 13.5px; color: var(--ink2); min-height: 20px; font-weight: 600; }
 .erra .fixbox {
-  margin-top: 12px; display: none; gap: 10px; align-items: center; flex-wrap: wrap;
+  margin-top: 12px; display: none; gap: 10px; flex-direction: column;
+  align-items: stretch; flex-wrap: wrap;
   padding: 13px 16px; border-radius: var(--r-md);
   background: color-mix(in srgb, var(--ok) 7%, transparent);
   border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent);
@@ -605,7 +605,6 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
 .erra .stxt { font-size: 12px; color: var(--ink2); font-weight: 700; margin-left: 6px; }
 .erra .hint { min-height: 20px; font-size: 14px; font-weight: 700; color: var(--ink2);
   margin-top: 12px; transition: color .25s; }
-.erra .fixbox { flex-direction: column; align-items: stretch; }
 .erra .flab { font-weight: 750; font-size: 14px; }
 .erra .flopt { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
   border: 1px solid var(--hair2); background: var(--d0); color: var(--text);
@@ -813,7 +812,7 @@ nav button { padding: 6px 14px; }
 #dots { display: flex; gap: 6px; flex-wrap: nowrap; justify-content: center;
   align-items: center; flex: 1 1 auto; min-width: 0;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
-  -ms-overflow-style: none; touch-action: pan-x; }
+  -ms-overflow-style: none; touch-action: pan-x; overscroll-behavior-x: contain; }
 #dots::-webkit-scrollbar { display: none; }
 #dots button { position: relative; padding: 0; border: none; box-shadow: none;
   flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%;
@@ -1006,7 +1005,6 @@ nav button { padding: 6px 14px; }
   from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: none; }
 }
-#slide { animation: slideIn .4s var(--ease); }
 /* l'anello di focus usa --text, non --accent: sull'accent chiaro (tema light)
    il contrasto dell'anello scendeva a 1,53:1 e l'indicatore di tastiera
    diventava praticamente invisibile. --text è sempre >= 7:1 sul fondo. */
@@ -1016,9 +1014,8 @@ nav button { padding: 6px 14px; }
    o toccare un bottone selezioni il testo (flash blu su Android). */
 button, .hchip, .abar, .hbtn { touch-action: manipulation;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-/* i pallini scorrono in orizzontale col dito: il pan è già deciso, ma senza
-   `contain` lo swipe tirava anche la pagina sotto */
-#dots { overscroll-behavior-x: contain; }
+/* i pallini scorrono in orizzontale col dito: `overscroll-behavior-x: contain`
+   e' sulla regola base di #dots (sez. 23), qui non serve duplicarla */
 /* Coarse pointer = dito: sotto i 44px i bersagli di tocco sono troppo piccoli
    per un bambino. Non si applica al mouse (pointer: fine), dove un bottone
    piccolo è comodo. */
@@ -1080,6 +1077,10 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
   #slide .slidenum { display: none; }
   .badge-toast { bottom: 126px; }
   .sumcard { flex: 1 1 120px; min-width: 120px; }
+  /* panoramica: tessere piu' piccole, griglia a due colonne comode col pollice */
+  #ovbox { padding: 14px; }
+  #ovgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .ovtile { min-height: 76px; }
 }
 @media (max-width: 440px) {
   #slide { padding: 20px 15px 22px; }
@@ -1125,16 +1126,13 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
 #slide h1::after { content: ''; display: block; width: 72px; height: 4px;
   border-radius: 4px; margin-top: 12px;
   background: linear-gradient(90deg, var(--accent), var(--accent2)); }
-#slide { box-shadow: 0 24px 60px rgba(2, 6, 18, .45), 0 4px 14px rgba(2, 6, 18, .30),
-  inset 0 1px 0 rgba(255, 255, 255, .05); }
-.opt { border-radius: 18px; padding: 14px 16px; }
-.opt .letter { width: 32px; height: 32px; border-radius: 11px; font-size: 14px; }
+/* Le misure di .opt/.letter, la domanda grande, #pfill e .callout stanno ora
+   nelle loro sezioni base (06/05): qui erano seconde definizioni che vincevano
+   per cascata rispecchiando quelle, e #slide aveva un'ombra letterale che
+   scavalcava --shadow-2 anche in alto contrasto (dove le ombre sono "none").
+   Ora #slide usa di nuovo il token, quindi il contrasto spegne anche l'ombra. */
 .opt:hover .letter { background: linear-gradient(135deg, var(--accent), var(--accent2));
   color: #fff; border-color: transparent; }
-.quiz q, .scn .q { font-size: clamp(19px, 2.6vw, 23px); }
-#pfill { background: linear-gradient(90deg, var(--accent), var(--accent2));
-  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 65%, transparent); }
-.callout { background: linear-gradient(90deg, var(--wash), transparent 75%); }
 /* ------------------------------------------------ 33 · copertina, pannelli attivita', mappa viva
    La prima slide diventa una copertina centrata con titolo grande; ogni
    attivita' sta in un pannello unico con filo laterale (prima ognuna era
@@ -1151,11 +1149,12 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 55%), var(--d-1);
   border: 1px solid var(--hair2); border-left: 3px solid var(--accent);
   border-radius: 18px; padding: 18px; margin: 18px 0; }
-@keyframes stpulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
-  70% { box-shadow: 0 0 0 12px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; } }
-#map .st.now .stico { animation: stpulse 1.8s ease-out infinite; }
+/* stazione corrente: pulsa SOLO il pseudo-elemento (pulseS, sez. 27). Qui
+   c'era un secondo impulso su box-shadow: animare l'ombra forza repaint a
+   ogni frame per sempre — doppio costo, stesso effetto. Rimosso. */
+/* sulla copertina la spiegazione non si restringe a un ritaglio centrato:
+   larghezza da colonna di lettura, come il resto del testo */
+#slide.cover .narrazione { align-self: center; width: min(560px, 100%); text-align: left; }
 @media print {
   #slide.cover h1 { font-size: 28pt; }
   #slide .quiz, #slide .scn, #slide .vf, #slide .seq, #slide .wbk, #slide .match { background: none !important; border-color: #bbb !important; }
@@ -1199,7 +1198,6 @@ html[data-contrast="1"] header h1, html[data-contrast="1"] #slide h2 {
    vincerebbe lei). Fa il cambio classe render() in main.js. */
 body::before { transition: filter .6s ease; }
 body.actstage::before { filter: brightness(.5) saturate(.65); }
-::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-thumb { background: var(--hair2); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
 *::-webkit-scrollbar-thumb:hover { background: var(--accent); background-clip: padding-box; }
@@ -1208,4 +1206,60 @@ body.actstage::before { filter: brightness(.5) saturate(.65); }
   nav { width: auto; margin: 0; border-radius: 0; border: none; box-shadow: none; background: none !important; }
   nav button { border-radius: var(--r-sm); }
   body.actstage::before { filter: none; }
+}
+
+/* ------------------------------------------------ 35 · panoramica (griglia slide)
+   Tutte le slide in una griglia: numero+tipo, titolo, stato. Riusa i token
+   delle schede (niente colori nuovi): in alto contrasto gli sfondi vengono
+   dai token, quindi la griglia resta leggibile senza guardie dedicate. */
+#ovbox { position: fixed; inset: 0; z-index: 85; display: flex; flex-direction: column;
+  gap: 14px; padding: 22px; overflow: hidden;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  animation: rise .18s both; }
+#ovbox[hidden] { display: none; }
+.ovhead { display: flex; align-items: center; gap: 12px; width: 100%;
+  max-width: 1080px; margin: 0 auto; flex: 0 0 auto; }
+.ovhead h2 { margin: 0; flex: 1 1 auto; font-family: var(--font-display);
+  font-size: 20px; letter-spacing: -.01em; }
+#ovgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px; width: 100%; max-width: 1080px; margin: 0 auto; overflow: auto;
+  padding: 2px 2px 10px; align-content: start; }
+.ovtile { display: flex; flex-direction: column; gap: 5px; min-height: 88px;
+  text-align: left; padding: 12px 14px; cursor: pointer; font: inherit;
+  color: var(--text); background: var(--d-1); border: 1px solid var(--hair2);
+  border-radius: var(--r-lg);
+  transition: border-color var(--dur), background var(--dur), box-shadow var(--dur); }
+.ovtile:hover { border-color: var(--wash2); background: var(--d0); }
+.ovtile.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--wash); }
+.ovtile.rv { box-shadow: inset 3px 0 0 var(--warn); }
+.ovtile.on.rv { box-shadow: inset 3px 0 0 var(--warn), 0 0 0 2px var(--wash); }
+.ovtile .ovn { font-family: var(--font-mono); font-size: 11px; font-weight: 800;
+  letter-spacing: .06em; color: var(--accent); }
+.ovtile.done .ovn { color: var(--ok); }
+.ovtile .ovt { font-size: 14px; font-weight: 700; line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ovtile .ovk { margin-top: auto; font-size: 11.5px; font-weight: 650; color: var(--ink2); }
+/* le misure mobile della panoramica stanno nel blocco @media 760px della
+   sez. 30 (un solo blocco stretto: i test lo individuano con rindex) */
+@media print {
+  #ovbox { display: none !important; }
+}
+
+/* ------------------------------------------------ 36 · conferma esame in pagina
+   Sostituisce alert/confirm di sistema all'avvio dell'esame: stesso schema
+   visivo della panoramica (sfondo con blur, scheda centrata), token propri. */
+#cfbox { position: fixed; inset: 0; z-index: 86; display: flex; align-items: center;
+  justify-content: center; padding: 20px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  animation: rise .18s both; }
+#cfbox[hidden] { display: none; }
+.cfcard { width: min(440px, 100%); background: var(--d0); border: 1px solid var(--hair2);
+  border-radius: var(--r-xl); padding: 22px; box-shadow: var(--shadow-2); }
+.cfcard h2 { font-family: var(--font-display); font-size: 19px; margin: 0 0 8px; }
+.cfcard .cftxt { margin: 0; color: var(--ink2); font-size: 14px; line-height: 1.55; }
+.cfbtns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
+@media print {
+  #cfbox { display: none !important; }
 }

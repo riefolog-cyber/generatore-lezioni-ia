@@ -245,9 +245,45 @@ function fmtExam(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
 }
+function chipMsg(txt, ms) {
+  const chip = _btn('rvw');
+  if (!chip) return;
+  chip.hidden = false;
+  chip.textContent = txt;
+  clearTimeout(chip._t);
+  chip._t = setTimeout(() => { chip.hidden = true; }, ms || 2200);
+}
+function confermaEsame() {
+  const box = _btn('cfbox'), okB = _btn('cfOk'), noB = _btn('cfNo');
+  if (!box || !okB || !noB) return Promise.resolve(false);
+  const prima = document.activeElement;
+  box.hidden = false;
+  return new Promise(res => {
+    const chiudi = v => {
+      box.hidden = true;
+      okB.onclick = noB.onclick = box.onclick = box.onkeydown = null;
+      if (prima && prima.focus) prima.focus();
+      res(v);
+    };
+    okB.onclick = () => chiudi(true);
+    noB.onclick = () => chiudi(false);
+    box.onclick = e => { if (e.target === box) chiudi(false); };
+    box.onkeydown = e => {
+      if (e.key === 'Escape') { e.stopPropagation(); chiudi(false); }
+      else if (e.key === 'Tab') {
+        const f = [noB, okB];
+        if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[1].focus(); }
+        else if (!e.shiftKey && document.activeElement === f[1]) { e.preventDefault(); f[0].focus(); }
+      }
+    };
+    noB.focus();   // default sicuro: Invio non avvia l'esame per sbaglio
+  });
+}
 function startExam() {
-  if (!activeIdx.length) { alert('Questa lezione non contiene attività interattive.'); return; }
-  if (!confirm('Avviare la modalità esame? Le attività verranno mescolate e il tempo sarà di 15 minuti.')) return;
+  if (!activeIdx.length) { chipMsg('Questa lezione non contiene attività interattive.'); return; }
+  confermaEsame().then(ok => { if (ok) avviaEsame(); });
+}
+function avviaEsame() {
   setLessonMode('exam');
   results = {}; celebrated = false; examDone = false; examOrder = shuffle(activeIdx.slice());
   examPos = 0; examEndsAt = Date.now() + 15 * 60 * 1000;
@@ -286,8 +322,13 @@ function applyTheme(tt) {
   try { localStorage.setItem('lesson-theme', tt); } catch (e) {}
   if (btnTheme) { const _ic = btnTheme.querySelector('.ic'); if (_ic) _ic.textContent = tt === 'dark' ? '☀️' : '🌙'; }
 }
-let startTheme = 'dark';
-try { startTheme = localStorage.getItem('lesson-theme') || 'dark'; } catch (e) {}
+// scelta salvata > tema scritto nel template (da config) > sistema.
+// Prima il default era sempre 'dark': una lezione con tema chiaro da config
+// veniva scurita dal JS al primo caricamento (e salvata dark).
+let startTheme = document.documentElement.dataset.theme || 'dark';
+try { startTheme = localStorage.getItem('lesson-theme') || startTheme; } catch (e) {}
+if (startTheme !== 'light' && startTheme !== 'dark')
+  startTheme = (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
 applyTheme(startTheme);
 if (btnTheme) btnTheme.onclick = () =>
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
@@ -731,17 +772,42 @@ function badgesSummary() {
 }
 function openBadges() {
   const ov = el('div', 'bdov');
+  ov.setAttribute('role', 'dialog');
+  ov.setAttribute('aria-modal', 'true');
+  ov.setAttribute('aria-label', 'I tuoi badge');
   const box = el('div', 'bdbox');
   const got = BADGES.filter(b => badges[b.id]).length;
   box.appendChild(el('h2', null, '🏅 I tuoi badge — ' + got + '/' + BADGES.length));
   box.appendChild(badgesGrid());
   const cl = el('button', 'primary', 'Chiudi');
-  cl.onclick = () => ov.remove();
-  ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
+  const prima = document.activeElement;
+  const chiudi = () => {
+    ov.remove();
+    document.removeEventListener('keydown', suTasti, true);
+    if (prima && prima.focus) prima.focus();
+  };
+  const suTasti = e => {
+    if (e.key === 'Escape') { e.stopPropagation(); chiudi(); }
+    else if (e.key === 'Tab') {
+      const f = [...box.querySelectorAll('button:not([hidden])')].filter(x => !x.disabled);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  };
+  cl.onclick = chiudi;
+  ov.onclick = e => { if (e.target === ov) chiudi(); };
+  document.addEventListener('keydown', suTasti, true);
   box.appendChild(cl);
   ov.appendChild(box);
   document.body.appendChild(ov);
+  cl.focus();
 }
+// Il bottone "Badge" del menu esisteva nel template ma non era collegato:
+// aperto solo dal "Tutti" del riepilogo finale. Ora il menu lo apre davvero.
+const _btnBadges = _btn('btnBadges');
+if (_btnBadges) _btnBadges.onclick = () => openBadges();
 
 // ------------------------------------------------------------ sfida lampo
 function challengeWidget() {
@@ -2311,6 +2377,110 @@ function go(i) {
   savePos();
 }
 
+// ---------------------------------------------------------------- panoramica + swipe
+// Panoramica: griglia di tutte le slide (titolo, tipo, stato). In modalita'
+// FOCUS (percorso ?attivita=N) non si apre: quel percorso vieta i salti alle
+// slide esterne e la griglia sarebbe un varco. Le tessere si costruiscono a
+// ogni apertura, cosi' riflettono risultati e segnalibri correnti. I testi
+// passano da el()/textContent: i titoli vengono dal materiale, mai innerHTML.
+const OV_LABELS = {quiz: 'Quiz', match: 'Abbinamenti', vf: 'Vero / falso',
+  seq: 'Ordina la sequenza', compila: 'Compila il vuoto', workbook: 'Quaderno',
+  scenario: 'Cosa faresti?', errore: "Trova l'errore", classifica: 'Smista',
+  flashcards: 'Flashcard'};
+function _ovTipo(i) {
+  for (const b of (slides[i].blocks || []))
+    for (const k in OV_LABELS) if (b && b[k]) return OV_LABELS[k];
+  return i === 0 ? 'Copertina' : (i === LAST ? 'Conclusione' : 'Slide');
+}
+(function overview() {
+  const box = _safe('ovbox'), grid = _safe('ovgrid'), chiudi = _safe('ovClose');
+  const apriBtn = _safe('btnOverview');
+  if (!box || !grid || !apriBtn) return;
+  let primaFocus = null;
+  function chiudiOv() {
+    box.hidden = true;
+    if (primaFocus && primaFocus.focus) primaFocus.focus();
+  }
+  function apriOv() {
+    if (FOCUS) return;
+    primaFocus = document.activeElement;
+    grid.innerHTML = '';
+    slides.forEach((s, i) => {
+      const t = el('button', 'ovtile' + (i === cur ? ' on' : '')
+        + (results[i] ? ' done' : '') + (review.has(i) ? ' rv' : ''));
+      t.type = 'button';
+      t.setAttribute('aria-label', 'Vai a: ' + (s.title || ('slide ' + (i + 1))));
+      t.appendChild(el('span', 'ovn', String(i + 1).padStart(2, '0') + ' · ' + _ovTipo(i)));
+      t.appendChild(el('span', 'ovt', (s.icon ? s.icon + ' ' : '') + (s.title || ('Slide ' + (i + 1)))));
+      if (results[i]) t.appendChild(el('span', 'ovk', '✓ svolta'));
+      else if (review.has(i)) t.appendChild(el('span', 'ovk', '🔖 da rivedere'));
+      t.onclick = () => { chiudiOv(); go(i); };
+      grid.appendChild(t);
+    });
+    box.hidden = false;
+    if (chiudi) chiudi.focus();
+  }
+  apriBtn.onclick = () => { box.hidden ? apriOv() : chiudiOv(); };
+  if (chiudi) chiudi.onclick = chiudiOv;
+  box.addEventListener('click', e => { if (e.target === box) chiudiOv(); });
+  // da aperta, frecce/Home/End non devono far scorrere la lezione dietro:
+  // la panoramica si attraversa con Tab e si esce con Esc o un tap su tessera
+  document.addEventListener('keydown', e => {
+    if (box.hidden) return;
+    if (e.key === 'Escape') { e.stopPropagation(); chiudiOv(); }
+    else if (e.key === 'Tab') {
+      const f = [...box.querySelectorAll('button:not([hidden])')].filter(x => !x.disabled);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft'
+             || e.key === 'Home' || e.key === 'End') e.stopPropagation();
+  }, true);
+})();
+// Prossima attivita' non svolta: per chi proietta o ha perso il filo, salta
+// alla prima slide di attivita' senza risultato dopo quella corrente (o la
+// prima in assoluto). Se sei gia' su quella slide non fa nulla: go()
+// rigenererebbe la slide azzerando il lavoro a meta'. In esame e' disattiva.
+function vaiProssimaAttivita() {
+  if (lessonMode === 'exam') return;
+  const cand = activeIdx.filter(i => !results[i] && (!FOCUS || i >= FOCUS_STOP));
+  const dest = cand.find(i => i > cur);
+  const target = dest !== undefined ? dest : cand[0];
+  if (target === undefined) { chipMsg('🎉 tutte le attività già svolte!'); return; }
+  if (target !== cur) go(target);
+}
+const _btnNextAct = _btn('btnNextAct');
+if (_btnNextAct) _btnNextAct.onclick = vaiProssimaAttivita;
+// Swipe orizzontale sullo stage: avanti/indietro col dito, come le frecce.
+// Non scatta su pulsanti, campi ne' controlli trascinabili (classifica,
+// sequenza, flashcard, parole di "trova l'errore"): li' il gesto serve a loro.
+(function swipeNav() {
+  const stage = _btn('stage');
+  if (!stage) return;
+  let x0 = 0, y0 = 0, t0 = 0, attivo = false;
+  const vietato = n => !!(n && n.closest && n.closest(
+    'button, input, textarea, select, a, [draggable="true"], .clpill, .seqchip, .fcard, .cmpmenu, .wbkta, .erra .w, #ovbox'));
+  stage.addEventListener('touchstart', e => {
+    attivo = e.touches.length === 1 && !vietato(e.target);
+    if (!attivo) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+  }, { passive: true });
+  stage.addEventListener('touchend', e => {
+    if (!attivo) return;
+    attivo = false;
+    const ov = _btn('ovbox');
+    if (ov && !ov.hidden) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - x0, dy = t.clientY - y0;
+    if (Date.now() - t0 > 450 || Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    if (dx < 0) { if (cur < LAST) go(cur + 1); }
+    else if (!FOCUS || cur > FOCUS_STOP) go(cur - 1);
+  }, { passive: true });
+})();
+
 // ---------------------------------------------------------------- ricerca
 const sbox = _safe('sbox');
 const _btnSearch = _safe('btnSearch');
@@ -2483,6 +2653,13 @@ document.addEventListener('keydown', e => {
   else if ((e.ctrlKey && e.altKey && (e.key === 't' || e.key === 'T'))) {
     e.preventDefault(); toggleContrast();
   }
+  else if ((e.key === 'o' || e.key === 'O') && !inField) {
+    const bo = _btn('btnOverview');
+    if (bo) bo.click();
+  }
+  else if ((e.key === 'n' || e.key === 'N') && !inField) {
+    vaiProssimaAttivita();
+  }
   else if (e.key === 'u' || e.key === 'U') {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     e.preventDefault();
@@ -2491,6 +2668,7 @@ document.addEventListener('keydown', e => {
   }
   else if (e.key === 'Escape') {
     const kb = _btn('kbd'); if (kb) kb.classList.remove('open');
+    const ovb = _btn('ovbox'); if (ovb) ovb.hidden = true;
     if (sbox) { sbox.classList.remove('open'); const r = _btn('sres'); if (r) r.innerHTML = ''; }
     const nb = _btn('nmbox'); if (nb) nb.hidden = true;
   }

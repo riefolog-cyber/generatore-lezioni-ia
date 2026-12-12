@@ -49,6 +49,10 @@ _TS_RE = re.compile(r"\[(\d+):(\d\d):(\d\d)\.(\d+)\s*-->")
 # tetti di sicurezza: nessun subprocess può bloccare il job per sempre
 _FFMPEG_TIMEOUT = 600   # secondi per la conversione in wav 16 kHz
 _RUN_TIMEOUT = 7200     # secondi per l'intera trascrizione
+# Tetto al download del modello: ggml-small pesa ~488 MB; senza tetto una risposta
+# anomala (o un redirect verso un file enorme) riempirebbe il disco a tratti
+# da 1 MB senza mai fermarsi: il controllo ">1 MB" esisteva solo a fine copia.
+_MODEL_MAX_BYTES = 1_000_000_000
 
 
 def _log(msg):
@@ -92,8 +96,19 @@ def model_path(name: str) -> Path:
     _log(f"scarico il modello ggml-{key}.bin (solo al primo uso)...")
     tmp = target.with_suffix(".part")
     try:
+        # copia a pezzi con tetto: copyfileobj copiava senza limite e il
+        # controllo di dimensione arrivava solo a download finito
+        scaricati = 0
         with urllib.request.urlopen(url, timeout=180) as resp, tmp.open("wb") as fh:
-            shutil.copyfileobj(resp, fh)
+            while True:
+                pezzo = resp.read(1024 * 1024)
+                if not pezzo:
+                    break
+                scaricati += len(pezzo)
+                if scaricati > _MODEL_MAX_BYTES:
+                    raise RuntimeError(
+                        f"download oltre il tetto di {_MODEL_MAX_BYTES // 1_000_000} MB")
+                fh.write(pezzo)
     except Exception as exc:  # rete assente: si riprovera' alla prossima run
         tmp.unlink(missing_ok=True)
         raise RuntimeError(f"impossibile scaricare il modello Whisper da {url}: {exc}") from exc

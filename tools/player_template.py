@@ -16,6 +16,7 @@ Uso:  write_player(out_dir, titolo, tema='dark'|'light')
 """
 import colorsys
 import hashlib
+import html
 import json
 import re
 from pathlib import Path
@@ -126,8 +127,7 @@ def _accent_from_title(titolo):
 
 
 def _esc(s):
-    import html as _html
-    return _html.escape(s or '', quote=True)
+    return html.escape(s or '', quote=True)
 
 
 def player_version():
@@ -248,6 +248,8 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
   <div id="hmenu">
     <button id="btnMenu" class="hbtn" title="Altre azioni: stampa, schermo intero, tema, badge" aria-haspopup="true" aria-expanded="false"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span><span class="caret">▾</span></button>
     <div id="hdrop" hidden>
+      <button id="btnOverview" title="Panoramica: tutte le slide in una griglia (tasto O)"><span class="ic">▦</span><span>Panoramica</span></button>
+      <button id="btnNextAct" title="Vai alla prossima attività non ancora svolta (tasto N)"><span class="ic">◎</span><span>Prossima attività</span></button>
       <button id="btnPrint" title="Stampa / PDF della lezione intera"><span class="ic">🖨</span><span>Stampa / PDF</span></button>
       <button id="btnFull" title="Schermo intero / torna alla finestra (F11)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></span><span>Schermo intero</span></button>
       <button id="btnTheme" title="Tema chiaro / scuro"><span class="ic">☀️</span><span>Tema chiaro / scuro</span></button>
@@ -277,6 +279,20 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
   <div id="dots"></div>
   <button id="btnNext" class="primary">Avanti →</button>
 </nav>
+<div id="ovbox" hidden role="dialog" aria-modal="true" aria-label="Panoramica della lezione">
+  <div class="ovhead"><h2>Panoramica</h2><button id="ovClose" class="hbtn" type="button">Chiudi (Esc)</button></div>
+  <div id="ovgrid"></div>
+</div>
+<div id="cfbox" hidden role="dialog" aria-modal="true" aria-labelledby="cfTit">
+  <div class="cfcard">
+    <h2 id="cfTit">Modalità esame</h2>
+    <p class="cftxt">Le attività verranno mescolate e il tempo sarà di 15 minuti. Durante l'esame il feedback resta nascosto fino alla fine.</p>
+    <div class="cfbtns">
+      <button type="button" id="cfNo" class="btn">Annulla</button>
+      <button type="button" id="cfOk" class="btn primary">Avvia l'esame</button>
+    </div>
+  </div>
+</div>
 <script src="lesson-data.js?v=4"></script>
 <script src="main.js?v=4"></script>
 <div id="kbd">
@@ -285,6 +301,8 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
   <div class="krow"><span class="kkey">←</span><span>slide precedente</span></div>
   <div class="krow"><span class="kkey">S</span><span>segna “da rivedere”</span></div>
   <div class="krow"><span class="kkey">F</span><span>cerca nella lezione</span></div>
+  <div class="krow"><span class="kkey">O</span><span>panoramica di tutte le slide</span></div>
+  <div class="krow"><span class="kkey">N</span><span>prossima attività non svolta</span></div>
   <div class="krow"><span class="kkey">P</span><span>stampa / PDF della lezione</span></div>
   <div class="krow"><span class="kkey">Home</span><span>prima slide</span></div>
   <div class="krow"><span class="kkey">End</span><span>ultima slide</span></div>

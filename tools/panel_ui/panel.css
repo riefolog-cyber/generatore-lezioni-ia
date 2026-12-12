@@ -9,7 +9,7 @@
   --accent:#e5566f; --accent2:#ff8a3d; --accent-ink:#fff7f4;
   --brand:linear-gradient(135deg,var(--accent),var(--accent2));
   --ok:#3ddc84; --ko:#ff6b6b; --warn:#ffd166;
-  --r-xs:8px; --r-sm:10px; --r-md:14px; --r-lg:18px;
+  --r-xs:8px; --r-sm:10px; --r-md:14px; --r-lg:20px;
   --font-ui:'Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,sans-serif;
   --font-mono:'Cascadia Mono',Consolas,ui-monospace,monospace;
   --shadow-1:0 6px 22px rgba(0,0,0,.28); --shadow-2:0 18px 48px rgba(0,0,0,.42);
@@ -48,6 +48,7 @@ a{color:color-mix(in srgb,var(--accent) 70%,var(--ink))}
   flex:0 0 auto;width:34px;height:34px;border-radius:11px;
   background:var(--brand);display:grid;place-items:center;color:var(--accent-ink);
   box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 42%,transparent);
+  filter:drop-shadow(0 0 8px color-mix(in srgb,var(--accent) 70%,transparent));
 }
 .mk svg{width:21px;height:21px}
 .topbar{display:flex;align-items:center;gap:12px;margin-bottom:14px;
@@ -72,12 +73,14 @@ h1 .h1sub{display:block;font-size:12.5px;font-weight:500;color:var(--ink2);
 .card{
   background:linear-gradient(180deg,var(--card2),var(--card));
   border:1px solid var(--hair);border-radius:var(--r-lg);
-  padding:16px 18px;margin-bottom:16px;box-shadow:var(--shadow-1);
+  padding:18px 20px;margin-bottom:16px;
+  /* filo laterale + filo superiore (le due rifiniture che erano in coda al
+     file come regole duplicate: un solo .card, un solo ordine di cascata) */
+  box-shadow:inset 3px 0 0 var(--accent),
+    inset 0 3px 0 color-mix(in srgb,var(--accent2) 65%,transparent),var(--shadow-1);
 }
-/* le due vie alternative (link, testo incollato) restano subordinate al
-   caricamento file: bordo piu' tenue e nessuna ombra */
-.card:has(> h2.alt){background:var(--card);border-color:color-mix(in srgb,var(--hair) 70%,transparent);
-  box-shadow:none} 
+/* le vie alternative (link, testo) non sono piu' schede separate: sono
+   linguette della scheda Genera (sez. 14), quindi niente regola :has */
 .card h2{
   font-size:15px;margin:0 0 12px;color:var(--ink);
   display:flex;align-items:center;gap:10px;flex-wrap:wrap;
@@ -157,11 +160,13 @@ a.apri:hover{text-decoration:underline}
 
 /* ---- 08 · zona di caricamento ---------------------------------------- */
 .upzone{
-  border:1.5px dashed var(--hair2);border-radius:var(--r-lg);padding:26px 22px;
+  border:1.5px dashed var(--hair2);border-radius:22px;padding:26px 22px;
   margin:0 0 14px;color:var(--ink2);font-size:14px;cursor:pointer;user-select:none;
-  text-align:center;transition:border-color var(--dur),background var(--dur),color var(--dur);
+  text-align:center;transition:border-color var(--dur),background var(--dur),color var(--dur),transform var(--dur),box-shadow var(--dur);
+  background:radial-gradient(420px 150px at 50% 0%,var(--wash),transparent 75%);
 }
 .upzone:hover,.upzone.drag{border-color:var(--accent);background:var(--wash);color:var(--ink)}
+.upzone.drag{transform:scale(1.012);box-shadow:0 0 0 4px var(--wash),var(--shadow-2)}
 .upzone .big{font-size:15px;font-weight:700;color:var(--ink);display:block;margin-bottom:4px}
 .upzone .sub2{font-size:12.5px}
 .uprow,.upmsg{font-size:12.5px}
@@ -183,7 +188,9 @@ pre{
   padding:12px;height:160px;overflow:auto;margin:0;
   font:12px/1.55 var(--font-mono);white-space:pre-wrap;word-break:break-word;
 }
-#log{height:74px;padding:8px 10px;font-size:11.5px;line-height:1.45}
+#log{height:74px;padding:8px 10px;font-size:11.5px;line-height:1.45;
+  font-family:var(--font-mono);background:var(--d-1);
+  box-shadow:inset 0 1px 4px rgba(2,6,18,.35)}
 #log.big{height:min(46vh,380px);font-size:12.5px;line-height:1.55}
 
 /* ---- 10 · QR e finestre a schermo intero ----------------------------- */
@@ -215,7 +222,7 @@ pre{
 .bigbtn:hover{filter:brightness(1.08);transform:translateY(-1px)}
 
 /* ---- 11 · finestra "scelta lezione" ---------------------------------- */
-#focusOv .fbox{
+#focusOv .fbox,.dlgbox{
   background:linear-gradient(180deg,var(--card2),var(--card));
   border:1px solid var(--hair);border-radius:var(--r-lg);padding:18px;
   width:min(720px,100%);max-height:92vh;overflow:auto;
@@ -318,20 +325,73 @@ details summary:hover{color:var(--ink)}
 .ltile{flex:0 0 auto;width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;
   font-weight:800;font-size:16px;color:#fff;background:var(--brand);box-shadow:var(--shadow-1)}
 .row:hover{background:color-mix(in srgb,var(--accent) 5%,transparent)}
-.upzone{border-radius:22px;background:radial-gradient(420px 150px at 50% 0%,var(--wash),transparent 75%)}
-.upzone.drag{transform:scale(1.012);box-shadow:0 0 0 4px var(--wash),var(--shadow-2)}
-.mk{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--accent) 70%,transparent))}
 
 /* ---- 11 · griglia lezioni e rifiniture ----------------------------------- */
 #lessons{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}
 #lessons .row{border:1px solid var(--hair2);border-radius:14px;padding:12px 14px;background:var(--card2)}
-.card{box-shadow:inset 3px 0 0 var(--accent),var(--shadow-1)}
 .upzone.wldrag{border-color:var(--accent);background:var(--wash);color:var(--ink);box-shadow:0 0 0 4px var(--wash),var(--shadow-2)}
 @media (max-width:640px){#lessons{grid-template-columns:1fr}}
-/* 12 · filo superiore delle card, anello di focus, tessera hero cliccabile, log da terminale */
-.card{box-shadow:inset 3px 0 0 var(--accent),inset 0 3px 0 color-mix(in srgb,var(--accent2) 65%,transparent),var(--shadow-1)}
+/* 12 · anello di focus, tessera hero cliccabile (i fili delle card e il log da
+   terminale sono ora nelle loro sezioni base: 03 e 09) */
 input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 60%,transparent);outline-offset:1px}
 .hstat.link{cursor:pointer}
 .hstat.link:hover{border-color:var(--hair2);background:var(--d-1)}
 .hstat.link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#log{font-family:ui-monospace,'Cascadia Mono',Consolas,monospace;background:var(--d-1);box-shadow:inset 0 1px 4px rgba(2,6,18,.35)}
+
+/* ---- 13 · spazio di lavoro a due colonne (schermi larghi) -------------------
+   Sotto i 1180px resta la colonna singola (DOM = ordine di lettura). Sopra,
+   le schede si affiancano: a sinistra il percorso di generazione (Ambiente,
+   Carica, Link, Testo, Editor), a destra le uscite (Lezioni, Registro,
+   Condividi). Le aree sono dichiarate solo qui: nessun'altra regola dipende
+   dall'ordine visivo, quindi il markup resta lineare per HTML/lettori di
+   schermo. Gli overlay QR/#focusOv sono fixed: fuori dalla griglia. */
+@media (min-width:1180px){
+  .wrap{max-width:1360px;display:grid;align-items:start;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px;
+    grid-template-areas:
+      "top top" "sub sub" "stale stale" "hero hero"
+      "amb lez" "gen lez" "gen log" "gen sh" "ed sh"
+      "ist ist" "set set" "help help";}
+  .topbar{grid-area:top}
+  #statusline{grid-area:sub}
+  #stale{grid-area:stale}
+  .hero{grid-area:hero}
+  .area-amb{grid-area:amb}
+  .area-gen{grid-area:gen}
+  .area-ed{grid-area:ed}
+  .area-lez{grid-area:lez}
+  .area-log{grid-area:log}
+  .area-sh{grid-area:sh}
+  .area-ist{grid-area:ist}
+  .area-set{grid-area:set}
+  .area-help{grid-area:help}
+}
+@media print{
+  .wrap{display:block;max-width:none}
+}
+
+/* ---- 14 · linguette della scheda Genera ------------------------------------
+   File / Link / Testo in un controllo segmentato: una sola scheda, tre
+   pannelli. Il profilo (durata/livello/obiettivo) e le opzioni avanzate
+   restano fuori dai pannelli: valgono per tutti i metodi. */
+.gentabs{display:flex;gap:4px;background:var(--d-1);border:1px solid var(--hair);
+  border-radius:14px;padding:4px;margin:0 0 14px}
+.gentabs [role="tab"]{flex:1 1 0;background:transparent;color:var(--ink2);
+  border:1px solid transparent;border-radius:10px;padding:9px 10px}
+.gentabs [role="tab"]:hover{color:var(--ink)}
+.gentabs [role="tab"][aria-selected="true"]{background:var(--brand);color:var(--accent-ink);
+  border-color:transparent;box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 38%,transparent)}
+.genpanel{margin:0}
+@media print{
+  .gentabs{display:none}
+  .genpanel[hidden]{display:block!important}
+}
+
+/* ---- 15 · dialoghi in pagina (niente piu' alert/confirm/prompt di sistema) -- */
+.dlgbox{width:min(460px,100%)}
+.dlgbox .dlgmsg{margin:0;color:var(--ink2);font-size:14px;line-height:1.55;white-space:pre-wrap}
+#dlgInp{width:100%}
+.dlgbtns{justify-content:flex-end}
+@media print{
+  #dlgOv{display:none!important}
+}

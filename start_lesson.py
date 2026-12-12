@@ -88,6 +88,10 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
 
     def _cache_headers(self):
         self.send_header("X-Content-Type-Options", "nosniff")
+        # niente framing (clickjacking sul pannello) e niente Referer verso
+        # l'esterno: copre lezioni, hub e — via ereditarieta' — il pannello
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
         path = (getattr(self, "path", "") or "").split("?", 1)[0].lower()
         if path.endswith(".mp3"):
             self.send_header("Cache-Control", "private, no-cache")
@@ -116,7 +120,8 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         # (che eredita questo handler) ne manda gia' una sua via _json, e due
         # intestazioni omonime finivano ai client come valori duplicati.
         low = keyword.lower()
-        if low in ("cache-control", "x-content-type-options"):
+        if low in ("cache-control", "x-content-type-options",
+                   "x-frame-options", "referrer-policy"):
             sent = getattr(self, "_hdr_sent", None)
             if sent is None:
                 sent = self._hdr_sent = set()
@@ -334,12 +339,20 @@ def _hub_page():
     if not items:
         items = '<p class="empty">Nessuna lezione generata: lancia AVVIA.bat per crearne una.</p>'
     return ("<!DOCTYPE html><html lang=\"it\"><head><meta charset=\"utf-8\">"
-            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">"
+            "<meta name=\"theme-color\" content=\"#0d1628\">"
             "<title>Lezioni disponibili</title><style>"
             + _hub_css()
             + "</style></head><body>"
             '<h1>🎓 Lezioni disponibili</h1><div class="sub">Scegli la lezione da aprire</div>'
-            f'<div class="grid">{items}</div></body></html>')
+            '<input class="search" id="hubq" type="search" autocomplete="off" '
+            'placeholder="Cerca una lezione…" aria-label="Cerca una lezione">'
+            f'<div class="grid">{items}</div>'
+            "<script>var q=document.getElementById('hubq');"
+            "q.addEventListener('input',function(){var v=q.value.toLowerCase();"
+            "document.querySelectorAll('.grid .card').forEach(function(c){"
+            "c.style.display=c.textContent.toLowerCase().indexOf(v)>-1?'':'none';});});</script>"
+            '</body></html>')
 
 
 def serve(lesson_dir=None, port=None):

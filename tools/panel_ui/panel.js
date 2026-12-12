@@ -8,12 +8,15 @@ function applyPanelTheme(tt){
   if (b) b.innerHTML = tt === 'dark' ? sun : moon;
 }
 let _startTheme = 'dark';
-try{_startTheme = localStorage.getItem('panel-theme') || 'dark';}catch(e){}
+try { _startTheme = localStorage.getItem('panel-theme') || ''; } catch(e) {}
+if (_startTheme !== 'light' && _startTheme !== 'dark')
+  _startTheme = (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
 applyPanelTheme(_startTheme);
 const $ = s => document.querySelector(s);
 let busy = false;
 let serverRetryAt = 0;
 let serverRetryStep = 0;
+let _stateSig = '';
 const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const escAttr = s => esc(s).replace(/`/g,'&#96;');
 
@@ -31,8 +34,61 @@ function withPin(opts) {
   return Object.assign({}, opts, {headers: h});
 }
 
+// Dialoghi in pagina (niente piu' alert/confirm/prompt del browser: si
+// bloccavano, non si potevano stilizzare e in questa interfaccia stonavano).
+// Promise-based: dlgConferma -> bool, dlgPrompt -> stringa|null (null =
+// annullato, come prompt()), dlgMsg -> si chiude con OK/Esc. Esc e clic sullo
+// sfondo valgono come annullo; il Tab resta dentro la finestra.
+function _dlgApri(titolo, testo, opts) {
+  const ov = $('#dlgOv'), tit = $('#dlgTit'), msg = $('#dlgMsg'),
+        inp = $('#dlgInp'), ok = $('#dlgOk'), no = $('#dlgNo');
+  if (!ov || !ok || !no) return Promise.resolve(opts && opts.prompt ? null : false);
+  const prima = document.activeElement;
+  const promptMode = !!(opts && opts.prompt), msgOnly = !!(opts && opts.msgOnly);
+  tit.textContent = titolo || (msgOnly ? 'Avviso' : 'Conferma');
+  msg.textContent = testo || '';
+  msg.hidden = !testo;
+  inp.hidden = !promptMode;
+  if (promptMode) { inp.type = (opts && opts.password) ? 'password' : 'text'; inp.value = opts.def || ''; }
+  ok.textContent = (opts && opts.ok) || (msgOnly ? 'Ho capito' : 'OK');
+  no.hidden = msgOnly;
+  ov.hidden = false;
+  return new Promise(res => {
+    const chiudi = v => {
+      ov.hidden = true;
+      ov.removeEventListener('keydown', suTasti, true);
+      ok.onclick = no.onclick = inp.onkeydown = ov.onclick = null;
+      if (prima && prima.focus) prima.focus();
+      res(v);
+    };
+    const suTasti = e => {
+      if (e.key === 'Escape') { e.stopPropagation(); chiudi(promptMode ? null : false); }
+      else if (e.key === 'Tab') {
+        const f = [inp, no, ok].filter(x => x && !x.hidden && !x.disabled);
+        if (!f.length) return;
+        const first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
+    ov.addEventListener('keydown', suTasti, true);
+    ok.onclick = () => chiudi(promptMode ? inp.value : true);
+    no.onclick = () => chiudi(promptMode ? null : false);
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok.click(); } };
+    ov.onclick = e => { if (e.target === ov) chiudi(promptMode ? null : false); };
+    setTimeout(() => {
+      if (promptMode) { inp.focus(); inp.select(); }
+      else if (msgOnly) ok.focus();
+      else no.focus();
+    }, 0);
+  });
+}
+function dlgConferma(testo, okLabel) { return _dlgApri('Conferma', testo, {ok: okLabel}); }
+function dlgPrompt(testo, def, password) { return _dlgApri('Inserisci', testo, {prompt: true, def: def, password: password}); }
+function dlgMsg(testo) { return _dlgApri('Avviso', testo, {msgOnly: true}); }
+
 async function askPin() {
-  const pin = prompt('Inserisci il PIN docente:');
+  const pin = await dlgPrompt('Inserisci il PIN docente:', '', true);
   if (pin === null) throw new Error('Operazione annullata.');
   TEACHER_PIN = pin;
   try { sessionStorage.setItem('teacher-pin', pin); } catch (e) {}
@@ -132,7 +188,7 @@ function lessonRow(l) {
       <span class="name">${esc(l.title)}<div class="meta">⚠ generazione interrotta: nessun contenuto salvato.
         Rigenera il materiale dalla sezione 1 o 2.</div></span>
       <span class="badge">incompleta</span>
-      <button class="mini ghost" onclick="lessonAction('${escAttr(l.name)}','delete')" title="Elimina">🗑</button>
+      <button class="mini ghost" data-act="delete" data-name="${escAttr(l.name)}" title="Elimina">🗑</button>
     </div>`;
   }
   const mins = Math.max(1, Math.round((l.duration || 0) / 60));
@@ -140,12 +196,12 @@ function lessonRow(l) {
     <span class="ltile" aria-hidden="true">${esc((l.title || '?').trim().charAt(0).toUpperCase() || '?')}</span>
     <span class="name">${esc(l.title)}<div class="meta">${fmtSize(l.size)} · ${mins} min</div></span>
     <a class="apri" href="/${escAttr(l.name)}/index.html" target="_blank">Apri →</a>
-    <button class="mini ghost" onclick="openEditor('${escAttr(l.name)}')">Modifica</button>
-    <button class="mini ghost" onclick="single('${escAttr(l.name)}')">HTML singolo</button>
-    <button class="mini ghost" onclick="lessonAction('${escAttr(l.name)}','duplicate')" title="Duplica">⧉</button>
-    <button class="mini ghost" onclick="lessonAction('${escAttr(l.name)}','rename')" title="Rinomina">✎</button>
-    <button class="mini ghost" onclick="lessonAction('${escAttr(l.name)}','archive')" title="Archivia">⌸</button>
-    <button class="mini ghost" onclick="lessonAction('${escAttr(l.name)}','delete')" title="Elimina">🗑</button>
+    <button class="mini ghost" data-act="editor" data-name="${escAttr(l.name)}">Modifica</button>
+    <button class="mini ghost" data-act="single" data-name="${escAttr(l.name)}">HTML singolo</button>
+    <button class="mini ghost" data-act="duplicate" data-name="${escAttr(l.name)}" title="Duplica">⧉</button>
+    <button class="mini ghost" data-act="rename" data-name="${escAttr(l.name)}" title="Rinomina">✎</button>
+    <button class="mini ghost" data-act="archive" data-name="${escAttr(l.name)}" title="Archivia">⌸</button>
+    <button class="mini ghost" data-act="delete" data-name="${escAttr(l.name)}" title="Elimina">🗑</button>
   </div>`;
 }
 function filterLessons() {
@@ -154,6 +210,23 @@ function filterLessons() {
     row.hidden = q && !row.dataset.lessonSearch.includes(q);
   });
 }
+const _lessonSearch = $('#lessonSearch');
+if (_lessonSearch) _lessonSearch.addEventListener('input', filterLessons);
+// Azioni sulle righe (lezioni, materiali, archivio): delega unica con
+// data-act/data-name. Prima erano onclick inline con il nome dentro una
+// stringa JS ('${nome}'): l'HTML decodifica &#39; in apostrofo PRIMA di
+// compilare il gestore, quindi un nome come l'acqua.docx cadeva con
+// SyntaxError e il bottone non faceva nulla. Con dataset il nome torna
+// integro qualunque cosa contenga.
+document.addEventListener('click', e => {
+  const b = e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!b) return;
+  const name = b.dataset.name || '', act = b.dataset.act;
+  if (act === 'gen') gen(name);
+  else if (act === 'editor') openEditor(name);
+  else if (act === 'single') single(name);
+  else lessonAction(name, act);
+});
 
 async function refresh() {
   if (Date.now() < serverRetryAt) return false;
@@ -162,6 +235,13 @@ async function refresh() {
     window._stateLessons = s.lessons || [];
     serverRetryAt = 0;
     serverRetryStep = 0;
+    // Il polling gira ogni 4s e il server mette lo stato in cache per 15s:
+    // se la firma non cambia, rifare innerHTML di elenchi e chip e' lavoro
+    // sprecato (e sostituisce nodi sotto il cursore). Il progresso del job
+    // resta aggiornato da refreshProg, che e' separato.
+    const sig = JSON.stringify(s);
+    if (sig === _stateSig) return true;
+    _stateSig = sig;
     if (s.pipeline_stantia) $('#stale').hidden = false;
     $('#statusline').innerHTML =
       `Porta ${esc(s.port)} · server locale` +
@@ -181,7 +261,7 @@ async function refresh() {
         <span class="name">${esc(m.name)}</span>
         <span class="meta">${fmtSize(m.size)}</span>
         <span class="badge ${exists ? 'exists' : ''}">${exists ? 'lezione esistente' : 'caricato'}</span>
-        <button class="mini" onclick="gen('${escAttr(m.name)}')">Genera</button>
+        <button class="mini" data-act="gen" data-name="${escAttr(m.name)}">Genera</button>
       </div>`;
     }).join('') : '<div class="empty">Nessun file caricato: trascina qui sopra o usa Sfoglia, poi premi «Carica e genera».</div>';
 
@@ -191,7 +271,7 @@ async function refresh() {
     $('#archiveCount').textContent = (s.archived || []).length;
     $('#archived').innerHTML = (s.archived || []).length ? s.archived.map(n =>
       `<div class="row"><span class="name">${esc(n.replace(/_lesson$/, ''))}</span>
-       <button class="mini" onclick="lessonAction('${escAttr(n)}','restore')">↩ Ripristina</button></div>`).join('')
+       <button class="mini" data-act="restore" data-name="${escAttr(n)}">↩ Ripristina</button></div>`).join('')
       : '<div class="empty">Archivio vuoto.</div>';
 
     const singles = s.singles || [];
@@ -281,7 +361,7 @@ $('#btnCancelQ').onclick = async () => {
   await pfetch('/api/cancel_queue', { method: 'POST' });
 };
 $('#btnCancelJob').onclick = async () => {
-  if (!confirm('Annullare la trascrizione audio attuale?')) return;
+  if (!await dlgConferma('Annullare la trascrizione audio attuale?', 'Sì, annulla')) return;
   try { await api('cancel_job', {method:'POST'}); addLog(['— annullamento trascrizione richiesto']); }
   catch (e) { addLog(['✗ ' + e.message]); }
 };
@@ -299,7 +379,7 @@ function profilo() {
 
 async function gen(name) {
   if (/\.(mp3|m4a|wav)$/i.test(name) && !$('#whisperAudio').checked) {
-    alert('Per generare da audio devi spuntare «Trascrizione audio con Whisper».');
+    upMsg('Per generare da audio devi spuntare «Trascrizione audio con Whisper».', false);
     return;
   }
   startJob('build', { source: name, force: $('#forceAll').checked,
@@ -353,8 +433,8 @@ async function selectFocus(name) {
       body: JSON.stringify({ lesson: name, action: 'share' })
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || j.ok === false) { alert('Condivisione fallita: ' + (j.error || r.status)); return; }
-  } catch (e) { alert('Condivisione fallita: ' + e.message); return; }
+    if (!r.ok || j.ok === false) { await dlgMsg('Condivisione fallita: ' + (j.error || r.status)); return; }
+  } catch (e) { await dlgMsg('Condivisione fallita: ' + e.message); return; }
   _focusSel = l;
   renderFocusList();
   closeFocusPicker();   // scelta fatta: la finestra si chiude da sola
@@ -389,18 +469,18 @@ function updateFocusQr() {
 async function single(lesson) {
   const r = await fetch('/api/export_single?lesson=' + encodeURIComponent(lesson));
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { alert('Esportazione fallita: ' + (j.error || r.status)); return; }
+  if (!r.ok) { await dlgMsg('Esportazione fallita: ' + (j.error || r.status)); return; }
   const mb = (j.size / 1048576).toFixed(1);
-  alert('HTML singolo pronto (' + mb + ' MB): si apre in una nuova scheda. ' +
+  await dlgMsg('HTML singolo pronto (' + mb + ' MB): si apre in una nuova scheda. ' +
         'Puoi salvarlo e usarlo anche senza server (pendrive/email).');
   window.open(j.url, '_blank');
 }
 
 async function lessonAction(lesson, action) {
-  if (action === 'delete' && !confirm('Eliminare definitivamente «' + lesson + '»? È consigliato archiviarla.')) return;
+  if (action === 'delete' && !await dlgConferma('Eliminare definitivamente «' + lesson + '»? È consigliato archiviarla.', 'Elimina')) return;
   let extra = {};
   if (action === 'rename') {
-    const title = prompt('Nuovo nome della lezione:', lesson.replace(/_lesson$/, ''));
+    const title = await dlgPrompt('Nuovo nome della lezione:', lesson.replace(/_lesson$/, ''));
     if (!title) return;
     extra = {title: title};
   }
@@ -409,7 +489,7 @@ async function lessonAction(lesson, action) {
   try {
     await api('lesson_action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
     await refresh();
-  } catch (e) { alert(e.message); }
+  } catch (e) { await dlgMsg(e.message); }
 }
 
 async function refreshProg() {
@@ -433,13 +513,13 @@ async function refreshProg() {
   } catch (e) { /* ignora */ }
 }
 async function clearHistory() {
-  if (!confirm('Cancellare la cronologia generazioni?')) return;
+  if (!await dlgConferma('Cancellare la cronologia generazioni?', 'Sì, cancella')) return;
   await pfetch('/api/clear_history', { method: 'POST' });
   loadLan();
 }
 async function refreshPlayer() {
-  if (!confirm('Riscrivere il player (grafica, script) di tutte le lezioni?\n\n'
-             + 'Audio, sottotitoli e contenuti non vengono toccati.')) return;
+  if (!await dlgConferma('Riscrivere il player (grafica, script) di tutte le lezioni?\n\n'
+             + 'Contenuti e dati delle lezioni non vengono toccati.', 'Aggiorna il player')) return;
   const m = $('#maintMsg');
   m.textContent = 'Aggiorno il player…';
   try {
@@ -452,9 +532,9 @@ function visibile() { return !document.hidden; }
 // il refresh del progresso e' continuo (vedi fondo file): deve valere anche a
 // job fermo, altrimenti la riga resta con la fase intermedia
 
-$('#btnText').onclick = () => {
+$('#btnText').onclick = async () => {
   const t = $('#txtBody').value.trim();
-  if (t.length < 50) { alert('Incolla almeno 50 caratteri di testo.'); return; }
+  if (t.length < 50) { await dlgMsg('Incolla almeno 50 caratteri di testo.'); return; }
   startJob('build_text', { text: t, title: $('#txtTitle').value.trim() || 'Materiale incollato',
     force: $('#forceAll').checked, bozza: $('#bozzaAll').checked,
     single: $('#singleAll').checked, profilo: profilo() });
@@ -645,6 +725,7 @@ function upMsg(text, ok) {
 }
 
 function pickUpload(files) {
+  attivaTab('tabFile');   // un file trascinato si vede nella linguetta File
   files = Array.from(files || []);
   if (!files.length) return;
   const bad = files.filter(f => !/\.(docx|pdf|txt|md|html?|pptx|epub|mp3|m4a|wav|png|jpe?g|webp|gif)$/i.test(f.name));
@@ -780,13 +861,18 @@ function parseLinks(text) {
   return out;
 }
 
-$('#btnUrl').onclick = () => {
+$('#btnUrl').onclick = async () => {
   const urls = parseLinks($('#url').value);
-  if (!urls.length) { alert('Incolla almeno un indirizzo completo (https://…).'); return; }
+  const um = $('#urlMsg');
+  if (!urls.length) {
+    if (um) { um.textContent = 'Incolla almeno un indirizzo completo (https://…).'; um.hidden = false; um.className = 'upmsg err'; }
+    return;
+  }
+  if (um) um.hidden = true;
   const opts = { force: $('#forceAll').checked, bozza: $('#bozzaAll').checked,
                  single: $('#singleAll').checked, profilo: profilo() };
   if (urls.length > 1) {
-    if (!confirm(urls.length + ' link: verrà generata UNA lezione che ne unisce i contenuti.\nProcedere?')) return;
+    if (!await dlgConferma(urls.length + ' link: verrà generata UNA lezione che ne unisce i contenuti.\nProcedere?', "Genera un'unica lezione")) return;
   }
   const payload = Object.assign(urls.length > 1 ? { sources: urls } : { source: urls[0] }, opts);
   // svuota il campo solo se la richiesta e' partita: se viene rifiutata
@@ -795,14 +881,47 @@ $('#btnUrl').onclick = () => {
   startJob('build', payload).then((ok) => { if (ok) campo.value = ''; });
 };
 
+// ---------------------------------------------------------------- linguette Genera
+// File / Link / Testo: pattern ARIA tabs (frecce per spostarsi, attivazione
+// immediata, scelta ricordata). Profilo e opzioni avanzate restano fuori dai
+// pannelli perche' valgono per tutti i metodi.
+const _genTabs = ['tabFile', 'tabLink', 'tabText'].map(id => document.getElementById(id)).filter(Boolean);
+function attivaTab(id, focus) {
+  _genTabs.forEach(t => {
+    const on = t.id === id;
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+    t.tabIndex = on ? 0 : -1;
+    const p = document.getElementById(t.getAttribute('aria-controls'));
+    if (p) p.hidden = !on;
+    if (on && focus) t.focus();
+  });
+  try { localStorage.setItem('panel-gen-tab', id); } catch (e) {}
+}
+_genTabs.forEach((t, i) => {
+  t.addEventListener('click', () => attivaTab(t.id));
+  t.addEventListener('keydown', e => {
+    let j = null;
+    if (e.key === 'ArrowRight') j = (i + 1) % _genTabs.length;
+    else if (e.key === 'ArrowLeft') j = (i - 1 + _genTabs.length) % _genTabs.length;
+    else if (e.key === 'Home') j = 0;
+    else if (e.key === 'End') j = _genTabs.length - 1;
+    if (j === null) return;
+    e.preventDefault();
+    attivaTab(_genTabs[j].id, true);
+  });
+});
+let _tabInizio = 'tabFile';
+try { _tabInizio = localStorage.getItem('panel-gen-tab') || 'tabFile'; } catch (e) {}
+if (_genTabs.some(t => t.id === _tabInizio)) attivaTab(_tabInizio);
+
 // ---------------------------------------------------------------- editor
 let ED = { lesson: null, slides: [], idx: 0 };
 async function openEditor(lesson) {
   const r = await fetch('/api/lesson_data?lesson=' + encodeURIComponent(lesson));
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error) { alert('Editor fallito: ' + (j.error || r.status)); return; }
+  if (!r.ok || j.error) { await dlgMsg('Editor fallito: ' + (j.error || r.status)); return; }
   ED = { lesson, slides: j.slides || [], idx: 0 };
-  if (!ED.slides.length) { alert('Lezione senza slide.'); return; }
+  if (!ED.slides.length) { await dlgMsg('Lezione senza slide.'); return; }
   renderEditor();
   $('#editor').hidden = false;
   $('#editor').scrollIntoView({ behavior: 'smooth' });
@@ -820,6 +939,11 @@ function renderEditor() {
   $('#edMeta').textContent = `Slide ${ED.idx + 1}/${ED.slides.length}` +
     (s.quiz ? '' : ' · (nessun quiz: compila domanda+opzioni per aggiungerlo)');
   $('#edMsg').hidden = true;
+}
+function edErr(t) {
+  const m = $('#edMsg');
+  if (!m) return;
+  m.textContent = t; m.hidden = false; m.className = 'upmsg err';
 }
 async function saveEditor() {
   const msg = $('#edMsg');
@@ -850,26 +974,42 @@ async function moveEditor(d) {
   if (to < 0 || to >= ED.slides.length) return;
   const r = await pfetch('/api/move_slide', { method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ lesson: ED.lesson, from: ED.idx, to }) });
-  if (!r.ok) { alert('Spostamento fallito'); return; }
+  if (!r.ok) { edErr('Spostamento fallito'); return; }
   ED.idx = to; openEditor(ED.lesson);
 }
 async function addEditor() {
-  const t = prompt('Titolo nuova slide:'); if (t === null) return;
-  const n = prompt('Narrazione (voce legge questo testo):') || '';
+  const t = await dlgPrompt('Titolo nuova slide:'); if (t === null) return;
+  const n = (await dlgPrompt('Spiegazione mostrata sotto la slide (può restare vuota):')) || '';
   const r = await pfetch('/api/add_slide', { method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ lesson: ED.lesson, title: t, narration: n }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.ok) { alert('Aggiunta fallita: ' + (j.error || r.status)); return; }
+  if (!r.ok || !j.ok) { edErr('Aggiunta fallita: ' + (j.error || r.status)); return; }
   ED.idx = j.pos || 0; openEditor(ED.lesson);
 }
 async function delEditor() {
-  if (!confirm('Eliminare la slide ' + (ED.idx + 1) + '?')) return;
+  if (!await dlgConferma('Eliminare la slide ' + (ED.idx + 1) + '?', 'Elimina')) return;
   const r = await pfetch('/api/delete_slide', { method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ lesson: ED.lesson, index: ED.idx }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.ok) { alert('Eliminazione fallita: ' + (j.error || r.status)); return; }
+  if (!r.ok || !j.ok) { edErr('Eliminazione fallita: ' + (j.error || r.status)); return; }
   ED.idx = 0; openEditor(ED.lesson);
 }
+// Pulsanti statici prima collegati con onclick inline nell'HTML: ora un
+// solo posto (qui) li collega. Le guardie null servono con HTML in cache
+// vecchio, come nel player.
+const _edSel = $('#edSel');
+if (_edSel) _edSel.addEventListener('change', e => { ED.idx = +e.target.value; renderEditor(); });
+const _edClose = $('#edClose');
+if (_edClose) _edClose.onclick = () => { $('#editor').hidden = true; };
+const _edSave = $('#edSave'); if (_edSave) _edSave.onclick = saveEditor;
+const _edBack = $('#edBack'); if (_edBack) _edBack.onclick = () => moveEditor(-1);
+const _edFwd = $('#edFwd'); if (_edFwd) _edFwd.onclick = () => moveEditor(1);
+const _edAdd = $('#edAdd'); if (_edAdd) _edAdd.onclick = addEditor;
+const _edDel = $('#edDel'); if (_edDel) _edDel.onclick = delEditor;
+const _btnRp = $('#btnRefreshPlayer'); if (_btnRp) _btnRp.onclick = refreshPlayer;
+const _btnCh = $('#btnClearHist'); if (_btnCh) _btnCh.onclick = clearHistory;
+const _btnLd = $('#btnLogsDl');
+if (_btnLd) _btnLd.onclick = () => { location.href = '/api/logs_download'; };
 document.querySelector('#btnTheme').onclick = () =>
   applyPanelTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 refresh();

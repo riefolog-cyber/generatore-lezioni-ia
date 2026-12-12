@@ -35,13 +35,19 @@
     </div>
   </div>
 
-  <div class="card">
+  <div class="card area-amb">
     <h2>Ambiente</h2>
     <div class="chips" id="deps"></div>
   </div>
 
-  <div class="card">
-    <h2><span class="step">1</span> Carica il materiale e genera</h2>
+  <div class="card area-gen">
+    <h2><span class="step">1</span> Genera la lezione</h2>
+    <div class="gentabs" role="tablist" aria-label="Metodo di generazione">
+      <button type="button" role="tab" id="tabFile" aria-controls="panelFile" aria-selected="true">Da file</button>
+      <button type="button" role="tab" id="tabLink" aria-controls="panelLink" aria-selected="false" tabindex="-1">Da link</button>
+      <button type="button" role="tab" id="tabText" aria-controls="panelText" aria-selected="false" tabindex="-1">Da testo</button>
+    </div>
+    <div class="genpanel" id="panelFile" role="tabpanel" aria-labelledby="tabFile">
     <div class="upzone" id="upzone" role="button" tabindex="0"
          title="Carica un file (trascinalo qui sopra o clicca per sceglierlo)">
       <input type="file" id="upfile" accept=".docx,.pdf,.txt,.md,.html,.htm,.pptx,.epub,.mp3,.m4a,.wav,.png,.jpg,.jpeg,.webp,.gif" multiple hidden>
@@ -57,6 +63,28 @@
       <div class="upmsg" id="upmsg" hidden></div>
     </div>
     <div id="materials"></div>
+    </div>
+    <div class="genpanel" id="panelLink" role="tabpanel" aria-labelledby="tabLink" hidden>
+    <div class="urlrow">
+      <textarea id="url" rows="3" class="grow"
+        placeholder="https://it.wikipedia.org/wiki/…&#10;https://www.youtube.com/watch?v=…&#10;https://www.raiplay.it/video/…"></textarea>
+      <button id="btnUrl" class="primary">Genera da link</button>
+    </div>
+    <div class="upmsg" style="font-size:12px;margin-top:8px">
+      Un link per riga. Con <b>più link</b> viene generata <b>una sola lezione che ne unisce
+      i contenuti</b> (fino a 10 per richiesta): il modello legge ogni fonte e la tratta
+      come un unico materiale. Puoi anche incollarli tutti insieme, separati da uno spazio.
+    </div>
+    <div class="upmsg" id="urlMsg" hidden></div>
+    </div>
+    <div class="genpanel" id="panelText" role="tabpanel" aria-labelledby="tabText" hidden>
+    <div class="urlrow"><input id="txtTitle" placeholder="Titolo lezione (es. Il sistema solare)" maxlength="80"></div>
+    <div class="urlrow" style="margin-top:8px">
+      <textarea id="txtBody" rows="4"
+        placeholder="Incolla qui il testo (min 50 caratteri)…"></textarea>
+    </div>
+    <div class="uprow"><button class="primary" id="btnText" type="button">Genera da testo</button></div>
+    </div>
     <div class="opts">
       <label>Durata <select id="profDurata">
         <option value="breve">Breve (3-4 moduli)</option>
@@ -92,35 +120,10 @@
     </details>
   </div>
 
-  <div class="card">
-    <h2 class="alt"><span class="step">2</span> Oppure genera da un link</h2>
-    <div class="urlrow">
-      <textarea id="url" rows="3" class="grow"
-        placeholder="https://it.wikipedia.org/wiki/…&#10;https://www.youtube.com/watch?v=…&#10;https://www.raiplay.it/video/…"></textarea>
-      <button id="btnUrl" class="primary">Genera da link</button>
-    </div>
-    <div class="upmsg" style="font-size:12px;margin-top:8px">
-      Un link per riga. Con <b>più link</b> viene generata <b>una sola lezione che ne unisce
-      i contenuti</b> (fino a 10 per richiesta): il modello legge ogni fonte e la tratta
-      come un unico materiale. Puoi anche incollarli tutti insieme, separati da uno spazio.
-    </div>
-    <div class="upmsg" id="urlMsg" hidden></div>
-  </div>
-
-  <div class="card">
-    <h2 class="alt"><span class="step">2</span> Oppure incolla il testo <span class="h2sub">(appunti, dispense)</span></h2>
-    <div class="urlrow"><input id="txtTitle" placeholder="Titolo lezione (es. Il sistema solare)" maxlength="80"></div>
-    <div class="urlrow" style="margin-top:8px">
-      <textarea id="txtBody" rows="4"
-        placeholder="Incolla qui il testo (min 50 caratteri)…"></textarea>
-    </div>
-    <div class="uprow"><button class="primary" id="btnText" type="button">Genera da testo</button></div>
-  </div>
-
-  <div class="card">
+  <div class="card area-lez">
     <h2><span class="step">3</span> Lezioni generate</h2>
     <div class="urlrow" style="margin-bottom:8px">
-      <input id="lessonSearch" placeholder="Cerca una lezione…" oninput="filterLessons()">
+      <input id="lessonSearch" placeholder="Cerca una lezione…">
     </div>
     <div id="lessons"></div>
     <details style="margin-top:12px">
@@ -131,27 +134,27 @@
     <div id="singles"></div>
   </div>
 
-  <div class="card" id="editor" hidden>
+  <div class="card area-ed" id="editor" hidden>
     <h2>Modifica slide <span id="edMeta" class="h2sub"></span></h2>
     <div class="urlrow">
-      <select id="edSel" onchange="ED.idx=+this.value;renderEditor()" class="flex1"></select>
-      <button class="mini ghost" onclick="document.querySelector('#editor').hidden=true" type="button">Chiudi</button>
+      <select id="edSel" class="flex1"></select>
+      <button class="mini ghost" id="edClose" type="button">Chiudi</button>
     </div>
     <div class="urlrow" style="margin-top:8px"><input id="edTitle" placeholder="Titolo slide" maxlength="200"></div>
     <div class="urlrow" style="margin-top:8px"><input id="edNarr" placeholder="Spiegazione mostrata sotto la slide" maxlength="3000"></div>
     <div class="urlrow" style="margin-top:8px"><input id="edQuizQ" placeholder="Domanda quiz (vuoto = nessun quiz)"></div>
     <div class="urlrow" style="margin-top:8px"><input id="edQuizOpts" placeholder="Opzioni, una per riga — * davanti = corretta (es. * Roma)"></div>
     <div class="uprow">
-      <button class="mini" onclick="saveEditor()" type="button">Salva testo/quiz</button>
-      <button class="mini ghost" onclick="moveEditor(-1)" type="button" title="Sposta slide indietro">← Sposta</button>
-      <button class="mini ghost" onclick="moveEditor(1)" type="button" title="Sposta slide avanti">Sposta →</button>
-      <button class="mini ghost" onclick="addEditor()" type="button" title="Aggiungi slide contenuto">+ Aggiungi</button>
-      <button class="mini ghost" onclick="delEditor()" type="button" title="Elimina questa slide">✕ Elimina</button>
+      <button class="mini" id="edSave" type="button">Salva testo/quiz</button>
+      <button class="mini ghost" id="edBack" type="button" title="Sposta slide indietro">← Sposta</button>
+      <button class="mini ghost" id="edFwd" type="button" title="Sposta slide avanti">Sposta →</button>
+      <button class="mini ghost" id="edAdd" type="button" title="Aggiungi slide contenuto">+ Aggiungi</button>
+      <button class="mini ghost" id="edDel" type="button" title="Elimina questa slide">✕ Elimina</button>
     </div>
     <div class="upmsg" id="edMsg" hidden></div>
   </div>
 
-  <div class="card logcard">
+  <div class="card logcard area-log">
     <h2>Registro di generazione <span id="jobinfo" class="h2sub"></span>
       <span id="progTxt" class="prog"></span>
       <button class="mini ghost" id="btnLogBig" type="button"
@@ -161,7 +164,7 @@
     <pre id="log" title="Il log si aggiorna da solo: le ultime righe sono in fondo">Il log apparirà qui durante la generazione…</pre>
   </div>
 
-  <div class="card">
+  <div class="card area-sh">
     <h2><span class="step">4</span> Condividi in classe <span class="h2sub">(stessa Wi-Fi)</span></h2>
     <div class="lanrow">
       <img id="lanQr" hidden tabindex="0" role="button"
@@ -179,9 +182,9 @@
             title="Scegli la lezione da far vedere agli alunni: la vedranno intera, dall'inizio alla fine">Scegli la lezione da mostrare</button>
     <div class="upmsg" id="focusNow" style="font-size:12px;margin-top:10px" hidden></div>
     <h2 style="margin-top:14px">Manutenzione
-      <button class="mini" onclick="refreshPlayer()" type="button"
+      <button class="mini" id="btnRefreshPlayer" type="button"
               title="Riscrive CSS, JavaScript e il service worker di tutte le lezioni già generate, senza toccare i contenuti. Serve dopo un aggiornamento del player: senza, gli alunni continuano a vedere la versione precedente.">🎨 Aggiorna il player</button>
-      <button class="mini ghost" onclick="clearHistory()" type="button" title="Cancella la cronologia generazioni">🗑 Svuota</button></h2>
+      <button class="mini ghost" id="btnClearHist" type="button" title="Cancella la cronologia generazioni">🗑 Svuota</button></h2>
     <div id="hist"><div>Nessun job ancora.</div></div>
     <div id="maintMsg" style="margin-top:8px;font-size:12px"></div>
   </div>
@@ -211,7 +214,7 @@
     </div>
   </div>
 
-  <div class="card">
+  <div class="card area-ist">
     <h2>Istruzioni</h2>
     <div class="grid2">
       <div><b>1. Carica</b><br><span class="empty">Trascina qui un documento o un'immagine (PNG, JPG, WEBP, GIF): con 9router attivo la lezione nasce da ciò che si vede nella foto. Per un audio MP3/M4A/WAV spunta «Trascrizione audio con Whisper».</span></div>
@@ -221,7 +224,7 @@
     </div>
   </div>
 
-  <div class="card">
+  <div class="card area-set">
     <h2>Impostazioni</h2>
     <div class="grid2">
       <label>Porta server <input id="setPorta" type="number" min="1024" max="65535"></label>
@@ -238,11 +241,23 @@
       <span class="upmsg" id="settingsMsg"></span></div>
   </div>
 
-  <div class="card">
+  <div id="dlgOv" class="qrOv" hidden role="dialog" aria-modal="true" aria-labelledby="dlgTit">
+    <div class="fbox dlgbox">
+      <h3 id="dlgTit">Conferma</h3>
+      <p id="dlgMsg" class="dlgmsg"></p>
+      <input id="dlgInp" hidden>
+      <div class="uprow dlgbtns">
+        <button type="button" id="dlgNo" class="mini ghost">Annulla</button>
+        <button type="button" id="dlgOk" class="mini primary">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card area-help">
     <h2>Assistenza rapida</h2>
     <div class="uprow">
       <button class="mini" id="btnDiagnostica" type="button">🔍 Controlla computer e rete</button>
-      <button class="mini ghost" onclick="location.href='/api/logs_download'">⬇ Scarica log per assistenza</button>
+      <button class="mini ghost" id="btnLogsDl" type="button">⬇ Scarica log per assistenza</button>
     </div>
     <pre id="diagnostica" hidden></pre>
     <noscript><p class="upmsg err">Per la diagnostica serve JavaScript.

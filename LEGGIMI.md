@@ -34,7 +34,9 @@ installa le dipendenze, parte il server locale e si apre nel browser
 il **pannello di controllo** (pagina grafica), con cui puoi:
 1. caricare il **materiale**: trascinalo nella zona tratteggiata del pannello
    o usa "Sfoglia" (documenti, `.pptx`, `.epub`, `.mp3`, `.m4a`, `.wav`) e premi
-   **Carica e genera**;
+   **Carica e genera**. Le tre vie di generazione (file, link, testo incollato)
+   stanno in un'unica scheda «Genera la lezione» con tre **linguette**
+   (Da file / Da link / Da testo, frecce ←/→ per cambiare; la scelta si ricorda);
 2. generare da **link** (sito web o video YouTube): ne puoi incollare **più di
    uno**, uno per riga, e allora viene generata **una sola lezione che ne unisce
    i contenuti** (fino a 10 link per richiesta);
@@ -47,7 +49,9 @@ il **pannello di controllo** (pagina grafica), con cui puoi:
    cartella) e attivare la **trascrizione audio locale con Whisper**;
 5. **mostrare in classe**: scegli la lezione con «Scegli la lezione da mostrare»;
 6. usare le **impostazioni** del pannello per porta, limite upload,
-   modello Whisper, IP e PIN docente;
+   modello Whisper, IP e PIN docente. Su schermo largo il pannello si dispone
+   a **due colonne**: percorso di generazione a sinistra, lezioni/registro/
+   condivisione a destra (sotto i 1180 px resta la colonna singola);
 7. in **Manutenzione**, «Aggiorna il player» per riscrivere grafica e script
    delle lezioni già generate (serve dopo un aggiornamento del player: senza,
    le lezioni continuano a servire la versione precedente);
@@ -108,6 +112,13 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
   salvata — ma solo della STESSA versione della lezione: se la lezione viene
   rigenerata (slide diverse) si riparte sempre dalla prima pagina, e se si
   riprende a metà percorso compare un avviso con "⏮ Ricomincia dall'inizio".
+  **Panoramica** (menu ☰ o tasto **O**): griglia di tutte le slide con titolo,
+  tipo di attività e stato (svolta / da rivedere), tap per saltare alla slide;
+  non si apre nel percorso a singola attività (`?attivita=`). Sul telefono si
+  cambia slide anche con uno **swipe orizzontale** sullo stage (mai sopra
+  pulsanti o controlli trascinabili, dove il gesto serve a loro).
+  **Prossima attività** (menu ☰ o tasto **N**): salta alla prima attività non
+  ancora svolta dopo la slide corrente.
   **Segnalibri "da rivedere"** (tasto S): il dot della slide riceve
   un segnalino 🔖 persistente. **Ricerca nella lezione** (tasto F o 🔍):
   salta subito alla slide che contiene il testo cercato. Guida completa
@@ -127,7 +138,8 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
   del file (es. `main.js?v=f43f460fef`): il browser ricarica sempre la
   versione giusta, niente più pagine bianche da cache.
 - **Hub multi-lezione**: con più lezioni generate, il server apre una pagina
-  indice da cui scegliere quale lezione avviare.
+  indice da cui scegliere quale lezione avviare, con campo di ricerca per
+  filtrare l'elenco mentre si scrive.
 - **Self-test**: `python tools/selftest.py` verifica in un colpo solo file,
   dati, server e rendering headless (zero errori JS).
 - **File unico "HTML singolo"**: con `python new_lesson.py build <file> --single`
@@ -257,3 +269,14 @@ tools/               common, player_template (player autogenerato),
   esterna vengono rifiutate. Se imposti un **PIN docente** in Impostazioni, è
   richiesto per ogni operazione che modifica qualcosa — non solo per le
   impostazioni. Con PIN vuoto l'unica protezione è il controllo di loopback.
+  Tutte le risposte (pannello, lezioni, hub) portano anche
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` e
+  `X-Frame-Options: DENY`: le pagine non si possono incapsulare in un iframe
+  esterno. Nel pannello non ci sono più gestori inline (`onclick` nell'HTML):
+  le azioni delle righe viaggiano come `data-act`/`data-name`, così un nome
+  file con apostrofo (`l'acqua.docx`) non rompe più i bottoni Genera/Modifica.
+  Anche i dialoghi del pannello (conferme, PIN, rinomina, editor) e l'avvio
+  della modalità esame nel player sono **finestre in pagina**, non più
+  `alert`/`prompt` di sistema; le finestre modali si chiudono con Esc e
+  trattengono il Tab. Il tema iniziale segue scelta salvata → tema da
+  `config.json` → preferenza di sistema, invece di forzare sempre lo scuro.

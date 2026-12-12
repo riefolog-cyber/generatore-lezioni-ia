@@ -2512,7 +2512,7 @@ NINE_ROUTER_START_TIMEOUT = 90
 
 
 def _find_node():
-    """Trova l'eseguibile di Node.js anche quando NON è nel PATH.
+    r"""Trova l'eseguibile di Node.js anche quando NON è nel PATH.
 
     Su questa macchina `node` non risulta in PATH (il `where node` di cmd e'
     vuoto): il vecchio codice restituiva ["node", cli.js] alla cieca e
