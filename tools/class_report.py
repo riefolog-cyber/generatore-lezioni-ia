@@ -104,6 +104,16 @@ def _per_tipo(rep):
     return stats
 
 
+def _csv_safe(v):
+    """Anti CSV-injection: il nome studente e' testo libero e il CSV finisce
+    in Excel/Sheets del docente. Una cella che inizia con = + - @ | viene
+    eseguita come formula: anteporre ' la forza a testo."""
+    s = str(v if v is not None else "")
+    if s[:1] in ("=", "+", "-", "@", "|", "\t", "\r"):
+        return "'" + s
+    return s
+
+
 def build_csv(reports, out_path):
     with open(out_path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
@@ -113,10 +123,10 @@ def build_csv(reports, out_path):
         for pos, r in enumerate(classifica(reports), start=1):
             tipo_txt = "; ".join(f"{k}: {c}/{t}" for k, (c, t)
                                  in sorted(_per_tipo(r["rep"]).items()))
-            w.writerow([pos, r.get("studente"), r.get("indice"), r.get("media"),
-                        r.get("errori"), r.get("tempo_min"), r.get("lezione"),
-                        r.get("t"), f'{r.get("punti", 0)}/{r.get("totale", 0)}',
-                        r.get("pct", 0), tipo_txt])
+            w.writerow([pos, _csv_safe(r.get("studente")), r.get("indice"), r.get("media"),
+                        r.get("errori"), r.get("tempo_min"), _csv_safe(r.get("lezione")),
+                        _csv_safe(r.get("t")), f'{r.get("punti", 0)}/{r.get("totale", 0)}',
+                        r.get("pct", 0), _csv_safe(tipo_txt)])
         precs, tempi = _aggregate(reports)
         w.writerow([])
         w.writerow(["STATISTICHE DI CLASSE"])
@@ -162,6 +172,27 @@ def _numero(v, default=0.0):
         return default
 
 
+_REPORT_CSS = (
+    "body{font-family:'Segoe UI',system-ui,sans-serif;max-width:860px;margin:0 auto;"
+    "padding:28px 22px 48px;color:#17233b;background:#f4f6fc}"
+    ".top{border-bottom:3px solid #e5566f;padding-bottom:12px;margin-bottom:18px}"
+    ".top h1{font-size:24px;margin:0 0 4px;letter-spacing:-.02em}"
+    ".sub{margin:0;color:#5a6a8a;font-size:13px}"
+    "h2{font-size:17px;margin:26px 0 8px;border-left:4px solid #e5566f;padding-left:10px}"
+    ".note{font-size:13px;color:#5a6a8a;max-width:70ch}"
+    "p,li{font-size:14px;line-height:1.55}"
+    "table{border-collapse:collapse;width:100%;background:#fff;border-radius:12px;"
+    "overflow:hidden;box-shadow:0 2px 12px rgba(28,50,95,.12)}"
+    "th,td{padding:9px 12px;text-align:left;font-size:13.5px;border-bottom:1px solid #e3e9f4}"
+    "thead th{background:linear-gradient(90deg,#e5566f,#ff8a3d);color:#fff;"
+    "font-size:12px;text-transform:uppercase;letter-spacing:.05em}"
+    "tbody tr:nth-child(even){background:#f3f6fd}"
+    "tbody tr:hover{background:#fdf0f3}"
+    "td b{color:#c22e4a}"
+    "@media print{body{background:#fff;padding:0}table{box-shadow:none}}"
+)
+
+
 def build_html(reports, out_path):
     esc = lambda s: __import__("html").escape(str(s), quote=True)
     classifica_rows = classifica(reports)
@@ -200,24 +231,24 @@ def build_html(reports, out_path):
         stats_html += (f"<p>Indice (errori + tempo): media <b>{statistics.mean(indici):.0f}</b> · "
                        f"errori totali <b>{errori_tot}</b></p>")
     esc_lezione = __import__("html").escape(str(reports[0].get('lezione', '?') if reports else '?'), quote=True)
-    html = f"""<!DOCTYPE html><html lang="it"><meta charset="utf-8">
-<title>Report di classe</title>
-<body style="font-family:'Segoe UI',sans-serif;max-width:760px;margin:2rem auto;background:#0d1420;color:#eaf1ff">
-<h1>📊 Report di classe — {esc_lezione}</h1>
-<p>{len(reports)} studenti · generato il {__import__('datetime').date.today().isoformat()}</p>
-<h2>Statistiche di classe</h2>
-{stats_html}
-<h2>Classifica — media degli errori e del tempo</h2>
-<p style="font-size:13px;color:#9fb0c8">Ordinata per <b>indice</b>: metà errori e metà tempo
-impiegato a concludere le attività, riportati al peggiore della classe
-(100 = nessun errore e il tempo più rapido).</p>
-<table border="1" cellpadding="8" style="border-collapse:collapse">
-<tr style="background:#1a2740"><th>#</th><th>Studente</th><th>Indice</th><th>Errori</th><th>Tempo</th><th>Punti</th><th>Precisione</th></tr>
-{''.join(rows)}
-</table>
-<h2>Punti deboli della classe</h2>
-{weak_html}
-</body></html>"""
+    oggi = __import__('datetime').date.today().isoformat()
+    html = ("<!DOCTYPE html><html lang=\"it\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            f"<title>Report di classe — {esc_lezione}</title>"
+            "<style>" + _REPORT_CSS + "</style></head><body>"
+            f"<header class=\"top\"><h1>📊 Report di classe — {esc_lezione}</h1>"
+            f"<p class=\"sub\">{len(reports)} studenti · generato il {oggi}</p></header>"
+            "<h2>Statistiche di classe</h2>" + stats_html
+            + "<h2>Classifica — media degli errori e del tempo</h2>"
+            "<p class=\"note\">Ordinata per <b>indice</b>: metà errori e metà tempo "
+            "impiegato a concludere le attività, riportati al peggiore della classe "
+            "(100 = nessun errore e il tempo più rapido).</p>"
+            "<table><thead><tr><th>#</th><th>Studente</th><th>Indice</th><th>Errori</th>"
+            "<th>Tempo</th><th>Punti</th><th>Precisione</th></tr></thead><tbody>"
+            + "".join(rows)
+            + "</tbody></table>"
+            "<h2>Punti deboli della classe</h2>" + weak_html
+            + "</body></html>")
     out_path.write_text(html, encoding="utf-8")
 
 

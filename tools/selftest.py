@@ -8,14 +8,14 @@ Uso:
 
 Controlli eseguiti:
   1. file essenziali presenti (index.html, main.css, main.js, lesson-data.js)
-  2. lesson-data.js valido: slide, attività, durate, timing parole
-  3. file audio e sottotitoli referenziati esistono davvero su disco
-  4. server effimero: ogni asset risponde HTTP 200
-  5. rendering in Chrome headless: slide popolata, dots completi, zero errori JS
+  2. lesson-data.js valido: slide e attivita' presenti e coerenti col player
+  3. server effimero: ogni asset risponde HTTP 200
+  4. rendering in Chrome headless: slide popolata, dots completi, zero errori JS
 """
 import functools
 import http.server
 import json
+import os
 import re
 import shutil
 import socket
@@ -26,6 +26,14 @@ import threading
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
+
+# Colore solo su terminale vero (in pipe/log restano codici ANSI sporchi);
+# NO_COLOR disabilita tutto. Stesso schema di check_env.py/avvia.py.
+_color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
+def _c(code, s):
+    return f"\033[{code}m{s}\033[0m" if _color else s
 
 
 def _find_chrome():
@@ -268,7 +276,7 @@ def run(lesson_name=None, no_render=False):
         return 1
     total_errs = 0
     for L in lessons:
-        print(f"\n=== {L.name} ===")
+        print(_c("1", f"\n=== {L.name} ==="))
         errs, stats = [], {}
         check_files(L, errs)
         data = None
@@ -279,17 +287,16 @@ def run(lesson_name=None, no_render=False):
             if not no_render:
                 check_render(L, stats.get("slide", 0), errs)
         if stats:
-            print(f"  slide: {stats.get('slide', '?')} — attività: {stats.get('attivita', '?')}"
-                  f" — audio: {stats.get('audio', '?')}")
+            print(f"  slide: {stats.get('slide', '?')} — attività: {stats.get('attivita', '?')}")
         if errs:
             total_errs += len(errs)
             for e in errs:
-                print(f"  ✗ {e}")
-            print("  ESITO: PROBLEMI")
+                print(_c("31", f"  ✗ {e}"))
+            print(_c("1;31", "  ESITO: PROBLEMI"))
         else:
-            print("  ESITO: OK ✓")
+            print(_c("32", "  ESITO: OK ✓"))
     print(f"\n{'=' * 40}")
-    print(f"Errori totali: {total_errs}")
+    print(_c("1;31" if total_errs else "1;32", f"Errori totali: {total_errs}"))
     return 0 if total_errs == 0 else 1
 
 

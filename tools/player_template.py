@@ -213,6 +213,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{_esc(titolo)}</title>
 <meta name="theme-color" content="#0b111d">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23e5566f' d='M12 1.6c.9 5.1 3.4 7.6 8.5 8.5-5.1.9-7.6 3.4-8.5 8.5-.9-5.1-3.4-7.6-8.5-8.5C9.8 3.4 11.1 6.7 12 1.6z'/></svg>">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="{_esc(titolo[:12])}">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -250,6 +251,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
     <div id="hdrop" hidden>
       <button id="btnOverview" title="Panoramica: tutte le slide in una griglia (tasto O)"><span class="ic">▦</span><span>Panoramica</span></button>
       <button id="btnNextAct" title="Vai alla prossima attività non ancora svolta (tasto N)"><span class="ic">◎</span><span>Prossima attività</span></button>
+      <button id="btnCalm" title="Concentrazione: nasconde barra, mappa e navigazione per leggere o proiettare (tasto C, Esc per uscire)"><span class="ic">◐</span><span>Concentrazione</span></button>
       <button id="btnPrint" title="Stampa / PDF della lezione intera"><span class="ic">🖨</span><span>Stampa / PDF</span></button>
       <button id="btnFull" title="Schermo intero / torna alla finestra (F11)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></span><span>Schermo intero</span></button>
       <button id="btnTheme" title="Tema chiaro / scuro"><span class="ic">☀️</span><span>Tema chiaro / scuro</span></button>
@@ -261,7 +263,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
   <input id="sinput" type="text" placeholder="Cerca nella lezione…" autocomplete="off">
   <div id="sres"></div>
 </div>
-<div id="nmbox" hidden>
+<div id="nmbox" hidden role="group" aria-label="Nome per il report dei risultati">
   <span>Come ti chiami? (per il report dei risultati)</span>
   <input id="nminput" type="text" maxlength="40" placeholder="il tuo nome" autocomplete="off">
   <button id="nmok">OK</button>
@@ -269,7 +271,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
 <div id="examBanner" hidden></div>
 <div id="pbar"><div id="pfill"></div></div>
 <div id="map"></div>
-<main><div id="stage"><div id="slide"></div></div></main>
+<main><div id="stage"><div id="slide"><noscript><div class="noscript-msg">Per svolgere la lezione serve JavaScript: aprila in un browser moderno (Chrome, Edge, Firefox) con JavaScript attivo.</div></noscript></div></div></main>
 <!-- regione live DEDICATA: prima era aria-live sul contenitore della slide,
      quindi il lettore di schermo annunciava l'intero testo del capitolo a ogni
      cambio (oltre 100 parole, interrotto a metà) invece del titolo. -->
@@ -293,6 +295,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
     </div>
   </div>
 </div>
+<button id="btnCalmExit" type="button" hidden>✕ Esci (Esc)</button>
 <script src="lesson-data.js?v=4"></script>
 <script src="main.js?v=4"></script>
 <div id="kbd">
@@ -303,6 +306,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
   <div class="krow"><span class="kkey">F</span><span>cerca nella lezione</span></div>
   <div class="krow"><span class="kkey">O</span><span>panoramica di tutte le slide</span></div>
   <div class="krow"><span class="kkey">N</span><span>prossima attività non svolta</span></div>
+  <div class="krow"><span class="kkey">C</span><span>concentrazione (Esc per uscire)</span></div>
   <div class="krow"><span class="kkey">P</span><span>stampa / PDF della lezione</span></div>
   <div class="krow"><span class="kkey">Home</span><span>prima slide</span></div>
   <div class="krow"><span class="kkey">End</span><span>ultima slide</span></div>
@@ -318,11 +322,12 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
     write_text_atomic(out_dir / 'main.js', _js())
     # PWA offline: manifest + service worker (cachizza la lezione aperta)
     try:
+        _mc = '#eef2fb' if tema == 'light' else '#0b111d'
         write_text_atomic(out_dir / 'manifest.json',
             '{"name": %s, "short_name": %s, "display": "standalone", '
-            '"start_url": "./index.html", "background_color": "#0b111d", '
-            '"theme_color": "#0b111d"}'
-            % (json.dumps(titolo), json.dumps(titolo[:12])))
+            '"start_url": "./index.html", "background_color": "%s", '
+            '"theme_color": "%s"}'
+            % (json.dumps(titolo), json.dumps(titolo[:12]), _mc, _mc))
         # NB: il nome della cache porta l'impronta del player e quella della
         # lezione, così (a) a ogni aggiornamento del player la cache vecchia
         # viene eliminata, (b) due lezioni non condividono lo stesso bucket.

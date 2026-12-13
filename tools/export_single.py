@@ -2,16 +2,18 @@
 """Esporta una lezione già generata in UN SOLO file HTML autonomo.
 
 Il file risultante contiene TUTTO: CSS, JavaScript e i dati della lezione
-(con le tracce audio incorporate in base64, se la lezione ne ha). Si apre con
-un doppio clic in qualsiasi browser, funziona anche da pendrive o via email,
-senza bisogno del server locale né di Internet.
+(le immagini sono gia' data-URI nei dati; le vecchie lezioni con tracce audio
+le incorporano in base64 al volo). Si apre con un doppio clic in qualsiasi
+browser, funziona anche da pendrive o via email, senza server ne' Internet.
+Manifest e service worker vengono rimossi: un file singolo non li puo' usare
+(il registratore SW del player e' comunque spento, LESSON_DIR="").
 
 Uso:
   python tools/export_single.py <cartella_lesson> [--out file.html]
   python new_lesson.py single <cartella_lesson>
 
-Nota: il file può pesare qualche MB (le tracce audio occupano ~4/3 della
-loro dimensione in base64); le lezioni molto lunghe danno un file più grande.
+Nota: il file cresce con la lezione (testo di tutte le slide piu' eventuali
+immagini incorporate in data-URI, ~4/3 della dimensione in base64).
 """
 import base64
 import re

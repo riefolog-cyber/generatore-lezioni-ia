@@ -23,3 +23,5 @@ h1{text-align:center;font-size:26px;margin-bottom:6px;letter-spacing:-.02em}
 .empty{grid-column:1/-1;text-align:center;color:#9db0d0;padding:30px;border:1px dashed #2f4370;border-radius:18px}
 @media (pointer:coarse){.card{min-height:56px;padding:18px 20px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (forced-colors:active){.card{box-shadow:none!important}}
+@media (prefers-reduced-transparency:reduce){body{background-image:none}}

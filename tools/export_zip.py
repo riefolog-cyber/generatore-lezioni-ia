@@ -27,6 +27,7 @@ BASE = Path(__file__).resolve().parent.parent
 AVVIA_PY = '''# -*- coding: utf-8 -*-
 """Avvia la lezione esportata: server locale su una porta libera + browser.
 Nessuna dipendenza esterna: solo standard library."""
+import html
 import http.server
 import os
 import socket
@@ -34,6 +35,8 @@ import sys
 import webbrowser
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+_IT = {403: "Accesso negato", 404: "Pagina non trovata"}
 
 
 def _porta_libera():
@@ -51,15 +54,47 @@ class _Silenzioso(http.server.SimpleHTTPRequestHandler):
     def log_error(self, *args):
         pass
 
+    def end_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        super().end_headers()
+
+    def send_error(self, code, message=None, explain=None):
+        # pagina in livrea anche qui: mai la pagina di fabbrica in inglese
+        reason = str(message or "Errore").replace("\\r", " ").replace("\\n", " ")
+        if code in _IT and reason.lower().startswith(
+                ("file not found", "not found", "forbidden")):
+            reason = _IT[code]
+        corpo = ("<!DOCTYPE html><html lang=\\"it\\"><head><meta charset=\\"utf-8\\">"
+                 "<title>Lezione</title><style>"
+                 "body{font-family:Segoe UI,sans-serif;background:#0d1628;color:#eef3ff;"
+                 "text-align:center;padding:48px 20px;line-height:1.6}"
+                 "a{color:#ff8a3d;font-weight:700}</style></head><body>"
+                 f"<h1>{code} — {html.escape(reason)}</h1>"
+                 "<p>La pagina richiesta non è disponibile.</p>"
+                 "<p><a href=\\"/index.html\\">Torna alla lezione</a></p>"
+                 "</body></html>").encode("utf-8")
+        self.send_response(code, reason)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(corpo)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(corpo)
+
+
+def _c(code, s):
+    on = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    return f"\\033[{code}m{s}\\033[0m" if on else s
+
 
 def main():
     porta = _porta_libera()
     url = f"http://localhost:{porta}/index.html"
-    print("=" * 56)
-    print("  Lezione Mindsmith")
-    print(f"  URL: {url}")
-    print("  Chiudi questa finestra per fermare il server.")
-    print("=" * 56)
+    print(_c("1;35", "=" * 56), flush=True)
+    print(_c("1;35", "  Lezione Mindsmith"), flush=True)
+    print(_c("1;35", f"  URL: {url}"), flush=True)
+    print(_c("1;35", "  Chiudi questa finestra per fermare il server."), flush=True)
+    print(_c("1;35", "=" * 56), flush=True)
     try:
         webbrowser.open(url)
     except Exception:
@@ -105,18 +140,23 @@ COME AVVIARLA (2 modi)
      -> funziona anche senza Python e offline
 
 CONTENUTO DELLA LEZIONE
-  - Player interattivo: slide narrate con audio sincronizzato (ogni passaggio
-    ha la propria voce, con sottotitoli che seguono la lettura)
+  - Player interattivo di sole slide di testo: ogni slide ha la sua
+    Spiegazione scritta, piu' attivita' con correzione automatica
   - Attività: quiz, Vero/Falso, Compila il vuoto, Ordina la sequenza,
-    Cosa faresti?, Trova l'errore, abbinamenti, sfida finale lampo
-  - Punteggio a stelle e medaglia finale, tema chiaro/scuro
+    Cosa faresti?, Trova l'errore, abbinamenti, smista nelle categorie,
+    flashcard, quaderno, sfida finale lampo
+  - Punteggio, stelle, medaglia e badge; tema chiaro/scuro, modalita'
+    esame, panoramica di tutte le slide (tasto O), accessibilita' BES/DSA
+  - A fine lezione lo studente scarica il proprio report (CSV/JSON/PDF):
+    nessun dato viene inviato a un server
   - Non serve internet e non serve installare niente per vederla
 
 CONSIGLI PER IL DOCENTE
   - In classe: proiettare e rispondere insieme, oppure far avanzare gli
-    studenti in autonomia (la voce guida ogni passaggio).
-  - I tasti freccia cambiano slide, Spazio mette in pausa l'audio,
-    R riascolta la narrazione.
+    studenti in autonomia.
+  - Tastiera: frecce per cambiare slide, O panoramica, N prossima
+    attivita', C concentrazione (Esc per uscire), S segnalibro,
+    F cerca nella lezione, P stampa/PDF, ? scorciatoie.
 """
 
 

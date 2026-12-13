@@ -297,8 +297,11 @@ async function refresh() {
 
 function addLog(lines) {
   const el = $('#log');
+  // scorri in fondo solo se ci sei gia' vicino: chi sta rileggendo il log
+  // piu' su non deve essere riportato giu' a ogni aggiornamento
+  const vicino = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
   el.textContent = lines.join('\n') + (lines.length ? '\n' : '');
-  el.scrollTop = el.scrollHeight;
+  if (vicino) el.scrollTop = el.scrollHeight;
 }
 
 // La barra in fondo e' tenuta bassa per lasciare spazio alle lezioni: si
@@ -310,6 +313,20 @@ function toggleLog() {
   el.scrollTop = el.scrollHeight;
 }
 $('#btnLogBig').onclick = toggleLog;
+const _btnCopyLog = $('#btnCopyLog');
+if (_btnCopyLog) _btnCopyLog.onclick = async () => {
+  const txt = ($('#log') || {}).textContent || '';
+  try { await navigator.clipboard.writeText(txt); }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = txt; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e2) {}
+    ta.remove();
+  }
+  const vecchio = _btnCopyLog.textContent;
+  _btnCopyLog.textContent = 'Copiato ✓';
+  setTimeout(() => { _btnCopyLog.textContent = vecchio; }, 1500);
+};
 
 async function pollLog() {
   // cursore MONOTONO assoluto fornito dal server: prima si indicizzava
@@ -413,8 +430,9 @@ function renderFocusList() {
   box.innerHTML = hits.map(l => {
     const mins = l.duration ? Math.max(1, Math.round(l.duration / 60)) : null;
     const sel = _focusSel && _focusSel.name === l.name;
+    const lettera = esc(((l.title || lessonTitle(l.name)).trim().charAt(0) || '?').toUpperCase());
     return '<button type="button" data-lesson="' + escAttr(l.name) + '" class="' + (sel ? 'sel' : '') + '">'
-      + '<span class="fkind">' + (mins || '—') + '</span>'
+      + '<span class="ltile" aria-hidden="true">' + lettera + '</span>'
       + '<span class="ftitle">' + esc(l.title || lessonTitle(l.name))
       + (mins ? ' · ' + mins + ' min' : '') + '</span></button>';
   }).join('');
@@ -570,11 +588,14 @@ async function loadLan() {
       || '<div>Nessun job ancora.</div>';
   } catch (e) { /* resta il placeholder */ }
 }
+let _qrPrev = null;
 function closeQrFullscreen() {
   const ov = $('#qrOv');
   if (ov) ov.hidden = true;
+  if (_qrPrev && _qrPrev.focus) _qrPrev.focus();
 }
 function openQrFullscreen() {
+  _qrPrev = document.activeElement;
   const qr = $('#lanQr');
   const fq = $('#focusQr');
   // Se il QR dell'attività singola è visibile, ingrandisce quello
@@ -597,6 +618,13 @@ $('#focusQr').onkeydown = e => {
 $('#qrOvClose').onclick = closeQrFullscreen;
 $('#qrOv').onclick = e => { if (e.target === e.currentTarget) closeQrFullscreen(); };
 document.addEventListener('keydown', e => {
+  if (e.key === 'Tab' && !$('#qrOv').hidden) {
+    // un solo controllo focusingabile: il Tab resta li' invece di andare
+    // alla pagina dietro la finestra
+    e.preventDefault();
+    $('#qrOvClose').focus();
+    return;
+  }
   if (e.key === 'Escape') {
     if (!$('#qrOv').hidden) { closeQrFullscreen(); return; }
     if ($('#focusOv') && !$('#focusOv').hidden) closeFocusPicker();
@@ -693,9 +721,11 @@ $('#btnFocusOpen').onclick = () => {
 if ($('#focusSearch')) $('#focusSearch').oninput = renderFocusList;
 
 // ---------------------------------------------------- tasto "lezione da mostrare"
+let _focusPrev = null;
 function openFocusPicker() {
   const ov = $('#focusOv');
   if (!ov) return;
+  _focusPrev = document.activeElement;
   ov.hidden = false;
   renderFocusList();
   const s = $('#focusSearch');
@@ -704,10 +734,21 @@ function openFocusPicker() {
 function closeFocusPicker() {
   const ov = $('#focusOv');
   if (ov) ov.hidden = true;
+  if (_focusPrev && _focusPrev.focus) _focusPrev.focus();
 }
 $('#btnFocusPick').onclick = openFocusPicker;
 $('#focusOvClose').onclick = closeFocusPicker;
 $('#focusOv').onclick = e => { if (e.target === e.currentTarget) closeFocusPicker(); };
+// trappola Tab: la finestra resta modale anche da tastiera (come dlgOv)
+$('#focusOv').addEventListener('keydown', e => {
+  if (e.key !== 'Tab') return;
+  const f = [...$('#focusOv').querySelectorAll('button:not([hidden]), input:not([hidden]), img[tabindex="0"]')]
+    .filter(x => !x.disabled && x.getClientRects().length);
+  if (!f.length) return;
+  const first = f[0], last = f[f.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 $('#btnFocusQr').onclick = () => {
   if ($('#focusQr') && !$('#focusQr').hidden) openQrFullscreen();
   else openFocusPicker();
@@ -803,13 +844,15 @@ if (_stOpen) {
   _stOpen.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') _apriUltima(); });
 }
 
+// La zona NON e' piu' role=button con bottoni annidati dentro (HTML invalido
+// per gli screen reader): da tastiera si usa il vero bottone Sfoglia, col
+// mouse resta il clic sull'intera zona (ma non sui suoi bottoni).
 upZone.addEventListener('click', e => {
   if (e.target.closest && e.target.closest('button')) return;   // niente dialogo sui bottoni
   upFile.click();
 });
-upZone.addEventListener('keydown', e => {
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); upFile.click(); }
-});
+const _btnBrowse = $('#btnBrowse');
+if (_btnBrowse) _btnBrowse.onclick = () => upFile.click();
 upZone.addEventListener('dragover', e => { e.preventDefault(); upZone.classList.add('drag'); });
 // trascinamento su tutta la finestra: la zona si illumina dovunque si passi
 // col file, e si puo' mollare anche fuori dalla zona (contatore per non

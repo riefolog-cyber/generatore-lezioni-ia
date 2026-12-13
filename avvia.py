@@ -5,6 +5,7 @@ genera le lezioni mancanti dai .docx -> apre la lezione nel browser.
 Uso:  python avvia.py          (tutto in automatico)
       python avvia.py gui      (apre la GUI invece del flusso automatico)
 """
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -33,9 +34,14 @@ def main():
         app.main()
         return
 
-    print("=" * 62)
-    print("  SIMULATORE MINDSMITH — avvio automatico")
-    print("=" * 62)
+    # colore solo su terminale vero (in pipe/log restano codici ANSI sporchi)
+    def _c(code, s):
+        return f"\033[{code}m{s}\033[0m" if (sys.stdout.isatty()
+                                           and not os.environ.get("NO_COLOR")) else s
+
+    print(_c("1;35", "=" * 62))
+    print(_c("1;35", "  SIMULATORE MINDSMITH — avvio automatico"))
+    print(_c("1;35", "=" * 62))
 
     # 1. dipendenze Python (auto-install)
     if not have("docx"):
@@ -43,7 +49,7 @@ def main():
         subprocess.run([sys.executable, "-m", "pip", "install", "-r",
                         str(BASE / "requirements.txt")], check=False)
         if not have("docx"):
-            print("✗ python-docx ancora mancante. Esegui a mano: pip install -r requirements.txt")
+            print(_c("31", "✗ python-docx ancora mancante. Esegui a mano: pip install -r requirements.txt"))
             sys.exit(1)
     print("[1/4] python-docx OK")
 
@@ -76,14 +82,14 @@ def main():
             try:
                 build_from_source(d, force=True)
             except Exception as e:  # noqa: BLE001
-                print(f"✗ Errore su {d.name}: {e}")
+                print(_c("31", f"✗ Errore su {d.name}: {e}"))
                 log.error(f"avvia: {d.name}: {e}")
 
     # 4. apri la prima lezione disponibile
     from start_lesson import list_lessons, serve
     lessons = list_lessons()
     if not lessons:
-        print("[4/4] Nessuna lezione generata. Controlla gli errori sopra.")
+        print(_c("31", "[4/4] Nessuna lezione generata. Controlla gli errori sopra."))
         sys.exit(1)
     print(f"[4/4] Apro {lessons[0].name}…")
     serve(lessons[0].name)

@@ -6,9 +6,9 @@ Scrive solo chiavi note e valide, in modo atomico. Non espone mai
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
-import re
 import tempfile
 import threading
 from pathlib import Path
@@ -45,8 +45,11 @@ def _validate(name, value):
             raise ValueError(f"Valore non valido per {name}.")
         return clean
     clean = str(value or "")[:hi]
-    if name == "lan_ip_fisso" and clean and not re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", clean):
-        raise ValueError("Indirizzo IP non valido.")
+    if name == "lan_ip_fisso" and clean:
+        try:
+            ipaddress.IPv4Address(clean)
+        except ValueError:
+            raise ValueError("Indirizzo IP non valido.")
     if name == "pin_docente" and clean and not clean.isdigit():
         raise ValueError("Il PIN deve contenere solo numeri.")
     return clean

@@ -92,7 +92,9 @@ def lesson_info(base, name):
 
 
 def _update_lesson_dir(lesson, old_name, new_name):
-    """Aggiorna il nome usato dal player per inviare la classifica."""
+    """Aggiorna window.LESSON_DIR nell'index: e' il nome cartella che il
+    player usa per registrare il service worker (e che lo spegne nei file
+    singoli esportati)."""
     index = lesson / "index.html"
     if not index.exists():
         return

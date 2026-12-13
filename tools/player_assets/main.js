@@ -320,6 +320,8 @@ const btnTheme = _safe('btnTheme') || el('div');
 function applyTheme(tt) {
   document.documentElement.dataset.theme = tt;
   try { localStorage.setItem('lesson-theme', tt); } catch (e) {}
+  const mc = document.querySelector('meta[name="theme-color"]');
+  if (mc) mc.setAttribute('content', tt === 'light' ? '#eef2fb' : '#0b111d');
   if (btnTheme) { const _ic = btnTheme.querySelector('.ic'); if (_ic) _ic.textContent = tt === 'dark' ? '☀️' : '🌙'; }
 }
 // scelta salvata > tema scritto nel template (da config) > sistema.
@@ -649,7 +651,8 @@ function paintMap() {
     _mapStations = [];
     if (MODNAV.length && slides.length >= 6) {
       MODNAV.forEach(m => {
-        const st = el('div', 'st');
+        const st = el('button', 'st');
+        st.type = 'button';
         st.appendChild(el('div', 'stico', (slides[m.i] && slides[m.i].icon) || '📘'));
         st.appendChild(el('div', 'stlab', 'M' + m.n + ' · ' + m.label));
         st.onclick = () => go(m.i);
@@ -657,7 +660,8 @@ function paintMap() {
         map.appendChild(st);
         _mapStations.push({ el: st, i: m.i });
       });
-      const stEnd = el('div', 'st');
+      const stEnd = el('button', 'st');
+      stEnd.type = 'button';
       stEnd.appendChild(el('div', 'stico', '🏁'));
       stEnd.appendChild(el('div', 'stlab', 'Fine'));
       stEnd.onclick = () => go(LAST);
@@ -970,7 +974,9 @@ function downloadFile(name, content, mime) {
   setTimeout(() => URL.revokeObjectURL(u), 800);
 }
 function perSlideCsv(R) {
-  return R.per_slide.map(p2 => [R.studente, p2.slide + ' (' + p2.titolo + ')', 'punti',
+  // stesse celle sanificate dell'export risposte (csvCell): nome studente e
+  // titolo slide sono testo libero e finiscono nella stessa cartella CSV
+  return R.per_slide.map(p2 => [csvCell(R.studente), csvCell(p2.slide + ' (' + p2.titolo + ')'), csvCell('punti'),
     p2.totale ? Math.round(p2.punti / p2.totale * 100) : 0, p2.tempo_s || 0].join(';'));
 }
 function exportReport(kind) {
@@ -1239,6 +1245,10 @@ function render(i) {
     if (!REDUCED_MOTION) b.style.animationDelay = (k * 75) + 'ms';
     box.appendChild(b);
   });
+  // i feedback delle attivita' (verdetti, messaggi) sono regioni live: senza
+  // aria-live chi usa lo screen reader non sente mai l'esito della risposta
+  box.querySelectorAll('.fb, .vffb, .seqmsg, .cmpmsg, .clmsg, .wbkmsg, .erra .msg, .match .msg')
+    .forEach(n => n.setAttribute('aria-live', 'polite'));
   if (MODNAV.some(m => m.i === i)) {
     const nav = modnavBar(i);
     if (!REDUCED_MOTION) nav.style.animation = 'rise .4s both';
@@ -1268,6 +1278,7 @@ function render(i) {
   }
   const prog = _btn('prog');
   if (prog) prog.textContent = (i + 1) + ' / ' + slides.length;
+  document.title = (i + 1) + '/' + slides.length + ' · ' + (s.title || data.titolo || 'Lezione');
   const pf = _btn('pfill');
   if (pf) pf.style.transform = 'scaleX(' + ((i + 1) / slides.length) + ')';
   paintDots();
@@ -2453,6 +2464,22 @@ function vaiProssimaAttivita() {
 }
 const _btnNextAct = _btn('btnNextAct');
 if (_btnNextAct) _btnNextAct.onclick = vaiProssimaAttivita;
+// Concentrazione: via header/mappa/navigazione per leggere o proiettare.
+// Niente in esame (il timer deve restare visibile) ne' in BES/DSA (il menu
+// Attivita' e' lo strumento principale). Si esce con Esc o la pillola.
+function vaiConcentrazione(on) {
+  const h = document.documentElement;
+  const vuol = on === undefined ? !h.classList.contains('calm') : on;
+  if (vuol && lessonMode === 'exam') { chipMsg('In esame la barra resta visibile: mostra il timer.'); return; }
+  if (vuol && BES) { chipMsg('Concentrazione non attiva in modalità BES/DSA: il menu Attività deve restare a portata di mano.'); return; }
+  const ex = _btn('btnCalmExit');
+  h.classList.toggle('calm', vuol);
+  if (ex) { ex.hidden = !vuol; if (vuol) ex.focus(); }
+}
+const _btnCalm = _btn('btnCalm');
+if (_btnCalm) _btnCalm.onclick = () => vaiConcentrazione(true);
+const _btnCalmExit = _btn('btnCalmExit');
+if (_btnCalmExit) _btnCalmExit.onclick = () => vaiConcentrazione(false);
 // Swipe orizzontale sullo stage: avanti/indietro col dito, come le frecce.
 // Non scatta su pulsanti, campi ne' controlli trascinabili (classifica,
 // sequenza, flashcard, parole di "trova l'errore"): li' il gesto serve a loro.
@@ -2484,16 +2511,22 @@ if (_btnNextAct) _btnNextAct.onclick = vaiProssimaAttivita;
 // ---------------------------------------------------------------- ricerca
 const sbox = _safe('sbox');
 const _btnSearch = _safe('btnSearch');
+// chiudiSearch: un solo punto di chiusura (bottone, click fuori, Esc,
+// risultato scelto) che rimette il focus sulla lente: senza, Esc toglieva
+// il focus al campo nascosto e la tastiera restava "persa" nel body.
+function chiudiSearch() {
+  if (!sbox || !sbox.classList.contains('open')) return;
+  sbox.classList.remove('open');
+  const r = _btn('sres'); if (r) r.innerHTML = '';
+  if (_btnSearch) _btnSearch.focus();
+}
 if (sbox && _btnSearch) _btnSearch.onclick = () => {
-  sbox.classList.toggle('open');
-  if (sbox.classList.contains('open')) $('#sinput').focus();
-  else $('#sres').innerHTML = '';
+  if (sbox.classList.contains('open')) { chiudiSearch(); return; }
+  sbox.classList.add('open');
+  $('#sinput').focus();
 };
 document.addEventListener('click', e => {
-  if (sbox && sbox.classList.contains('open') && !sbox.contains(e.target) && e.target !== _btn('btnSearch')) {
-    sbox.classList.remove('open');
-    $('#sres').innerHTML = '';
-  }
+  if (sbox && sbox.classList.contains('open') && !sbox.contains(e.target) && e.target !== _btn('btnSearch')) chiudiSearch();
 });
 // Indice di ricerca costruito UNA volta: prima, a ogni keystroke si
 // ricostruiva l'elenco dei testi di tutte le slide e si riapplicava
@@ -2527,8 +2560,8 @@ function runSearch(q) {
     const e = SEARCH_IDX[k];
     if (e.hay.includes(q)) {
       hits++;
-      const btn = el('button', null, e.icon + ' ' + e.title);
-      btn.onclick = () => { go(e.i); sbox.classList.remove('open'); res.innerHTML = ''; };
+      const btn = el('button', null, String(e.i + 1).padStart(2, '0') + ' · ' + e.icon + ' ' + e.title);
+      btn.onclick = () => { go(e.i); res.innerHTML = ''; chiudiSearch(); };
       res.appendChild(btn);
     }
   }
@@ -2565,19 +2598,36 @@ function printLesson() {
       else if (b.glossario) body += '<p><b>Glossario:</b></p>' + (b.glossario.groups || []).map(gr =>
         '<p><i>' + esc(gr.modulo || 'Modulo') + '</i></p><ul>'
         + ((gr.terms || []).map(t2 => '<li><b>' + esc(t2.t) + '</b>: ' + esc(t2.d) + '</li>').join('')) + '</ul>').join('');
+      else if (b.match) body += '<p><b>Abbinamenti:</b></p><ul>' + (b.match.pairs || []).map(pr =>
+        '<li><b>' + esc(pr.term || '') + '</b> — ' + esc(pr.def || '') + '</li>').join('') + '</ul>';
+      else if (b.scenario) body += '<p><b>Cosa faresti?</b> ' + esc(b.scenario.situazione || '') + '</p><ul>'
+        + (b.scenario.opts || []).map(o => '<li>' + esc(o.t || '')
+          + (o.ok ? ' <i>(risposta corretta)</i>' : '')
+          + (o.fb ? ' — <i>' + esc(o.fb) + '</i>' : '') + '</li>').join('') + '</ul>';
+      else if (b.errore) body += '<p><b>Trova l\'errore:</b> ' + esc(b.errore.brano || '') + '</p>'
+        + '<p><i>Correzione: ' + esc(b.errore.correzione || '') + '</i></p>';
+      else if (b.workbook) body += '<p><b>Quaderno:</b></p><ul>' + (b.workbook || []).map(w =>
+        '<li>' + esc(w.q || '') + ' <i>(parole chiave: ' + esc(w.k || '') + ')</i></li>').join('') + '</ul>';
+      else if (b.img && /^data:image\//i.test(b.img.src || ''))
+        body += '<p><img alt="" style="max-width:100%" src="' + esc(b.img.src) + '"></p>';
     });
+    if (s.narration) body += '<p><i>Spiegazione:</i> ' + esc(s.narration) + '</p>';
     body += '</div>';
   });
   const w = window.open('', '_blank');
+  if (!w) { chipMsg('Il browser ha bloccato la finestra di stampa: consenti i popup per questa pagina.'); return; }
   const escTitle = escHtml(document.title);
   w.document.write('<html><head><title>' + escTitle + ' — versione stampabile</title><style>'
-    + 'body{font-family:Segoe UI,sans-serif;padding:30px;color:#111;max-width:820px;margin:auto}'
-    + 'h1{font-size:22px}h2{font-size:17px;margin:18px 0 6px;border-bottom:2px solid #3a55a0;padding-bottom:4px}'
-    + 'h3{font-size:15px}h4{font-size:14px}.sl{page-break-inside:avoid;margin-bottom:10px}'
-    + '.call{font-size:12px;color:#3a55a0;font-weight:700;text-transform:uppercase;letter-spacing:.05em}'
-    + 'blockquote{border-left:3px solid #999;margin:8px 0;padding:4px 12px;color:#333;font-style:italic}'
-    + 'td,th,li,p{font-size:13px;line-height:1.5}@media print{.noprint{display:none}}'
-    + '</style></head><body><h1>' + document.title + '</h1>' + body
+    + 'body{font-family:Segoe UI,system-ui,sans-serif;padding:34px 30px;color:#17233b;max-width:820px;margin:auto;line-height:1.55}'
+    + 'h1{font-size:24px;letter-spacing:-.02em;border-bottom:3px solid #e5566f;padding-bottom:10px}'
+    + 'h2{font-size:17px;margin:20px 0 6px;border-left:4px solid #e5566f;padding-left:10px}'
+    + 'h3{font-size:15px}h4{font-size:14px}.sl{page-break-inside:avoid;margin-bottom:12px}'
+    + '.call{display:inline-block;font-size:11px;color:#c22e4a;font-weight:700;text-transform:uppercase;letter-spacing:.08em;border:1px solid #f3b8c4;background:#fdf0f3;border-radius:999px;padding:3px 10px;margin-bottom:6px}'
+    + 'blockquote{border-left:3px solid #e5566f;margin:8px 0;padding:6px 14px;color:#3c4a66;font-style:italic;background:#fdf6f2}'
+    + 'td,th,li,p{font-size:13.5px;line-height:1.55}img{max-width:100%;border-radius:10px}'
+    + '.noprint button{background:linear-gradient(135deg,#e5566f,#ff8a3d);color:#fff;border:none;border-radius:10px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer}'
+    + '@media print{.noprint{display:none}body{padding:0}}'
+    + '</style></head><body><h1>' + escTitle + '</h1>' + body
     + '<p class="noprint"><button onclick="window.print()">Stampa / Salva come PDF</button></p>'
     + '<script>setTimeout(function(){window.print()},400)<\/script></body></html>');
   w.document.close();
@@ -2595,6 +2645,7 @@ document.addEventListener('keydown', e => {
     // In focus resta solo il percorso dell'attività: niente scorciatoie di
     // ricerca/esame; la navigazione resta limitata alle slide condivise.
     if (e.key === 'Escape') {
+      if (document.documentElement.classList.contains('calm')) vaiConcentrazione(false);
       const kb = _btn('kbd'); if (kb) kb.classList.remove('open');
       const nb = _btn('nmbox'); if (nb) nb.hidden = true;
     }
@@ -2660,6 +2711,9 @@ document.addEventListener('keydown', e => {
   else if ((e.key === 'n' || e.key === 'N') && !inField) {
     vaiProssimaAttivita();
   }
+  else if ((e.key === 'c' || e.key === 'C') && !inField) {
+    vaiConcentrazione();
+  }
   else if (e.key === 'u' || e.key === 'U') {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     e.preventDefault();
@@ -2667,9 +2721,10 @@ document.addEventListener('keydown', e => {
     if (box) { box.hidden = !box.hidden; const inp = _btn('nminput'); if (inp && !box.hidden) inp.focus(); }
   }
   else if (e.key === 'Escape') {
+    if (document.documentElement.classList.contains('calm')) vaiConcentrazione(false);
     const kb = _btn('kbd'); if (kb) kb.classList.remove('open');
     const ovb = _btn('ovbox'); if (ovb) ovb.hidden = true;
-    if (sbox) { sbox.classList.remove('open'); const r = _btn('sres'); if (r) r.innerHTML = ''; }
+    chiudiSearch();
     const nb = _btn('nmbox'); if (nb) nb.hidden = true;
   }
 });

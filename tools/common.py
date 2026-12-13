@@ -326,12 +326,29 @@ def write_report(out_dir, errs, stats, extra=None):
         err_html = "<p>VALIDAZIONE OK — nessun errore.</p>"
         stato = "✓ Lezione pronta"
     extra_html = f"<p>{esc(extra)}</p>" if extra else ""
-    html = f"""<!DOCTYPE html><html lang="it"><meta charset="utf-8">
-<title>Report — {esc(out_dir.name)}</title>
-<body style="font-family:sans-serif;max-width:720px;margin:2rem auto;background:#0d1420;color:#eaf1ff">
-<h1>{stato}</h1><h2>{esc(out_dir.name)}</h2>
-<table border="1" cellpadding="6">{rows}</table>
-<h3>Dettagli</h3>{err_html}{extra_html}
-<p>Apri <a href="index.html" style="color:#4f8cff">index.html</a> per vedere la lezione.</p>
-</body></html>"""
+    css = (
+        "body{font-family:'Segoe UI',system-ui,sans-serif;max-width:760px;margin:0 auto;"
+        "padding:28px 22px 48px;color:#17233b;background:#f4f6fc}"
+        ".top{border-bottom:3px solid #e5566f;padding-bottom:12px;margin-bottom:18px}"
+        ".top h1{font-size:23px;margin:0 0 4px}"
+        ".sub{margin:0;color:#5a6a8a;font-size:13px}"
+        "h2{font-size:16px;margin:22px 0 8px;border-left:4px solid #e5566f;padding-left:10px}"
+        "p,li{font-size:14px;line-height:1.55}"
+        "table{border-collapse:collapse;width:100%;background:#fff;border-radius:12px;"
+        "overflow:hidden;box-shadow:0 2px 12px rgba(28,50,95,.12)}"
+        "td{padding:8px 12px;font-size:13.5px;border-bottom:1px solid #e3e9f4}"
+        "td b{color:#c22e4a}"
+        "a{color:#c22e4a;font-weight:700}"
+        "@media print{body{background:#fff;padding:0}table{box-shadow:none}}"
+    )
+    html = ("<!DOCTYPE html><html lang=\"it\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            f"<title>Report — {esc(out_dir.name)}</title>"
+            "<style>" + css + "</style></head><body>"
+            f"<header class=\"top\"><h1>{stato}</h1>"
+            f"<p class=\"sub\">Lezione: {esc(out_dir.name)}</p></header>"
+            f"<table>{rows}</table>"
+            f"<h2>Dettagli</h2>{err_html}{extra_html}"
+            "<p>Apri <a href=\"index.html\">index.html</a> per vedere la lezione.</p>"
+            "</body></html>")
     write_text_atomic(out_dir / "report.html", html)

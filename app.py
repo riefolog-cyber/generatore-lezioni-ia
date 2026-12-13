@@ -39,6 +39,25 @@ class App:
         self.actions = {}          # nome -> bottone (per abilitarli/disabilitarli)
         root.title("Simulatore Mindsmith — GUI classica (usa il pannello web: python panel.py)")
         root.geometry("780x640")
+        root.minsize(640, 480)
+        # stessa livrea del pannello web (dark navy + accento rosa/arancio):
+        # le opzioni del database valgono per tutti i widget classici creati
+        # dopo, senza doverle ripetere widget per widget
+        root.configure(bg="#0d1628")
+        for _opt, _val in (
+            ("*Font", ("Segoe UI", 10)),
+            ("*background", "#0d1628"),
+            ("*foreground", "#eef3ff"),
+            ("*insertBackground", "#eef3ff"),
+            ("*activeBackground", "#18253c"),
+            ("*activeForeground", "#eef3ff"),
+            ("*selectBackground", "#e5566f"),
+            ("*selectForeground", "#fff7f4"),
+            ("*highlightBackground", "#2f4370"),
+            ("*highlightColor", "#2f4370"),
+            ("*Text.font", ("Consolas", 10)),   # il log resta da terminale
+        ):
+            root.option_add(_opt, _val)
 
         Label(root, text="1. Documento Word (.docx)").pack(anchor="w", padx=8)
         self.lb_docx = Listbox(root, selectmode=SINGLE, height=4)
@@ -66,7 +85,7 @@ class App:
 
         self.refresh()
         self.put("NOTA: GUI classica — il pannello web (python panel.py) ha più funzioni "
-                 "(profilo, voce, editor, HTML unico e trascrizione audio Whisper).\n")
+                 "(profilo, linguette, editor, HTML unico e trascrizione Whisper).\n")
         self.put("Pronto. 1) Verifica ambiente  2) Anteprima  3) Genera  4) Apri lezione.\n")
 
     # ------------------------------------------------------------ UI

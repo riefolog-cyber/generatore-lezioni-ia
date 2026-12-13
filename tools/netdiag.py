@@ -48,8 +48,10 @@ def configured_ip():
         fisso = str(load_config().get("lan_ip_fisso") or "").strip()
     except Exception:
         fisso = ""
-    import re
-    if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", fisso or ""):
+    try:
+        import ipaddress
+        ipaddress.IPv4Address(fisso)
+    except Exception:
         fisso = ""
     return fisso, lan_ips()
 

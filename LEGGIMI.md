@@ -118,7 +118,13 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
   cambia slide anche con uno **swipe orizzontale** sullo stage (mai sopra
   pulsanti o controlli trascinabili, dove il gesto serve a loro).
   **Prossima attività** (menu ☰ o tasto **N**): salta alla prima attività non
-  ancora svolta dopo la slide corrente.
+  ancora svolta dopo la slide corrente. **Concentrazione** (menu ☰ o tasto
+  **C**, Esc per uscire): nasconde intestazione, mappa e navigazione per
+  leggere/proiettare a tutto schermo slide; resta la barra di avanzamento.
+  Non si attiva in esame (timer visibile) né in BES/DSA. La **stampa/PDF** della lezione
+  include ora anche narrazione (Spiegazione), abbinamenti, scenari,
+  trova-l'errore, quaderno e foto: prima quei blocchi sparivano dalla
+  versione cartacea senza avviso.
   **Segnalibri "da rivedere"** (tasto S): il dot della slide riceve
   un segnalino 🔖 persistente. **Ricerca nella lezione** (tasto F o 🔍):
   salta subito alla slide che contiene il testo cercato. Guida completa
@@ -139,7 +145,13 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
   versione giusta, niente più pagine bianche da cache.
 - **Hub multi-lezione**: con più lezioni generate, il server apre una pagina
   indice da cui scegliere quale lezione avviare, con campo di ricerca per
-  filtrare l'elenco mentre si scrive.
+  filtrare l'elenco mentre si scrive. Le lezioni più recenti stanno in cima
+  (data di aggiornamento nel titolo della scheda; il nome mostrato è il
+  titolo vero della lezione, non quello della cartella), con icona del marchio
+  nella scheda del browser — stessa favicon su hub, pannello e lezioni.
+  Anche le pagine di errore
+  (404 e simili) sono in livrea, con ritorno all'elenco — mai la pagina viola
+  di fabbrica del server.
 - **Self-test**: `python tools/selftest.py` verifica in un colpo solo file,
   dati, server e rendering headless (zero errori JS).
 - **File unico "HTML singolo"**: con `python new_lesson.py build <file> --single`
@@ -162,6 +174,7 @@ panel.py             pannello di controllo web: upload materiale (solo upload,
                       editor slide, genera da file/link, coda job, log live,
                       apre le lezioni
 app.py               GUI: verifica, anteprima, genera, apri, esporta
+                     (tema scuro in livrea col pannello web)
 new_lesson.py        pipeline: watch | build | preview
 start_lesson.py      server locale con porta libera (8341-8350);
                      senza argomenti serve la prima lezione, con più
@@ -272,7 +285,11 @@ tools/               common, player_template (player autogenerato),
   Tutte le risposte (pannello, lezioni, hub) portano anche
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` e
   `X-Frame-Options: DENY`: le pagine non si possono incapsulare in un iframe
-  esterno. Nel pannello non ci sono più gestori inline (`onclick` nell'HTML):
+  esterno. Il CSV del report di classe (`tools/class_report.py`) neutralizza
+  anche le celle che iniziano con `=`/`+`/`-`/`@`: un nome studente non può
+  diventare una formula quando il docente apre il file in Excel (stessa
+  neutralizzazione nelle celle per-slide dell'export del player). Nel pannello
+  non ci sono più gestori inline (`onclick` nell'HTML):
   le azioni delle righe viaggiano come `data-act`/`data-name`, così un nome
   file con apostrofo (`l'acqua.docx`) non rompe più i bottoni Genera/Modifica.
   Anche i dialoghi del pannello (conferme, PIN, rinomina, editor) e l'avvio

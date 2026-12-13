@@ -657,8 +657,9 @@ button:active:not(:disabled) { transform: scale(.97); }
 #sres { max-height: 44vh; overflow: auto; }
 #sres button { display: block; width: 100%; text-align: left; border: none; border-radius: 0;
   background: transparent; color: var(--text); padding: 10px 14px; cursor: pointer;
-  font: inherit; font-size: 13.5px; border-bottom: 1px solid var(--hair); }
-#sres button:hover { background: var(--wash); }
+  font: inherit; font-size: 13.5px; border-bottom: 1px solid var(--hair);
+  border-left: 3px solid transparent; }
+#sres button:hover { background: var(--wash); border-left-color: var(--accent); }
 #sres .nores { padding: 12px 14px; color: var(--ink2); font-size: 13px; }
 
 /* ------------------------------------------------ 16 · guida tastiera */
@@ -1001,6 +1002,18 @@ nav button { padding: 6px 14px; }
   from { opacity: 0; transform: translateY(18px) scale(.99); }
   to   { opacity: 1; transform: none; }
 }
+/* direzionali: render() assegna animationName slideInF/B a ogni avanti/
+   indietro, ma questi keyframes NON esistevano — l'animazione impostata via
+   JS puntava nel vuoto e in pratica non scattava mai (solo l'ingresso, con
+   slideIn, si animava). La direzione ora e' reale: avanti entra da destra. */
+@keyframes slideInF {
+  from { opacity: 0; transform: translateX(34px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes slideInB {
+  from { opacity: 0; transform: translateX(-34px); }
+  to   { opacity: 1; transform: none; }
+}
 @keyframes rise {
   from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: none; }
@@ -1263,3 +1276,44 @@ body.actstage::before { filter: brightness(.5) saturate(.65); }
 @media print {
   #cfbox { display: none !important; }
 }
+
+/* ------------------------------------------------ 37 · concentrazione
+   Proiezione/lettura: header, mappa e navigazione spariscono; restano la
+   barra di avanzamento e la pillola Esci. visibility oltre a opacity:
+   con sola opacity i bottoni invisibili resterebbero da Tab. */
+header, nav, #map { transition: opacity .3s ease, visibility .3s, background .3s ease, border-color .3s ease; }
+html.calm header, html.calm #map, html.calm nav {
+  opacity: 0; visibility: hidden; pointer-events: none; }
+#btnCalmExit { position: fixed; z-index: 96;
+  top: calc(10px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right));
+  border: 1px solid var(--hair2); background: var(--d0); color: var(--text);
+  border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 13px; font-weight: 700;
+  cursor: pointer; box-shadow: var(--shadow-2); animation: rise .18s both; }
+#btnCalmExit:hover { border-color: var(--wash2); }
+@media print { #btnCalmExit { display: none !important; } }
+
+/* ------------------------------------------------ 38 · accessibilita' di sistema
+   Forced-colors (Temi a contrasto elevato di Windows): i testi a gradiente
+   (background-clip + fill trasparente) rischiavano di svanire, perche' il
+   UA forza gli sfondi a transparent. Qui si torna a testo pieno CanvasText
+   e via ombre/sfini decorativi. Reduced-transparency: niente blur. */
+@media (forced-colors: active) {
+  header h1, #slide h1, #slide h2, .sumcard .big {
+    background: none !important; color: CanvasText !important;
+    -webkit-text-fill-color: CanvasText !important; }
+  #slide, .opt, .vfbtn, .match .chip, .seqchip, .hbtn, .hchip, nav button,
+  .btn, .cfcard, .ovtile, .sumcard { box-shadow: none !important; }
+  body::before, body::after { display: none !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  header, nav, #ovbox, #cfbox, .cmpmenu {
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+    background: var(--d0) !important; }
+}
+
+/* ------------------------------------------------ 39 · senza JavaScript
+   Senza JS il player non puo' renderizzare: almeno si spiega il perche'
+   invece di mostrare un foglio vuoto. */
+.noscript-msg { margin: 24px 0; padding: 18px 20px; border: 1px solid var(--hair2);
+  border-radius: var(--r-lg); background: var(--d-1); color: var(--text);
+  font-size: 15px; line-height: 1.6; text-align: center; }

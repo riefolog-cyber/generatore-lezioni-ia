@@ -9,10 +9,12 @@ import gzip
 import html
 import http.server
 import io
+import json
 import os
 import re
 import socket
 import sys
+import time
 import urllib.parse
 import webbrowser
 from pathlib import Path
@@ -149,6 +151,34 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Content-Encoding", "gzip")
             self.send_header("Vary", "Accept-Encoding")
         super().end_headers()
+
+    def send_error(self, code, message=None, explain=None):
+        """Pagina di errore in livrea (mai la pagina di fabbrica dello stdlib,
+        viola e in inglese): stesso foglio dell'hub, un solo sorgente di
+        stile. Vale per lezioni, hub e — per ereditarieta' — pannello."""
+        try:
+            # lo stdlib passa il suo motivo inglese come messaggio esplicito
+            # ("File not found"): per i codici in mappa vince l'italiano,
+            # i nostri messaggi (gia' italiani) restano intatti
+            _msg = str(message or "")
+            _it = _ERROR_IT.get(code)
+            _en = ("file not found", "not found", "forbidden", "bad request",
+                   "unsupported method", "internal server error",
+                   "range not satisfiable", "request range")
+            if _it and (not _msg or _msg.strip().lower().startswith(_en)):
+                reason = _it
+            else:
+                reason = _msg or self.responses.get(code, ("Errore",))[0]
+        except Exception:
+            reason = "Errore"
+        reason = reason.replace("\r", " ").replace("\n", " ")
+        body = _error_page(code, reason).encode("utf-8")
+        self.send_response(code, reason)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def send_head(self):
         """Comprime i tipi testuali se il client accetta gzip.
@@ -313,6 +343,32 @@ def _is_safe_request_path(path, allowed_names):
 _HUB_CSS_FILE = Path(__file__).resolve().parent / "tools" / "hub.css"
 
 
+# Motivi italiani per i codici che lo stdlib segnala da solo (file mancante,
+# metodo non supportato): senza, la riga del titolo uscirebbe in inglese.
+_ERROR_IT = {
+    400: "Richiesta non valida",
+    403: "Accesso negato",
+    404: "Pagina non trovata",
+    416: "Intervallo non soddisfacibile",
+    500: "Errore del server",
+    501: "Metodo non supportato",
+}
+
+
+def _error_page(code, reason):
+    """Pagina di errore in livrea dell'hub (usata da send_error)."""
+    titolo = f"{code} — {html.escape(str(reason))}"
+    return ("<!DOCTYPE html><html lang=\"it\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            f"<title>{titolo} · Lezioni</title><style>"
+            + _hub_css()
+            + "</style></head><body>"
+            '<div class="grid"><p class="empty">'
+            f"<b>{titolo}</b><br>La pagina richiesta non è disponibile.<br>"
+            '<a class="op" href="/">Torna all\'elenco delle lezioni →</a>'
+            "</p></div></body></html>")
+
+
 def _hub_css():
     """Stili della pagina indice.
 
@@ -327,24 +383,60 @@ def _hub_css():
         return "body{font-family:system-ui,sans-serif}"
 
 
+def _titolo_lezione(p):
+    """Titolo leggibile per l'hub: il campo `titolo` in testa a lesson-data.js
+    (bastano i primi 64KB), con ripiego sullo slug della cartella. Gli
+    studenti vedono "Il sistema solare", non "IL_SISTEMA_SOLARE_lesson"."""
+    try:
+        with open(p / "lesson-data.js", encoding="utf-8", errors="replace") as f:
+            testa = f.read(65536)
+        m = re.search(r'"titolo"\s*:\s*"((?:[^"\\]|\\.)*)"', testa)
+        if m:
+            titolo = json.loads('"' + m.group(1) + '"').strip()
+            if titolo:
+                return titolo[:120]
+    except Exception:
+        pass
+    return p.name.replace("_lesson", "").replace("_", " ")
+
+
 def _hub_page():
     """Pagina indice che elenca tutte le lezioni disponibili (solo quelle,
     nient'altro del progetto è esposto)."""
     lessons = list_lessons()
-    items = "".join(
-        f'<a class="card" href="/{html.escape(l.name)}/index.html">'
-        f'<span class="ic">🎓</span><span class="nm">{html.escape(l.name.replace("_lesson", ""))}</span>'
-        f'<span class="op">Apri →</span></a>'
-        for l in lessons)
+    # le piu' recenti in cima: chi apre l'hub in classe cerca l'ultima lezione,
+    # non una in ordine alfabetico. L'ordinamento e' solo di presentazione:
+    # list_lessons()/list_lesson_dirs() restano stabili per API e pannello.
+    def _recente(p):
+        try:
+            return (p / "index.html").stat().st_mtime
+        except OSError:
+            return 0
+    lessons.sort(key=_recente, reverse=True)
+    parti = []
+    for l in lessons:
+        try:
+            quando = time.strftime("%d/%m/%Y", time.localtime(_recente(l)))
+        except (OSError, ValueError):
+            quando = ""
+        titolo = f' title="Aggiornata il {quando}"' if quando else ""
+        parti.append(
+            f'<a class="card"{titolo} href="/{html.escape(l.name)}/index.html">'
+            f'<span class="ic">🎓</span><span class="nm">{html.escape(_titolo_lezione(l))}</span>'
+            f'<span class="op">Apri →</span></a>')
+    items = "".join(parti)
+    sottotitolo = (f"{len(lessons)} lezioni · scegli la lezione da aprire"
+                   if lessons else "Scegli la lezione da aprire")
     if not items:
         items = '<p class="empty">Nessuna lezione generata: lancia AVVIA.bat per crearne una.</p>'
     return ("<!DOCTYPE html><html lang=\"it\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">"
             "<meta name=\"theme-color\" content=\"#0d1628\">"
+            "<link rel=\"icon\" href=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23e5566f' d='M12 1.6c.9 5.1 3.4 7.6 8.5 8.5-5.1.9-7.6 3.4-8.5 8.5-.9-5.1-3.4-7.6-8.5-8.5C9.8 3.4 11.1 6.7 12 1.6z'/></svg>\">"
             "<title>Lezioni disponibili</title><style>"
             + _hub_css()
             + "</style></head><body>"
-            '<h1>🎓 Lezioni disponibili</h1><div class="sub">Scegli la lezione da aprire</div>'
+            f'<h1>🎓 Lezioni disponibili</h1><div class="sub">{html.escape(sottotitolo)}</div>'
             '<input class="search" id="hubq" type="search" autocomplete="off" '
             'placeholder="Cerca una lezione…" aria-label="Cerca una lezione">'
             f'<div class="grid">{items}</div>'

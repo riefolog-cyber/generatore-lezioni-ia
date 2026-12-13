@@ -23,11 +23,21 @@ from common import load_config  # noqa: E402
 ok = True
 avvisi = 0
 
+# Colore solo su terminale vero: in pipe/log i codici ANSI sarebbero spazzatura
+# (e NO_COLOR e' lo standard per disabilitarli a mano). Il codice avvolge
+# l'intera riga, cosi' i testi restano contigui per chi li cerca.
+_color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
+def _c(code, s):
+    return f"\033[{code}m{s}\033[0m" if _color else s
+
 
 def bloccante(label, cond, hint=""):
     """✗ = manca qualcosa senza cui non si può generare (exit 1)."""
     global ok
-    print(("✓ " if cond else "✗ ") + label + ("" if cond else f"  → {hint}"))
+    riga = ("✓ " if cond else "✗ ") + label + ("" if cond else f"  → {hint}")
+    print(_c("32" if cond else "31", riga))
     if not cond:
         ok = False
 
@@ -35,12 +45,13 @@ def bloccante(label, cond, hint=""):
 def avviso(label, cond, hint=""):
     """○ = qualità/extra ridotti, ma il flusso continua."""
     global avvisi
-    print(("✓ " if cond else "○ ") + label + ("" if cond else f"  → {hint}"))
+    riga = ("✓ " if cond else "○ ") + label + ("" if cond else f"  → {hint}")
+    print(_c("32" if cond else "33", riga))
     if not cond:
         avvisi += 1
 
 
-print("=== Controllo ambiente ===")
+print(_c("1", "=== Controllo ambiente ==="))
 print(f"Python: {sys.version.split()[0]}")
 bloccante("Python >= 3.10", sys.version_info >= (3, 10))
 
@@ -124,14 +135,16 @@ try:
 except Exception:
     reachable = False
     _ids = []
-print(("✓ 9router raggiungibile" if reachable else
-       "○ 9router non raggiungibile: verrà avviato in automatico quando "
-       "serve (build, anteprima, osservazione cartella)"))
+_msg9 = ("✓ 9router raggiungibile" if reachable else
+         "○ 9router non raggiungibile: verrà avviato in automatico quando "
+         "serve (build, anteprima, osservazione cartella)")
+print(_c("32" if reachable else "33", _msg9))
 if reachable and cfg.get("llm_model"):
     avviso(f"Modello 9router configurato: {cfg['llm_model']}", cfg["llm_model"] in _ids,
            "modello non tra quelli di 9router: controlla llm_model in config.json")
 
-print("=== " + ("PRONTO" if ok else "MANCA QUALCOSA DI ESSENZIALE — vedi sopra") + " ===")
+print(_c("1;35" if ok else "1;31",
+         "=== " + ("PRONTO" if ok else "MANCA QUALCOSA DI ESSENZIALE — vedi sopra") + " ==="))
 if avvisi:
     print(f"({avvisi} avviso/i non bloccanti: la qualità può essere ridotta, ma si può procedere)")
 sys.exit(0 if ok else 1)
