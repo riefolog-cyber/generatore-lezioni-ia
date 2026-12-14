@@ -1317,3 +1317,14 @@ html.calm header, html.calm #map, html.calm nav {
 .noscript-msg { margin: 24px 0; padding: 18px 20px; border: 1px solid var(--hair2);
   border-radius: var(--r-lg); background: var(--d-1); color: var(--text);
   font-size: 15px; line-height: 1.6; text-align: center; }
+
+/* ------------------------------------------------ 40 · avviso di ripresa
+   Prima era un inline style scuro fisso (#1d2b45) con bottoni senza classi:
+   su tema chiaro/contrasto spiccava come un corpo estraneo. Ora token. */
+.resume-bar { position: fixed; bottom: 74px; left: 0; right: 0; margin-inline: auto;
+  width: fit-content; max-width: calc(100vw - 24px); z-index: 60;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
+  background: var(--d0); color: var(--text); border: 1px solid var(--hair2);
+  border-radius: var(--r-lg); padding: 10px 14px; font-size: 14px;
+  box-shadow: var(--shadow-2); animation: rise .25s both; }
+@media print { .resume-bar { display: none !important; } }

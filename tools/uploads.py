@@ -28,6 +28,13 @@ def save_upload(base, raw_name, data, supported_ext, max_bytes):
             f"Formato non supportato ({Path(safe).suffix or 'nessuna estensione'}): "
             "usa .docx, .pdf, .pptx, .epub, .txt, .md, .html, .mp3, .m4a, .wav "
             "o immagini .png/.jpg/.webp/.gif.")
+    # Il pannello serve i soli export con questo suffisso dalla propria
+    # origine: un HTML caricato come materiale non deve poter prendere il loro
+    # posto (stessa origine = accesso alle API locali).
+    if safe.lower().endswith("_singola.html"):
+        raise ValueError(
+            "Nome non consentito: il suffisso «_singola.html» è riservato "
+            "agli export del pannello.")
     if not data:
         raise ValueError("Il file ricevuto è vuoto.")
     if len(data) > max_bytes:

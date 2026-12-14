@@ -47,6 +47,7 @@
       <button type="button" role="tab" id="tabFile" aria-controls="panelFile" aria-selected="true">Da file</button>
       <button type="button" role="tab" id="tabLink" aria-controls="panelLink" aria-selected="false" tabindex="-1">Da link</button>
       <button type="button" role="tab" id="tabText" aria-controls="panelText" aria-selected="false" tabindex="-1">Da testo</button>
+      <button type="button" role="tab" id="tabTopic" aria-controls="panelTopic" aria-selected="false" tabindex="-1">Da argomento</button>
     </div>
     <div class="genpanel" id="panelFile" role="tabpanel" aria-labelledby="tabFile">
     <div class="upzone" id="upzone" role="group" aria-label="Zona di caricamento: trascina qui i file oppure usa il pulsante Sfoglia"
@@ -87,6 +88,25 @@
     </div>
     <div class="uprow"><button class="primary" id="btnText" type="button">Genera da testo</button></div>
     </div>
+    <div class="genpanel" id="panelTopic" role="tabpanel" aria-labelledby="tabTopic" hidden>
+    <div class="urlrow">
+      <textarea id="topicText" rows="3" maxlength="2000" class="grow"
+        placeholder="Descrivi l'argomento: tema, livello degli studenti, focus ed esempi desiderati…&#10;es. Il ciclo dell'acqua per ragazzi di 11 anni, con esperimenti semplici da descrivere"></textarea>
+    </div>
+    <div class="topic-chips">
+      <button type="button" class="mini ghost topic-chip" data-topic="Il ciclo dell’acqua per ragazzi di 11 anni, con esperimenti semplici da descrivere">Il ciclo dell’acqua</button>
+      <button type="button" class="mini ghost topic-chip" data-topic="Le frazioni per la quinta elementare: metà, quarti e confronti, con esempi concreti come pizza e cioccolata">Le frazioni</button>
+      <button type="button" class="mini ghost topic-chip" data-topic="La rivoluzione francese in breve: cause, fasi principali e conseguenze, linguaggio adatto a studenti di 14 anni">Rivoluzione francese</button>
+    </div>
+    <div class="upmsg" style="font-size:12px;margin-top:8px">
+      Non serve materiale di partenza: il modello espande la descrizione in
+      un testo di studio e da lì costruisce moduli e attività, come dagli altri metodi.
+      Ctrl+Invio nel campo genera direttamente.
+    </div>
+    <div class="upmsg" style="font-size:11px;text-align:right"><span id="topicCount">0/2000</span></div>
+    <div class="upmsg" id="topicMsg" hidden></div>
+    <div class="uprow"><button class="primary" id="btnTopic" type="button">Genera dall'argomento</button></div>
+    </div>
     <div class="opts">
       <label>Durata <select id="profDurata">
         <option value="breve">Breve (3-4 moduli)</option>
@@ -125,7 +145,7 @@
   <div class="card area-lez">
     <h2><span class="step">3</span> Lezioni generate</h2>
     <div class="urlrow" style="margin-bottom:8px">
-      <input id="lessonSearch" placeholder="Cerca una lezione…">
+      <input id="lessonSearch" placeholder="Cerca una lezione…" aria-label="Cerca una lezione">
     </div>
     <div id="lessons"></div>
     <details style="margin-top:12px">
@@ -165,7 +185,10 @@
               title="Copia il log negli appunti (per incollarlo nel messaggio di assistenza)">Copia log</button>
       <button class="mini ghost" id="btnCancelQ" type="button" hidden>Svuota coda</button>
       <button class="mini ghost" id="btnCancelJob" type="button" hidden>⏹ Annulla trascrizione</button></h2>
-    <pre id="log" title="Il log si aggiorna da solo: le ultime righe sono in fondo">Il log apparirà qui durante la generazione…</pre>
+    <div class="logwrap">
+      <pre id="log" title="Il log si aggiorna da solo: le ultime righe sono in fondo">Il log apparirà qui durante la generazione…</pre>
+      <button class="mini ghost logbottom" id="btnLogBottom" type="button" hidden>Vai in fondo ↓</button>
+    </div>
   </div>
 
   <div class="card area-sh">
@@ -203,7 +226,7 @@
   <div id="focusOv" hidden role="dialog" aria-modal="true" aria-label="Scegli la lezione da mostrare">
     <div class="fbox">
       <h3>Lezione da far vedere agli alunni</h3>
-      <input id="focusSearch" type="search" autocomplete="off"
+      <input id="focusSearch" type="search" autocomplete="off" aria-label="Cerca una lezione da mostrare"
              placeholder="Cerca fra le tue lezioni…">
       <div id="focusList"><div class="fempty">Caricamento lezioni…</div></div>
       <img id="focusQr" hidden tabindex="0" role="button"

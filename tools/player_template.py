@@ -130,8 +130,14 @@ def _esc(s):
     return html.escape(s or '', quote=True)
 
 
+# Da incrementare quando cambiano l'HTML qui sotto o il service worker:
+# non finiscono in _js()/_css(), ma devono invalidare le cache delle lezioni
+# già generate (il nome della cache porta l'impronta del player).
+SHELL_VERSION = "52"
+
+
 def player_version():
-    """Impronta del player (JS + CSS + temi): cambia a ogni modifica del template.
+    """Impronta del player (JS + CSS + temi + shell): cambia a ogni modifica.
 
     Serve al service worker: il nome della cache porta questo numero, quindi a
     ogni aggiornamento del player la vecchia cache viene eliminata invece di
@@ -149,6 +155,7 @@ def player_version():
         h.update(repr(THEMES).encode('utf-8'))
         h.update(_css(dict(THEMES['dark'], accent='#808080', accent2='#808080',
                            accentink='#ffffff')).encode('utf-8'))
+        h.update(SHELL_VERSION.encode('utf-8'))
         _PLAYER_VERSION = h.hexdigest()[:8]
     return _PLAYER_VERSION
 
@@ -204,15 +211,20 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
     a parte dalla pipeline."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    t = dict(THEMES.get(tema, THEMES['dark']))
+    # Un tema sconosciuto (CLI, config scritta a mano) non deve finire
+    # nell'attributo data-theme: il CSS userebbe il blocco scuro mentre
+    # manifest e tema-color racconterebbero un'altra storia.
+    tema = tema if tema in THEMES else 'dark'
+    t = dict(THEMES[tema])
     t['accent'], t['accent2'], t['accentink'] = _accent_from_title(titolo)
+    colore_tema = '#eef2fb' if tema == 'light' else '#0b111d'
     html = f"""<!DOCTYPE html>
 <html lang="it" data-theme="{_esc(tema)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{_esc(titolo)}</title>
-<meta name="theme-color" content="#0b111d">
+<meta name="theme-color" content="{colore_tema}">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23e5566f' d='M12 1.6c.9 5.1 3.4 7.6 8.5 8.5-5.1.9-7.6 3.4-8.5 8.5-.9-5.1-3.4-7.6-8.5-8.5C9.8 3.4 11.1 6.7 12 1.6z'/></svg>">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="{_esc(titolo[:12])}">
@@ -260,7 +272,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
   </div>
 </header>
 <div id="sbox">
-  <input id="sinput" type="text" placeholder="Cerca nella lezione…" autocomplete="off">
+  <input id="sinput" type="text" placeholder="Cerca nella lezione…" autocomplete="off" aria-label="Cerca nella lezione">
   <div id="sres"></div>
 </div>
 <div id="nmbox" hidden role="group" aria-label="Nome per il report dei risultati">
@@ -322,40 +334,54 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
     write_text_atomic(out_dir / 'main.js', _js())
     # PWA offline: manifest + service worker (cachizza la lezione aperta)
     try:
-        _mc = '#eef2fb' if tema == 'light' else '#0b111d'
         write_text_atomic(out_dir / 'manifest.json',
             '{"name": %s, "short_name": %s, "display": "standalone", '
             '"start_url": "./index.html", "background_color": "%s", '
             '"theme_color": "%s"}'
-            % (json.dumps(titolo), json.dumps(titolo[:12]), _mc, _mc))
-        # NB: il nome della cache porta l'impronta del player e quella della
-        # lezione, così (a) a ogni aggiornamento del player la cache vecchia
+            % (json.dumps(titolo), json.dumps(titolo[:12]),
+               colore_tema, colore_tema))
+        # NB: il nome della cache porta l'impronta della lezione e quella del
+        # player, così (a) a ogni aggiornamento del player la cache vecchia
         # viene eliminata, (b) due lezioni non condividono lo stesso bucket.
+        # L'id della lezione sta anche all'inizio del nome: l'activate può
+        # riconoscere e cancellare le sole cache vecchie di QUESTA lezione.
+        # Prima cancellava tutte le cache dell'origine: aprire la lezione B
+        # buttava via quella offline appena scaricata della lezione A.
         # Soprattutto: la strategia è NETWORK-FIRST, quindi il service worker
         # non può continuare a servire un index.html precedente annullando
         # bust_cache(); la cache serve solo da ripiego quando la rete (o il
         # server locale) non risponde.
-        cache_name = "lesson-%s-%s" % (
-            player_version(),
-            hashlib.sha1((titolo or "lezione").encode("utf-8")).hexdigest()[:8])
+        lesson_id = hashlib.sha1((titolo or "lezione").encode("utf-8")).hexdigest()[:8]
+        cache_name = "lesson-%s-%s" % (lesson_id, player_version())
+        cache_prefix = "lesson-%s-" % lesson_id
         write_text_atomic(out_dir / 'sw.js',
-            "const C=%s;\n" % json.dumps(cache_name)
+            "const C=%s,P=%s,I=%s;\n" % (
+                json.dumps(cache_name), json.dumps(cache_prefix), json.dumps(lesson_id))
             + "self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll("
-            "['./index.html','./main.css','./main.js','./lesson-data.js']).catch(()=>{}))"
+            "['./index.html','./main.css','./main.js','./lesson-data.js','./manifest.json'])"
+            ".catch(()=>{}))"
             ".then(()=>self.skipWaiting()));});\n"
-            # elimina TUTTE le cache che non sono quella corrente
+            # solo le cache di questa lezione, nel formato nuovo (prefisso) o
+            # vecchio (`lesson-<player>-<id>`, riconosciuto dal suffisso).
             "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all("
-            "ks.filter(k=>k!==C).map(k=>caches.delete(k)))));self.clients.claim();});\n"
+            "ks.filter(k=>k!==C&&k.indexOf('lesson-')===0&&(k.indexOf(P)===0"
+            "||k.slice(-9)==='-'+I)).map(k=>caches.delete(k)))));self.clients.claim();});\n"
             # network-first: la rete (o il server) ha la precedenza, la cache
             # è il ripiego offline. ignoreSearch matcha './main.js?v=<hash>'
             # con la voce precaricata './main.js'.
+            # Il ripiego è scritto con un `if` esplicito: `r||cond?A:B`
+            # significa `(r||cond)?A:B`, quindi anche un CSS trovato in cache
+            # veniva sostituito da index.html, e offline il player restava
+            # senza stile e senza script.
             "self.addEventListener('fetch',e=>{const req=e.request; if(req.method!=='GET') return;\n"
             "const same=new URL(req.url).origin===self.location.origin; if(!same) return;\n"
             "e.respondWith(fetch(req).then(res=>{if(res&&res.ok&&res.type==='basic'){"
             "const copy=res.clone();caches.open(C).then(c=>c.put(req,copy)).catch(()=>{});} return res;})"
-            ".catch(()=>caches.match(req,{ignoreSearch:true})"
-            ".then(r=>r||req.mode==='navigate'?caches.match('./index.html',{ignoreSearch:true})"
-            ":Response.error())));});\n")
+            ".catch(()=>caches.match(req,{ignoreSearch:true}).then(r=>{\n"
+            "if(r) return r;\n"
+            "return req.mode==='navigate'"
+            "?caches.match('./index.html',{ignoreSearch:true}):Response.error();\n"
+            "})));});\n")
     except OSError:
         pass
 

@@ -291,7 +291,11 @@ def test_player_classroom_modes_and_service_worker(tmp_path):
     assert "const C=" in sw and "caches.open" in sw
     assert "lesson-v4" not in sw
     assert "ignoreSearch:true" in sw          # i ?v=<hash> matchano la precache
-    assert "ks.filter(k=>k!==C)" in sw        # activate elimina le cache vecchie
+    # activate elimina solo le cache vecchie della stessa lezione: prima una
+    # lezione appena aperta cancellava anche la cache offline delle altre.
+    assert "ks.filter(k=>k!==C&&k.indexOf('lesson-')===0" in sw
+    assert "k.indexOf(P)===0" in sw and "k.slice(-9)==='-'+I" in sw
+    assert "'./manifest.json'" in sw          # precache anche il manifest PWA
     assert "fetch(req).then" in sw            # strategia network-first
     assert "self.skipWaiting()" in sw
 

@@ -739,7 +739,7 @@ class PanelHandler(_RangeHandler):
             expected, str(self.headers.get("X-Teacher-Pin") or "").strip())
 
     def _genera_e_verifica(self, src, force, bozza, single, profilo,
-                           text=None, title=None):
+                           text=None, title=None, topic=None):
         """Genera e SOLO allora riesce.
 
         `build_from_source` restituisce `(None, False)` quando il lock
@@ -753,7 +753,11 @@ class PanelHandler(_RangeHandler):
         nulla fosse stato scritto. Meglio un errore esplicito e azionabile.
         """
         import new_lesson
-        if text is not None:
+        if topic is not None:
+            out, ok = new_lesson.build_from_topic(topic, force=force,
+                                                  bozza=bozza, single=single,
+                                                  profilo=profilo)
+        elif text is not None:
             out, ok = new_lesson.build_from_text(text, title=title, force=force,
                                                   bozza=bozza, single=single,
                                                   profilo=profilo)
@@ -1360,6 +1364,31 @@ class PanelHandler(_RangeHandler):
 
     def _post_build_text(self):
         return self._start_text()
+
+    def _post_build_topic(self):
+        return self._start_topic()
+
+    def _start_topic(self):
+        from common import normalize_profilo
+        data = self._read_json_body()
+        topic = str(data.get("topic") or "").strip()
+        if len(topic) < 10:
+            raise ValueError("Descrizione troppo breve (min 10 caratteri): "
+                             "aggiungi argomento, livello o focus desiderato.")
+        if len(topic) > 2000:
+            topic = topic[:2000]
+        force = bool(data.get("force"))
+        bozza = bool(data.get("bozza"))
+        single = bool(data.get("single"))
+        profilo = normalize_profilo(data.get("profilo") or {})
+        started, queued = start_job(
+            lambda: self._genera_e_verifica(None, force, bozza, single, profilo,
+                                            topic=topic),
+            "argomento", topic[:60])
+        if not started:
+            self._json({"started": False, "reason": "Coda piena (5 job): attendi la fine."}, 409)
+            return
+        self._json({"started": True, "queued": queued})
 
     def _post_move_slide(self):
         return self._move_slide()

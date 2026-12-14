@@ -14,12 +14,20 @@ import os
 import re
 import socket
 import sys
+import threading
 import time
 import urllib.parse
 import webbrowser
+from collections import OrderedDict
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
+
+
+def _c(code, s):
+    """Colore ANSI solo su terminale vero (come check_env/avvia/selftest)."""
+    on = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    return f"\033[{code}m{s}\033[0m" if on else s
 
 try:
     sys.path.insert(0, str(BASE / "tools"))
@@ -49,18 +57,65 @@ def list_lessons():
     return [p for p in list_lesson_dirs() if (p / "lesson-data.js").is_file()]
 
 
-def find_port(start=DEFAULT_PORT, tries=10):
+def find_port(start=DEFAULT_PORT, tries=10, host="127.0.0.1"):
     """Prima porta libera tra `start` e `start + tries`, provando a legarla
     davvero (bind): un semplice test di connessione può dare falsi positivi.
     Ritorna None se non c'è nessuna porta disponibile."""
     for port in range(start, start + tries):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             try:
-                s.bind(("127.0.0.1", port))
+                s.bind((host, port))
                 return port
             except OSError:
                 continue
     return None
+
+
+# ------------------------------------------------------------ gzip in cache
+# La compressione era rifatta a ogni richiesta: con 30 tablet in classe lo
+# stesso main.js veniva compresso 30 volte, e anche le rivalidazioni (304)
+# pagavano il prezzo della compressione prima di scoprire che il file non era
+# cambiato. La chiave include mtime_ns e dimensione, quindi una lezione
+# rigenerata invalida da sola le voci vecchie; il tetto evita di tenere in RAM
+# tutto il catalogo.
+_GZ_CACHE = OrderedDict()
+_GZ_LOCK = threading.Lock()
+_GZ_MAX_BYTES = 8 * 1024 * 1024
+_GZ_MAX_ENTRIES = 64
+
+
+def _gzip_cached(path):
+    """Byte gzip del file, riusando il risultato se il file non è cambiato."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    key = (os.path.normcase(os.path.abspath(path)), st.st_mtime_ns, st.st_size)
+    with _GZ_LOCK:
+        cached = _GZ_CACHE.get(key)
+        if cached is not None:
+            _GZ_CACHE.move_to_end(key)
+            return cached
+    try:
+        with open(path, "rb") as f:
+            body = f.read()
+        buf = io.BytesIO()
+        with gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=6, mtime=0) as gz:
+            gz.write(body)
+        payload = buf.getvalue()
+    except OSError:
+        return None
+    # su file piccoli il gzip può essere più grande: non serve
+    if len(payload) >= len(body):
+        return None
+    with _GZ_LOCK:
+        _GZ_CACHE[key] = payload
+        _GZ_CACHE.move_to_end(key)
+        totale = sum(len(v) for v in _GZ_CACHE.values())
+        while len(_GZ_CACHE) > _GZ_MAX_ENTRIES or totale > _GZ_MAX_BYTES:
+            _, vecchio = _GZ_CACHE.popitem(last=False)
+            totale -= len(vecchio)
+    return payload
 
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -94,6 +149,20 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         # l'esterno: copre lezioni, hub e — via ereditarieta' — il pannello
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Permissions-Policy",
+                         "camera=(), microphone=(), geolocation=()")
+        # CSP: il player e il pannello usano CSS/JS inline per scelta (un solo
+        # file, nessuna richiesta extra), quindi `unsafe-inline` resta; il
+        # resto chiude plugin, <base> iniettati, form esterni e — soprattutto —
+        # l'esfiltrazione verso altri host se un contenuto riuscisse a
+        # iniettare markup. `frame-ancestors` raddoppia X-Frame-Options per i
+        # browser che lo preferiscono.
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                         "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                         "media-src 'self' blob:; connect-src 'self'; "
+                         "font-src 'self'; object-src 'none'; base-uri 'none'; "
+                         "form-action 'self'; frame-ancestors 'none'")
         path = (getattr(self, "path", "") or "").split("?", 1)[0].lower()
         if path.endswith(".mp3"):
             self.send_header("Cache-Control", "private, no-cache")
@@ -123,7 +192,8 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         # intestazioni omonime finivano ai client come valori duplicati.
         low = keyword.lower()
         if low in ("cache-control", "x-content-type-options",
-                   "x-frame-options", "referrer-policy"):
+                   "x-frame-options", "referrer-policy", "permissions-policy",
+                   "content-security-policy"):
             sent = getattr(self, "_hdr_sent", None)
             if sent is None:
                 sent = self._hdr_sent = set()
@@ -195,18 +265,9 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         path = (getattr(self, "path", "") or "").split("?", 1)[0].lower()
         ext = os.path.splitext(path)[1]
         if self._vuole_gzip(ext):
-            try:
-                body = self._read_file_for_gzip()
-                if body is not None:
-                    buf = io.BytesIO()
-                    with gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=6, mtime=0) as gz:
-                        gz.write(body)
-                    payload = buf.getvalue()
-                    # su file piccoli il gzip può essere più grande: non serve
-                    if len(payload) < len(body):
-                        self._gz = payload
-            except Exception:
-                self._gz = None
+            file_path = self._file_for_gzip()
+            if file_path is not None:
+                self._gz = _gzip_cached(file_path)
         return super().send_head()
 
     def copyfile(self, source, outputfile):
@@ -215,18 +276,15 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
             return
         super().copyfile(source, outputfile)
 
-    def _read_file_for_gzip(self):
-        """Legge il file richiesto come fa SimpleHTTPRequestHandler, ma in
-        memoria. Nessun path traversal: translate_path è già vincolata."""
+    def _file_for_gzip(self):
+        """File che SimpleHTTPRequestHandler servirebbe, senza leggerlo.
+
+        Nessun path traversal: translate_path è già vincolata.
+        """
         path = self.translate_path(self.path)
         if os.path.isdir(path):
             path = os.path.join(path, "index.html")
-            if not os.path.isfile(path):
-                return None
-        if not os.path.isfile(path):
-            return None
-        with open(path, "rb") as f:
-            return f.read()
+        return path if os.path.isfile(path) else None
 
 
 class _RangeHandler(_QuietHandler):
@@ -439,11 +497,14 @@ def _hub_page():
             f'<h1>🎓 Lezioni disponibili</h1><div class="sub">{html.escape(sottotitolo)}</div>'
             '<input class="search" id="hubq" type="search" autocomplete="off" '
             'placeholder="Cerca una lezione…" aria-label="Cerca una lezione">'
-            f'<div class="grid">{items}</div>'
+            f'<div class="grid">{items}'
+            '<p class="empty" id="hubnone" style="display:none">Nessuna lezione trovata: prova a cancellare la ricerca.</p></div>'
             "<script>var q=document.getElementById('hubq');"
-            "q.addEventListener('input',function(){var v=q.value.toLowerCase();"
-            "document.querySelectorAll('.grid .card').forEach(function(c){"
-            "c.style.display=c.textContent.toLowerCase().indexOf(v)>-1?'':'none';});});</script>"
+            "q.addEventListener('input',function(){var v=q.value.toLowerCase();var vis=0;"
+            "var cards=document.querySelectorAll('.grid .card');"
+            "cards.forEach(function(c){var on=c.textContent.toLowerCase().indexOf(v)>-1;"
+            "c.style.display=on?'':'none';if(on)vis++;});"
+            "document.getElementById('hubnone').style.display=(cards.length&&!vis)?'':'none';});</script>"
             '</body></html>')
 
 
@@ -451,7 +512,7 @@ def serve(lesson_dir=None, port=None):
     if lesson_dir is None:
         lessons = list_lessons()
         if not lessons:
-            print("Nessuna lezione trovata. Genera prima una lezione.")
+            print(_c("31", "Nessuna lezione trovata. Genera prima una lezione."))
             sys.exit(1)
         lesson_dir = lessons[0].name
         if len(lessons) > 1:
@@ -460,14 +521,17 @@ def serve(lesson_dir=None, port=None):
     if lesson_dir is not None:
         lesson = BASE / lesson_dir
         if not lesson.exists():
-            print(f"ERRORE: cartella {lesson_dir} non trovata.")
+            print(_c("31", f"ERRORE: cartella {lesson_dir} non trovata."))
             lessons = list_lessons()
             if lessons:
                 print("Lezioni disponibili:")
                 for l in lessons:
                     print(f"  - {l.name}")
             sys.exit(1)
-    port = port or find_port()
+    # Listen su tutte le interfacce solo se richiesto esplicitamente, come il
+    # pannello: senza LEZIONI_LAN=1 il server resta irraggiungibile dalla rete.
+    host = "0.0.0.0" if os.environ.get("LEZIONI_LAN") == "1" else "127.0.0.1"
+    port = port or find_port(host=host)
     if port is None:
         print(f"ERRORE: nessuna porta libera tra {DEFAULT_PORT} e "
               f"{DEFAULT_PORT + 9} (tutte occupate). Chiudi gli altri server "
@@ -479,11 +543,11 @@ def serve(lesson_dir=None, port=None):
         # file del progetto (config.json, sorgenti, log, .git…) risponde 404.
         _allowed = {l.name for l in list_lessons()}
         url = f"http://localhost:{port}/"
-        print("=" * 60)
-        print("  Indice lezioni (hub)")
-        print(f"  URL: {url}")
-        print("  Premi CTRL+C per fermare il server.")
-        print("=" * 60)
+        print(_c("1;35", "=" * 60))
+        print(_c("1;35", "  Indice lezioni (hub)"))
+        print(_c("1;35", f"  URL: {url}"))
+        print(_c("1;35", "  Premi CTRL+C per fermare il server."))
+        print(_c("1;35", "=" * 60))
         hub = _hub_page()
 
         class _HubHandler(_QuietHandler):
@@ -506,28 +570,30 @@ def serve(lesson_dir=None, port=None):
         directory = str(BASE)
     else:
         url = f"http://localhost:{port}/index.html"
-        print("=" * 60)
-        print(f"  Lezione: {lesson_dir}")
-        print(f"  URL: {url}")
-        print("  Premi CTRL+C per fermare il server.")
-        print("=" * 60)
+        print(_c("1;35", "=" * 60))
+        print(_c("1;35", f"  Lezione: {lesson_dir}"))
+        print(_c("1;35", f"  URL: {url}"))
+        print(_c("1;35", "  Premi CTRL+C per fermare il server."))
+        print(_c("1;35", "=" * 60))
         handler_cls = _RangeHandler
         directory = str(BASE / lesson_dir)
     handler = functools.partial(handler_cls, directory=directory)
     # prima si lega la porta, poi si apre il browser: nessuna corsa al primo
     # caricamento (il server è già in ascolto quando la pagina viene aperta)
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
-    # indirizzo nella rete locale: da tablet/telefono sulla stessa Wi-Fi basta
-    # quel numero per aprire la lezione (utile in classe)
-    try:
-        _s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        _s.connect(("8.8.8.8", 80))
-        _ip = _s.getsockname()[0]
-        _s.close()
-    except Exception:
-        _ip = None
-    if _ip and not _ip.startswith("127."):
-        print(f"  Da tablet/telefono sulla stessa rete Wi-Fi: http://{_ip}:{port}/")
+    httpd = http.server.ThreadingHTTPServer((host, port), handler)
+    # Solo con il bind LAN l'indirizzo di rete è davvero raggiungibile: prima
+    # veniva stampato comunque, ma il server ascoltava su 127.0.0.1 e i tablet
+    # non si collegavano.
+    if host == "0.0.0.0":
+        try:
+            _s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            _s.connect(("8.8.8.8", 80))
+            _ip = _s.getsockname()[0]
+            _s.close()
+        except Exception:
+            _ip = None
+        if _ip and not _ip.startswith("127."):
+            print(f"  Da tablet/telefono sulla stessa rete Wi-Fi: http://{_ip}:{port}/")
     try:
         webbrowser.open(url)
     except Exception:

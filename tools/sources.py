@@ -26,6 +26,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -628,8 +629,8 @@ class _HtmlExtractor(HTMLParser):
         self.title = None
         self.cur_head = None
         self.paras = []
-        self.sections = []
         self._buf = []
+        self._head_buf = ""
         self._skip = 0
 
     def handle_starttag(self, tag, attrs):
@@ -660,7 +661,6 @@ class _HtmlExtractor(HTMLParser):
         if self.cur_head == "__TITLE__":
             self.title = (self.title or "") + data
         elif self.cur_head:
-            self._head_buf = getattr(self, "_head_buf", "")
             self._head_buf += data
         elif data.strip():
             self._buf.append(data)
@@ -669,7 +669,7 @@ class _HtmlExtractor(HTMLParser):
         txt = re.sub(r"\s+", " ", " ".join(self._buf)).strip()
         self._buf = []
         if self.cur_head and self.cur_head != "__TITLE__":
-            head = re.sub(r"\s+", " ", getattr(self, "_head_buf", "")).strip()
+            head = re.sub(r"\s+", " ", self._head_buf).strip()
             self._head_buf = ""
             if head:
                 self.paras.append({"heading": head, "paras": []})
@@ -731,9 +731,9 @@ def _youtube_meta(url):
         html = raw.decode("utf-8", errors="replace")
         title = re.search(r"<title>([^<]+)</title>", html)
         desc = re.search(r'<meta\s+name="description"\s+content="([^"]+)"', html)
-        return {"title": (title.group(1).replace(" - YouTube", "").strip()
+        return {"title": (unescape(title.group(1)).replace(" - YouTube", "").strip()
                           if title else None),
-                "description": desc.group(1) if desc else ""}
+                "description": unescape(desc.group(1)) if desc else ""}
     except Exception:
         return {"title": None, "description": ""}
 

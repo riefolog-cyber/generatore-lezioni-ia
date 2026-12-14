@@ -93,6 +93,8 @@ POST_ROUTES = {
                         err="started", rate_limit=True),
     "/api/build_text": Route("build_text", LOCAL, "genera da testo incollato",
                              err="started", rate_limit=True),
+    "/api/build_topic": Route("build_topic", LOCAL, "genera da descrizione di argomento",
+                              err="started", rate_limit=True),
     "/api/move_slide": Route("move_slide", LOCAL, "sposta una slide"),
     "/api/add_slide": Route("add_slide", LOCAL, "aggiungi slide"),
     "/api/delete_slide": Route("delete_slide", LOCAL, "elimina slide"),

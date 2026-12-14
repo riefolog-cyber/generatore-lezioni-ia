@@ -191,6 +191,8 @@ pre{
 #log{height:74px;padding:8px 10px;font-size:11.5px;line-height:1.45;
   font-family:var(--font-mono);background:var(--d-1);
   box-shadow:inset 0 1px 4px rgba(2,6,18,.35)}
+.logwrap{position:relative}
+.logbottom{position:absolute;right:10px;bottom:10px;box-shadow:var(--shadow-1)}
 #log.big{height:min(46vh,380px);font-size:12.5px;line-height:1.55}
 
 /* ---- 10 · QR e finestre a schermo intero ----------------------------- */
@@ -381,6 +383,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .gentabs [role="tab"][aria-selected="true"]{background:var(--brand);color:var(--accent-ink);
   border-color:transparent;box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 38%,transparent)}
 .genpanel{margin:0}
+.topic-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+@media (max-width:440px){.gentabs [role="tab"]{font-size:12px;padding:8px 4px}}
 @media print{
   .gentabs{display:none}
   .genpanel[hidden]{display:block!important}

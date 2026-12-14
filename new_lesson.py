@@ -12,6 +12,7 @@ Uso:
   python new_lesson.py build <file.docx> --no-cache  # salta la cache LLM (nuovi contenuti)
   python new_lesson.py build <file.docx> --single  # SOLO file HTML unico (senza cartella)
   python new_lesson.py build <file.docx> --single --keep-folder  # file unico + cartella
+  python new_lesson.py build --topic "<descrizione argomento>"  # da briefing, senza materiale
   python new_lesson.py preview <file|URL>       # anteprima struttura (senza LLM)
 
 Flusso di build:
@@ -2175,6 +2176,86 @@ def build_from_sources(sources, force=False, bozza=False, no_cache=False,
         _unlock_build()
 
 
+def _espandi_argomento(testo):
+    """Espande la descrizione in testo di studio con UNA chiamata LLM.
+
+    Il resto della pipeline lavora su materiali esistenti: senza questo
+    passaggio il modello strutturerebbe le poche righe del docente cosi'
+    come sono, invece di sviluppare l'argomento. None se il modello non
+    risponde: il chiamante usa la descrizione cosi' com'e' (bozza skeleton).
+    """
+    if not ensure_llm(timeout=15):
+        print("  9router non raggiungibile: uso la descrizione cosi' com'e'",
+              flush=True)
+        return None
+    prompt = (
+        "Scrivi un breve testo di studio (600-900 parole) sull'argomento "
+        "seguente, adatto a studenti: definizioni chiare, spiegazioni passo "
+        "passo, esempi concreti ed eventuali passaggi chiave. Solo il testo "
+        "continuo, niente titoli ne' markdown.\n\nARGOMENTO:\n" + testo)
+    for model in ([LLM_MODEL or pick_model(), "comboact"]):
+        if not model:
+            continue
+        try:
+            out = _llm_richiesta({"model": model, "temperature": 0.4,
+                                  "max_tokens": 2500,
+                                  "messages": [{"role": "user", "content": prompt}]})
+            espanso = (_risposta_testo(out) or "").strip()
+            if len(espanso) >= 300:
+                print(f"  argomento espanso in {len(espanso)} caratteri "
+                      f"di materiale ({model})", flush=True)
+                return espanso
+            print(f"  espansione troppo corta su {model}: uso la descrizione",
+                  flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"  espansione argomento fallita su {model}: {str(e)[:80]}",
+                  flush=True)
+    return None
+
+
+def build_from_topic(topic, force=False, bozza=False, no_cache=False,
+                     single=False, keep_folder=False, profilo=None):
+    """Genera da una DESCRIZIONE di argomento, senza materiale di partenza.
+
+    Il docente scrive cosa vuole (tema, livello, focus): il modello prima
+    espande il briefing in testo di studio, poi la pipeline normale lo
+    struttura in moduli e attivita'. In bozza (o senza LLM) la struttura
+    nasce dalla descrizione stessa: scheletro ridotto, banner BOZZA.
+    """
+    testo = str(topic or "").strip()
+    if len(testo) < 10:
+        raise ValueError("Descrizione troppo breve (min 10 caratteri): "
+                         "aggiungi argomento, livello o focus desiderato.")
+    if len(testo) > 2000:
+        print(f"  ⚠ descrizione lunga ({len(testo)} caratteri): "
+              "uso i primi 2000", flush=True)
+        testo = testo[:2000]
+    prima = testo.split("\n")[0].strip()
+    titolo = prima
+    if len(titolo) > 70:
+        taglio = titolo[:70].rsplit(" ", 1)[0]
+        titolo = (taglio or titolo[:70]).rstrip(".,;:") + "…"
+    if not _lock_build():
+        print("  ⚠ Un'altra generazione è già in corso: salto l'argomento.")
+        return None, False
+    try:
+        _set_progress("argomento", 5, titolo)
+        espanso = None if bozza else _espandi_argomento(testo)
+        est = {"title": titolo,
+               "sections": [{"heading": titolo, "paras": [espanso or testo]}]}
+        return _build_impl(None, force=force, bozza=bozza, no_cache=no_cache,
+                           single=single, keep_folder=keep_folder,
+                           profilo=profilo, ext=est,
+                           display=f"argomento: {titolo}")
+    finally:
+        try:
+            from sources import set_transcription_progress
+            set_transcription_progress(None)
+        except Exception:
+            pass
+        _unlock_build()
+
+
 PROGRESS_FILE = BASE / ".progress.json"
 
 
@@ -2630,21 +2711,25 @@ def save_state(state):
 def watch():
     log = setup_logging()
     state = load_state()
-    print("=" * 62)
-    print("  OSSERVO LA CARTELLA: appena metti un file .docx qui")
-    print("  parte automaticamente la generazione della lezione.")
-    print("  (Ctrl+C per fermarmi — log in generazione.log)")
-    print("=" * 62)
+    def _c(code, s):
+        on = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+        return f"\033[{code}m{s}\033[0m" if on else s
+
+    print(_c("1;35", "=" * 62))
+    print(_c("1;35", "  OSSERVO LA CARTELLA: appena metti un file .docx qui"))
+    print(_c("1;35", "  parte automaticamente la generazione della lezione."))
+    print(_c("1;35", "  (Ctrl+C per fermarmi — log in generazione.log)"))
+    print(_c("1;35", "=" * 62))
     log.info("watch avviato")
     while not ensure_llm():
-        print("⏸ 9router non pronto: riprovo tra 10s… (Ctrl+C per uscire)")
+        print(_c("33", "⏸ 9router non pronto: riprovo tra 10s… (Ctrl+C per uscire)"))
         time.sleep(10)
     while True:
         try:
             docs = sorted(p for p in BASE.iterdir()
                           if p.suffix.lower() in SUPPORTED_EXT and p.is_file())
         except OSError as e:
-            print(f"✗ scansione cartella fallita: {e}")
+            print(_c("31", f"✗ scansione cartella fallita: {e}"))
             time.sleep(4)
             continue
         # attesa di stabilità: una volta sola, non per file (prima erano 2 s
@@ -2859,12 +2944,22 @@ def main():
             sys.exit(1)
         return f
 
+    _topic = None
+    for _a in sys.argv:
+        if _a.startswith("--topic="):
+            _topic = _a.split("=", 1)[1]
+    if _topic is None and "--topic" in sys.argv:
+        _i = sys.argv.index("--topic")
+        if _i + 1 < len(sys.argv):
+            _topic = sys.argv[_i + 1]
+
     if len(args) >= 1 and args[0] == "watch":
         watch()
-    elif len(args) >= 2 and args[0] == "build":
-        src = args[1]
-        if is_url(src):
-            f = src
+    elif len(args) >= 1 and args[0] == "build" and (len(args) >= 2 or _topic is not None):
+        if _topic is not None:
+            f = f"argomento: {_topic[:60]}"
+        elif is_url(args[1]):
+            f = args[1]
         else:
             f = need_file(args[1], "Genera lezione")
         try:
@@ -2876,11 +2971,15 @@ def main():
             from common import normalize_profilo as _npc
             _cli_prof = _npc({"durata": _opt("--durata"), "livello": _opt("--livello"),
                               "obiettivo": _opt("--obiettivo")})
-            build_from_source(f, force="--force" in sys.argv, bozza="--bozza" in sys.argv,
-                            no_cache="--no-cache" in sys.argv,
-                            single="--single" in sys.argv,
-                            keep_folder="--keep-folder" in sys.argv,
-                            profilo=_cli_prof)
+            _kw = dict(force="--force" in sys.argv, bozza="--bozza" in sys.argv,
+                       no_cache="--no-cache" in sys.argv,
+                       single="--single" in sys.argv,
+                       keep_folder="--keep-folder" in sys.argv,
+                       profilo=_cli_prof)
+            if _topic is not None:
+                build_from_topic(_topic, **_kw)
+            else:
+                build_from_source(f, **_kw)
         except Exception as e:  # noqa: BLE001
             print(f"✗ Generazione fallita: {e}")
             log.error(f"build {f if isinstance(f, str) else f.name}: {e}")
@@ -2917,6 +3016,7 @@ def main():
         print("  python new_lesson.py build 02_Regolamento_IA_Revisionato.docx")
         print("  python new_lesson.py build https://it.wikipedia.org/wiki/Energia")
         print("  python new_lesson.py build https://www.youtube.com/watch?v=VIDEO_ID")
+        print("  python new_lesson.py build --topic \"Il ciclo dell'acqua per ragazzi di 11 anni\"")
         print("  python new_lesson.py preview 02_Regolamento_IA_Revisionato.docx")
         print("  python new_lesson.py single <cartella_lesson>   # HTML unico, tutto incluso")
         sys.exit(1)

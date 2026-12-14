@@ -19,6 +19,7 @@ __pycache__/
 .llm_cache/
 .generazione.lock
 _generated.json
+*_anteprima.json
 .progress.json
 job_history.json
 # testo incollato dal docente: file temporaneo, resta solo se il processo

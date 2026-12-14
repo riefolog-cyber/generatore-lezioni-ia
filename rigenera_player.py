@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Rigenera il PLAYER (index.html, main.css, main.js, manifest, sw.js) delle
-lezioni esistenti, senza toccare audio, sottotitoli o contenuti.
+lezioni esistenti, senza toccare contenuti e dati (lesson-data.js).
 
 Perche' serve: il player viene scritto come file statici dentro ogni cartella
 `*_lesson`, quindi NON si aggiorna da solo quando si modifica
@@ -15,6 +15,7 @@ comando:  python rigenera_player.py
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -45,8 +46,15 @@ def _titolo(lesson_dir):
         return lesson_dir.name.replace("_lesson", "")
 
 
-def rigenera(base=None, log=print):
-    """Rigenera il player di tutte le lezioni. Ritorna (ok, messaggio)."""
+def rigenera(base=None, log=print, color=False):
+    """Rigenera il player di tutte le lezioni. Ritorna (ok, messaggio).
+
+    `color` solo per la CLI interattiva: dal pannello il log finisce nel
+    browser, dove i codici ANSI si vedrebbero come spazzatura.
+    """
+    def _c(code, s):
+        return f"\033[{code}m{s}\033[0m" if color else s
+
     base = Path(base) if base else BASE
     trovate = lezioni(base)
     if not trovate:
@@ -58,7 +66,7 @@ def rigenera(base=None, log=print):
         tema = load_config().get("theme", "dark")
     except Exception:
         tema = "dark"
-    log(f"Impronta del player: {player_version()} (tema {tema})")
+    log(_c("1", f"Impronta del player: {player_version()} (tema {tema})"))
     fatte = saltate = 0
     for d in trovate:
         sw = d / "sw.js"
@@ -67,14 +75,14 @@ def rigenera(base=None, log=print):
             write_player(d, _titolo(d), tema=tema)
             bust_cache(d)
         except Exception as e:  # noqa: BLE001
-            log(f"  ✗ {d.name}: {e}")
+            log(_c("31", f"  ✗ {d.name}: {e}"))
             saltate += 1
             continue
         dopo = sw.read_text(encoding="utf-8").splitlines()[0] if sw.exists() else "(assente)"
         if prima == dopo:
             log(f"  · {d.name}: gia' aggiornata")
         else:
-            log(f"  + {d.name}: {dopo}")
+            log(_c("32", f"  + {d.name}: {dopo}"))
         fatte += 1
     msg = f"Player aggiornato in {fatte} lezioni."
     if saltate:
@@ -83,7 +91,10 @@ def rigenera(base=None, log=print):
 
 
 def main():
-    ok, msg = rigenera()
+    color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    ok, msg = rigenera(color=color)
+    if color:
+        msg = f"\033[{'1;32' if ok else '1;31'}m{msg}\033[0m"
     print(msg)
     return 0 if ok else 1
 

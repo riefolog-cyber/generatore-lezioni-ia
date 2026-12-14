@@ -23,6 +23,20 @@ def have(module):
         return False
 
 
+def materiali_cartella(base=BASE):
+    """File generabili nella cartella di avvio.
+
+    Esclude i documenti del progetto (LEGGIMI.md, GUIDA_RETE_CLASSE.md):
+    senza, il flusso automatico li scambiava per materiale e generava
+    lezioni-spazzatura dal README a ogni avvio.
+    """
+    from sources import SUPPORTED_EXT
+    esclusi = {"LEGGIMI.md", "GUIDA_RETE_CLASSE.md"}
+    return sorted(p for p in Path(base).iterdir()
+                  if p.suffix.lower() in SUPPORTED_EXT and p.is_file()
+                  and p.name not in esclusi)
+
+
 def main():
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -63,11 +77,9 @@ def main():
 
     # 3. genera le lezioni mancanti (una sola alla volta: blocco anti-concorrenza)
     from new_lesson import sanitize_stem, build_from_source
-    from sources import SUPPORTED_EXT
     from common import setup_logging
     log = setup_logging()
-    docs = sorted(p for p in BASE.iterdir()
-                  if p.suffix.lower() in SUPPORTED_EXT and p.is_file())
+    docs = materiali_cartella()
     if not docs:
         print("[3/4] Nessun file di materiale (.docx, .pdf, .txt, .md, .html): "
               "mettine uno in questa cartella e rilancia AVVIA. "

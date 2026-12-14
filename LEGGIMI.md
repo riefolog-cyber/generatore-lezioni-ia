@@ -34,9 +34,15 @@ installa le dipendenze, parte il server locale e si apre nel browser
 il **pannello di controllo** (pagina grafica), con cui puoi:
 1. caricare il **materiale**: trascinalo nella zona tratteggiata del pannello
    o usa "Sfoglia" (documenti, `.pptx`, `.epub`, `.mp3`, `.m4a`, `.wav`) e premi
-   **Carica e genera**. Le tre vie di generazione (file, link, testo incollato)
-   stanno in un'unica scheda «Genera la lezione» con tre **linguette**
-   (Da file / Da link / Da testo, frecce ←/→ per cambiare; la scelta si ricorda);
+   **Carica e genera**. Le vie di generazione (file, link, testo incollato,
+   argomento) stanno in un'unica scheda «Genera la lezione» con quattro
+   **linguette** (Da file / Da link / Da testo / Da argomento, frecce ←/→ per
+   cambiare; la scelta si ricorda). Con **Da argomento** descrivi tu il tema
+   (anche poche righe: livello, focus, esempi desiderati): il modello prima
+   espande la descrizione in un testo di studio, poi costruisce moduli e
+   attività come dagli altri metodi — in bozza senza IA resta una struttura
+   ridotta dal solo briefing; sotto il campo ci sono esempi cliccabili per
+   partire (con contatore dei caratteri, max 2000);
 2. generare da **link** (sito web o video YouTube): ne puoi incollare **più di
    uno**, uno per riga, e allora viene generata **una sola lezione che ne unisce
    i contenuti** (fino a 10 link per richiesta);
@@ -56,7 +62,9 @@ il **pannello di controllo** (pagina grafica), con cui puoi:
    delle lezioni già generate (serve dopo un aggiornamento del player: senza,
    le lezioni continuano a servire la versione precedente);
 8. **modificare** le slide dopo la generazione (titolo, spiegazione, quiz);
-9. seguire il **log** in tempo reale (errori anche in panel_errors.log);
+9. seguire il **log** in tempo reale (errori anche in panel_errors.log): il
+   log si accumula per intero durante la generazione e, se sei risalito a
+   leggere le righe vecchie, il pulsante «Vai in fondo» ti riporta in fondo;
 10. **aprire** le lezioni generate (anche da tablet/telefono sulla stessa rete
     Wi-Fi: l'indirizzo LAN è mostrato nel pannello).
 
@@ -178,7 +186,9 @@ app.py               GUI: verifica, anteprima, genera, apri, esporta
 new_lesson.py        pipeline: watch | build | preview
 start_lesson.py      server locale con porta libera (8341-8350);
                      senza argomenti serve la prima lezione, con più
-                     lezioni apre l'indice per scegliere
+                     lezioni apre l'indice per scegliere; per condividerla
+                     sulla rete di classe va avviato con LEZIONI_LAN=1
+                     (altrimenti ascolta solo su 127.0.0.1)
 check_env.py         controllo ambiente
 config.json          SOLO locale (non va su GitHub: puo' contenere chiave
                      LLM e PIN). Per crearla: copia config.example.json
@@ -235,15 +245,21 @@ tools/               common, player_template (player autogenerato),
   Rigenera con `python new_lesson.py build file.docx --force`.
 - **Codice modulare**: `panel.py` contiene logica HTTP e compatibilità API;
   interfaccia, coda/job, upload, impostazioni e rete vivono in moduli
-  	ools/ separati e testati.i.
+  `tools/` separati e testati.
 - **Niente pagina bianca da cache**: il server della lezione invia intestazioni
   no-cache e i file sono caricati con versione (`main.js?v=<hash>`); il server
   comprime inoltre CSS, script e dati (gzip, circa il 70% in meno sulla rete) e
-  i file con versione sono dichiarati `immutable`. Il service worker usa una
+  i file con versione sono dichiarati `immutable`. Il corpo compresso resta in
+  cache per (file, mtime, dimensione): con una classe intera lo stesso `main.js`
+  non viene ricompresso per ogni tablet né per ogni rivalidazione 304. Il
+  download dei modelli Whisper verifica lo SHA-256 ufficiale prima di salvarli.
+  Il service worker usa una
   strategia **network-first** con la cache solo come ripiego offline, e il nome
-  della cache porta l'impronta del player (JavaScript **e** fogli di stile) e
-  della lezione: prima era una costante fissa, e continuava a servire la lezione
-  precedente a chiunque avesse già aperto il player. Se il browser usa comunque
+  della cache porta l'impronta della lezione e del player (JavaScript, fogli di
+  stile, HTML e service worker): prima era una costante fissa, e continuava a
+  servire la lezione precedente a chiunque avesse già aperto il player. Ogni
+  lezione cancella solo le proprie cache vecchie: aprire la lezione B non
+  elimina più quella offline della lezione A. Se il browser usa comunque
   un `index.html` vecchio, il player mostra un messaggio con il pulsante
   "Ricarica la pagina" invece di restare bianco.
 - `check_env.py` distingue i blocchi veri (Python/python-docx) dagli avvisi:
@@ -283,9 +299,15 @@ tools/               common, player_template (player autogenerato),
   richiesto per ogni operazione che modifica qualcosa — non solo per le
   impostazioni. Con PIN vuoto l'unica protezione è il controllo di loopback.
   Tutte le risposte (pannello, lezioni, hub) portano anche
-  `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` e
-  `X-Frame-Options: DENY`: le pagine non si possono incapsulare in un iframe
-  esterno. Il CSV del report di classe (`tools/class_report.py`) neutralizza
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
+  `X-Frame-Options: DENY`, `Permissions-Policy` (niente camera/microfono/
+  posizione) e una `Content-Security-Policy` che consente solo risorse locali
+  (più `data:` per le immagini incorporate e `'unsafe-inline'` per gli script
+  e gli stili che il player e il pannello costruiscono in pagina): niente
+  plugin, niente `<base>` iniettati, niente esfiltrazione verso altri host.
+  Il suffisso `_singola.html` è riservato agli export del pannello: un
+  materiale caricato non può prendersi quel nome e venire servito dalla stessa
+  origine delle API. Il CSV del report di classe (`tools/class_report.py`) neutralizza
   anche le celle che iniziano con `=`/`+`/`-`/`@`: un nome studente non può
   diventare una formula quando il docente apre il file in Excel (stessa
   neutralizzazione nelle celle per-slide dell'export del player). Nel pannello

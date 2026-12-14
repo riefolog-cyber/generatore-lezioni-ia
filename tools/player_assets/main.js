@@ -2551,6 +2551,13 @@ $('#sinput').addEventListener('input', e => {
   const raw = e.target.value;
   _searchDeb = setTimeout(() => runSearch(raw.trim().toLowerCase()), 140);
 });
+// Invio = vai al primo risultato: la ricerca si usa da tastiera (F, digiti,
+// Invio) senza dover tabbare sui risultati
+$('#sinput').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const f = document.querySelector('#sres button');
+  if (f) { e.preventDefault(); f.click(); }
+});
 function runSearch(q) {
   const res = $('#sres') || sbox;   // se manca #sres (cache), degrada su sbox
   res.innerHTML = '';
@@ -2637,7 +2644,7 @@ if (_bPrnt) _bPrnt.onclick = printLesson;
 const _bPrev = _safe('btnPrev');
 if (_bPrev) _bPrev.onclick = () => (lessonMode === 'exam' ? goExam(-1) : go(cur - 1));
 const _bNext = _safe('btnNext');
-if (_bNext) _bNext.onclick = () => { if (lessonMode === 'exam' && !examDone) { if (cur === LAST) finishExam(); else goExam(1); } else if (cur < LAST) go(cur + 1); else { const f = document.querySelector('#slide .fin') || document.querySelector('.fin'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+if (_bNext) _bNext.onclick = () => { if (lessonMode === 'exam' && !examDone) { if (cur === LAST) finishExam(); else goExam(1); } else if (cur < LAST) go(cur + 1); else { const f = document.querySelector('#slide .fin') || document.querySelector('.fin'); if (f) f.scrollIntoView({ behavior: REDUCED_MOTION ? 'auto' : 'smooth', block: 'start' }); } };
 document.addEventListener('keydown', e => {
   const tag = (e.target && e.target.tagName) || '';
   const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -2760,17 +2767,16 @@ if (FOCUS) {
   // Ripresa a metà percorso: avviso chiaro e revocabile, così la prima
   // pagina resta sempre raggiungibile con un clic (e non sembra "sparita").
   const rip = document.createElement('div');
-  rip.style.cssText = 'position:fixed;bottom:74px;left:50%;transform:translateX(-50%);'
-    + 'z-index:60;background:#1d2b45;color:#eaf1ff;border:1px solid #3a4c6b;'
-    + 'border-radius:10px;padding:10px 14px;font-size:14px;display:flex;gap:10px;'
-    + 'align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.35)';
+  rip.className = 'resume-bar';
+  rip.setAttribute('role', 'status');
   const lbl = document.createElement('span');
   lbl.textContent = '⏵ Ripresa dalla slide ' + (cur + 1) + ' di ' + slides.length;
   const daCapo = document.createElement('button');
-  daCapo.className = 'primary';
+  daCapo.className = 'btn primary';
   daCapo.textContent = '⏮ Ricomincia dall\'inizio';
   daCapo.onclick = () => { go(0); rip.remove(); };
   const chiudi = document.createElement('button');
+  chiudi.className = 'btn';
   chiudi.textContent = '✕';
   chiudi.setAttribute('aria-label', 'Chiudi avviso di ripresa');
   chiudi.onclick = () => rip.remove();

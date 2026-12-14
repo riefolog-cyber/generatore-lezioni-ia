@@ -120,7 +120,7 @@ def test_nessuna_rotta_aperta_alla_rete():
 def test_solo_le_generazioni_hanno_il_freno_anti_abusi():
     """Il rate limit serve alle rotte costose: metterlo ovunque blocca il pannello."""
     con_freno = {p for p, r in panel_routes.POST_ROUTES.items() if r.rate_limit}
-    assert con_freno == {"/api/build", "/api/build_text"}, con_freno
+    assert con_freno == {"/api/build", "/api/build_text", "/api/build_topic"}, con_freno
 
 
 # ------------------------------------------------------------- contratti

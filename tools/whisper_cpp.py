@@ -19,6 +19,7 @@ faster-whisper non e installato. Su x64 resta preferito faster-whisper.
 Dipendenze: solo stdlib. Serve `ffmpeg` per convertire l'audio in WAV 16 kHz
 monofono, che e il formato atteso da whisper.cpp.
 """
+import hashlib
 import json
 import os
 import re
@@ -42,6 +43,14 @@ _EXE_NAMES = ("whisper-cli.exe", "whisper.exe", "main.exe")
 # Modelli GGML (stessi pesi di Whisper, formato whisper.cpp).
 _MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-{name}.bin"
 _MODEL_ALIASES = {"tiny": "tiny", "base": "base", "small": "small"}
+# SHA-256 ufficiale dei tre modelli (LFS oid dall'API Hugging Face, 14/12/2026):
+# un download manomesso o una risposta corrotta vengono rifiutati prima di
+# finire nella cache, anche se arrivano da un canale HTTPS alterato.
+_MODEL_SHA256 = {
+    "tiny": "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+    "base": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+    "small": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+}
 
 # timestamp che whisper.cpp stampa su stderr durante la decodifica
 _TS_RE = re.compile(r"\[(\d+):(\d\d):(\d\d)\.(\d+)\s*-->")
@@ -95,6 +104,7 @@ def model_path(name: str) -> Path:
     url = _MODEL_URL.format(name=key)
     _log(f"scarico il modello ggml-{key}.bin (solo al primo uso)...")
     tmp = target.with_suffix(".part")
+    digest = hashlib.sha256()
     try:
         # copia a pezzi con tetto: copyfileobj copiava senza limite e il
         # controllo di dimensione arrivava solo a download finito
@@ -109,12 +119,18 @@ def model_path(name: str) -> Path:
                     raise RuntimeError(
                         f"download oltre il tetto di {_MODEL_MAX_BYTES // 1_000_000} MB")
                 fh.write(pezzo)
+                digest.update(pezzo)
     except Exception as exc:  # rete assente: si riprovera' alla prossima run
         tmp.unlink(missing_ok=True)
         raise RuntimeError(f"impossibile scaricare il modello Whisper da {url}: {exc}") from exc
     if tmp.stat().st_size < 1_000_000:  # una pagina di errore non e un modello
         tmp.unlink(missing_ok=True)
         raise RuntimeError(f"download del modello incompleto ({url})")
+    atteso = _MODEL_SHA256.get(key)
+    if atteso and digest.hexdigest() != atteso:
+        tmp.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"modello Whisper non valido: SHA-256 diverso da quello atteso ({atteso[:12]}…)")
     tmp.replace(target)
     _log(f"modello salvato in {target.name}")
     return target

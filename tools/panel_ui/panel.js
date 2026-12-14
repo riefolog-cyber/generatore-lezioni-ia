@@ -17,6 +17,11 @@ let busy = false;
 let serverRetryAt = 0;
 let serverRetryStep = 0;
 let _stateSig = '';
+// Chiudere la scheda a meta' generazione uccide il job in corso (il worker
+// vive nel processo del pannello): almeno il browser chiede conferma.
+window.addEventListener('beforeunload', e => {
+  if (busy) { e.preventDefault(); e.returnValue = ''; }
+});
 const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const escAttr = s => esc(s).replace(/`/g,'&#96;');
 
@@ -195,7 +200,7 @@ function lessonRow(l) {
   return `<div class="row" data-lesson-search="${escAttr(((l.title || '') + ' ' + l.name).toLowerCase())}">
     <span class="ltile" aria-hidden="true">${esc((l.title || '?').trim().charAt(0).toUpperCase() || '?')}</span>
     <span class="name">${esc(l.title)}<div class="meta">${fmtSize(l.size)} · ${mins} min</div></span>
-    <a class="apri" href="/${escAttr(l.name)}/index.html" target="_blank">Apri →</a>
+    <a class="apri" href="/${escAttr(l.name)}/index.html" target="_blank" rel="noopener">Apri →</a>
     <button class="mini ghost" data-act="editor" data-name="${escAttr(l.name)}">Modifica</button>
     <button class="mini ghost" data-act="single" data-name="${escAttr(l.name)}">HTML singolo</button>
     <button class="mini ghost" data-act="duplicate" data-name="${escAttr(l.name)}" title="Duplica">⧉</button>
@@ -279,7 +284,7 @@ async function refresh() {
       `<div class="row">
         <span class="name">${esc(f.stem)}</span>
         <span class="meta">${fmtSize(f.size)}</span>
-        <a class="apri" href="/${escAttr(f.name)}" target="_blank" download="${escAttr(f.name)}">Apri / salva →</a>
+        <a class="apri" href="/${escAttr(f.name)}" target="_blank" rel="noopener" download="${escAttr(f.name)}">Apri / salva →</a>
       </div>`).join('')
       : '<div class="empty">Nessun file unico: spunta "Genera come file HTML unico" qui sopra la prossima volta.</div>';
     return true;
@@ -295,13 +300,26 @@ async function refresh() {
   }
 }
 
-function addLog(lines) {
+let _logIniziato = false;
+function addLog(lines, accoda) {
   const el = $('#log');
   // scorri in fondo solo se ci sei gia' vicino: chi sta rileggendo il log
   // piu' su non deve essere riportato giu' a ogni aggiornamento
   const vicino = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-  el.textContent = lines.join('\n') + (lines.length ? '\n' : '');
+  if (accoda && _logIniziato) {
+    // pollLog riceve i DELTA (cursore monotono): vanno ACCODATI, non
+    // sostituiti — prima ogni batch cancellava le righe precedenti e in
+    // generazione si vedeva solo l'ultima manciata di righe
+    el.textContent += lines.join('\n') + (lines.length ? '\n' : '');
+    const righe = el.textContent.split('\n');
+    if (righe.length > 620) el.textContent = righe.slice(-520).join('\n');
+  } else {
+    el.textContent = lines.join('\n') + (lines.length ? '\n' : '');
+  }
+  _logIniziato = true;
   if (vicino) el.scrollTop = el.scrollHeight;
+  const bb = $('#btnLogBottom');
+  if (bb) bb.hidden = vicino;
 }
 
 // La barra in fondo e' tenuta bassa per lasciare spazio alle lezioni: si
@@ -313,6 +331,17 @@ function toggleLog() {
   el.scrollTop = el.scrollHeight;
 }
 $('#btnLogBig').onclick = toggleLog;
+const _logEl = $('#log');
+if (_logEl) _logEl.addEventListener('scroll', () => {
+  const bb = $('#btnLogBottom');
+  if (bb) bb.hidden = (_logEl.scrollHeight - _logEl.scrollTop - _logEl.clientHeight < 48);
+});
+const _btnLogBottom = $('#btnLogBottom');
+if (_btnLogBottom) _btnLogBottom.onclick = () => {
+  const el = $('#log');
+  if (el) el.scrollTop = el.scrollHeight;
+  _btnLogBottom.hidden = true;
+};
 const _btnCopyLog = $('#btnCopyLog');
 if (_btnCopyLog) _btnCopyLog.onclick = async () => {
   const txt = ($('#log') || {}).textContent || '';
@@ -333,9 +362,12 @@ async function pollLog() {
   // s.lines (finestra scorrevole di 200 righe dentro un deque di 500), quindi
   // in ogni build lunga le righe saltavano o comparivano due volte.
   let cursor = -1;
+  let primo = true;
   for (;;) {
     const s = await api('log?from=' + cursor);
-    if (s.lines && s.lines.length) addLog(s.lines);
+    // primo batch (finestra corrente del server) e troncamenti sostituiscono;
+    // i delta successivi si accodano a quanto gia' mostrato
+    if (s.lines && s.lines.length) { addLog(s.lines, !s.truncated && !primo); primo = false; }
     if (s.cursor != null) cursor = s.cursor;
     const info = [];
     if (s.running && s.elapsed != null) info.push(s.elapsed + 's');
@@ -346,7 +378,7 @@ async function pollLog() {
     if (!s.running) {
       busy = false;
       document.querySelectorAll('button').forEach(b => b.disabled = false);
-      if (s.error) addLog(['✗ ' + s.error]);
+      if (s.error) addLog(['✗ ' + s.error], true);
       refreshProg();   // stato finale della fase, non quello lasciato a meta'
       refresh();
       return;
@@ -379,8 +411,8 @@ $('#btnCancelQ').onclick = async () => {
 };
 $('#btnCancelJob').onclick = async () => {
   if (!await dlgConferma('Annullare la trascrizione audio attuale?', 'Sì, annulla')) return;
-  try { await api('cancel_job', {method:'POST'}); addLog(['— annullamento trascrizione richiesto']); }
-  catch (e) { addLog(['✗ ' + e.message]); }
+  try { await api('cancel_job', {method:'POST'}); addLog(['— annullamento trascrizione richiesto'], true); }
+  catch (e) { addLog(['✗ ' + e.message], true); }
 };
 
 function profilo() {
@@ -556,6 +588,44 @@ $('#btnText').onclick = async () => {
   startJob('build_text', { text: t, title: $('#txtTitle').value.trim() || 'Materiale incollato',
     force: $('#forceAll').checked, bozza: $('#bozzaAll').checked,
     single: $('#singleAll').checked, profilo: profilo() });
+};
+
+function _topicCount() {
+  const ta = $('#topicText'), n = $('#topicCount');
+  if (ta && n) n.textContent = (ta.value || '').length + '/2000';
+}
+const _topicTa = $('#topicText');
+if (_topicTa) {
+  _topicTa.addEventListener('input', _topicCount);
+  _topicTa.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      const b = $('#btnTopic');
+      if (b) b.click();
+    }
+  });
+}
+_topicCount();
+document.querySelectorAll('.topic-chip').forEach(c => c.addEventListener('click', () => {
+  const ta = $('#topicText');
+  if (!ta) return;
+  ta.value = c.dataset.topic || '';
+  ta.focus();
+  _topicCount();
+}));
+
+$('#btnTopic').onclick = async () => {
+  const topic = ($('#topicText').value || '').trim();
+  const tm = $('#topicMsg');
+  if (topic.length < 10) {
+    if (tm) { tm.textContent = 'Descrizione troppo breve: aggiungi argomento, livello o focus desiderato.'; tm.hidden = false; tm.className = 'upmsg err'; }
+    return;
+  }
+  if (tm) tm.hidden = true;
+  const ok = await startJob('build_topic', { topic,
+    force: $('#forceAll').checked, bozza: $('#bozzaAll').checked,
+    single: $('#singleAll').checked, profilo: profilo() });
+  if (ok) $('#topicText').value = '';
 };
 
 async function loadLan() {
@@ -928,7 +998,7 @@ $('#btnUrl').onclick = async () => {
 // File / Link / Testo: pattern ARIA tabs (frecce per spostarsi, attivazione
 // immediata, scelta ricordata). Profilo e opzioni avanzate restano fuori dai
 // pannelli perche' valgono per tutti i metodi.
-const _genTabs = ['tabFile', 'tabLink', 'tabText'].map(id => document.getElementById(id)).filter(Boolean);
+const _genTabs = ['tabFile', 'tabLink', 'tabText', 'tabTopic'].map(id => document.getElementById(id)).filter(Boolean);
 function attivaTab(id, focus) {
   _genTabs.forEach(t => {
     const on = t.id === id;
@@ -967,7 +1037,8 @@ async function openEditor(lesson) {
   if (!ED.slides.length) { await dlgMsg('Lezione senza slide.'); return; }
   renderEditor();
   $('#editor').hidden = false;
-  $('#editor').scrollIntoView({ behavior: 'smooth' });
+  $('#editor').scrollIntoView({
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 function renderEditor() {
   const s = ED.slides[ED.idx];
