@@ -58,6 +58,7 @@ function saveStreak() {
 let sessStart = Date.now(), sessMs = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) sessMs += Date.now() - sessStart; else sessStart = Date.now();
+  if (document.hidden) saveProg();   // scheda coperta: salva prima che il browser possa chiuderla
   // scheda in secondo piano: aurora ferma, niente consumo a video acceso
   document.body.classList.toggle('idle', document.hidden || isIdle());
 });
@@ -87,6 +88,7 @@ function logAnswer(slideIdx, tipo, esito) {
   // attività, le slide in cui aveva sbagliato restavano fuori dal ripasso,
   // cioè il ripasso non guardava dove l'errore era avvenuto.
   if (!esito && tipiAttivita(slideIdx)) markReview(slideIdx, true);
+  saveProg();
 }
 function tipiAttivita(i) {
   return (slides[i] && slides[i].blocks || []).some(b =>
@@ -132,7 +134,57 @@ try {
 })();
 function savePos() {
   try { localStorage.setItem(DATA_KEY, JSON.stringify({ slide: cur })); } catch (e) {}
+  saveProg();
 }
+
+// --- progressione completa (risposte incluse) ---------------------------
+// Prima veniva salvata solo la posizione: chi chiudeva a meta' prova e
+// riapriva ripartiva dalla slide giusta ma con TUTTE le risposte azzerate
+// ("ricomincia dall'inizio"), su telefono e su PC. Ora si persiste anche
+// registro risposte, risultati per slide, nome, tempo ed esame in corso.
+function _progFp() {
+  return _fingerprint(slides.map(function (s2) {
+    const bl = (s2.blocks || []).map(function (b) {
+      if (!b || typeof b !== 'object') return '?';
+      const txt = String(b.p || b.h1 || b.h2 || (b.quiz && b.quiz.q) || '').slice(0, 40);
+      return Object.keys(b).join(',') + ':' + txt;
+    }).join(';');
+    return (s2.title || '') + '|' + bl;
+  }).join(';;') + '|' + slides.length);
+}
+var SAVED_PROG = null;
+function saveProg() {
+  if (FOCUS_SLIDE >= 0) return;   // il percorso focus non sporca la progressione normale
+  try {
+    const payload = {
+      v: 1, fp: _progFp(), slide: cur, log: LOG, results: results,
+      nome: studentName, mode: lessonMode,
+      exam: examOrder.length ? { order: examOrder, pos: examPos, done: examDone, endsAt: examEndsAt } : null,
+      ms: sessMs + (document.hidden ? 0 : Date.now() - sessStart)
+    };
+    localStorage.setItem(DATA_KEY + '-prog', JSON.stringify(payload));
+  } catch (e) {}
+}
+(function restoreProg() {
+  if (FOCUS_SLIDE >= 0) return;
+  try {
+    const p = JSON.parse(localStorage.getItem(DATA_KEY + '-prog') || 'null');
+    if (!p || p.v !== 1 || p.fp !== _progFp()) return;
+    SAVED_PROG = p;
+    if (Array.isArray(p.log)) {
+      LOG.length = 0;
+      p.log.forEach(function (e2) { if (e2 && typeof e2 === 'object') LOG.push(e2); });
+    }
+    if (p.results && typeof p.results === 'object' && !Array.isArray(p.results)) results = p.results;
+    if (typeof p.nome === 'string' && p.nome) studentName = p.nome;
+    if (Number.isInteger(p.slide) && p.slide >= 0 && p.slide < slides.length) cur = p.slide;
+    if (Number.isInteger(p.ms) && p.ms > 0) sessMs = p.ms;
+  } catch (e) {}
+})();
+// Il telefono puo' uccidere la pagina senza preavviso (app in secondo
+// piano): pagehide/beforeunload sono l'ultima occasione per salvare.
+window.addEventListener('pagehide', saveProg);
+window.addEventListener('beforeunload', saveProg);
 const ACT_TYPES = ['quiz', 'match', 'vf', 'seq', 'compila', 'workbook',
                    'scenario', 'errore', 'classifica'];
 // Modalità "una sola attività": il docente condivide ?attivita=N e gli alunni
@@ -970,8 +1022,12 @@ function downloadFile(name, content, mime) {
   const u = URL.createObjectURL(b);
   const a = document.createElement('a');
   a.href = u; a.download = name;
+  // iOS Safari: senza target il blob viene aperto NELLA stessa scheda (la
+  // lezione sparisce e sembra un errore); in una scheda nuova il file si
+  // apre/scarica e la lezione resta dov'era.
+  a.target = '_blank'; a.rel = 'noopener';
   document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(u), 800);
+  setTimeout(() => { try { URL.revokeObjectURL(u); } catch (e) {} }, 4000);
 }
 function perSlideCsv(R) {
   // stesse celle sanificate dell'export risposte (csvCell): nome studente e
@@ -995,6 +1051,8 @@ function exportReport(kind) {
       + escHtml(p2.titolo) + '</td><td>' + escHtml(p2.punti) + '/' + escHtml(p2.totale)
       + '</td></tr>').join('');
     const w = window.open('', '_blank');
+    if (!w) { chipMsg('Il browser ha bloccato la finestra di stampa: consenti i popup per questa pagina.'); return; }
+    try {
     w.document.write('<html><head><title>Report - ' + escHtml(R.studente) + '</title><style>'
       + 'body{font-family:Segoe UI,sans-serif;padding:28px;color:#111}'
       + 'h1{font-size:20px}table{border-collapse:collapse;width:100%;margin-top:12px}'
@@ -1009,6 +1067,7 @@ function exportReport(kind) {
       + '<table><tr><th>Slide</th><th>Titolo</th><th>Punti</th></tr>' + rows + '</table>'
       + '<script>setTimeout(() => window.print(), 350)<\/script></body></html>');
     w.document.close();
+    } catch (e) { chipMsg('Impossibile aprire la stampa in questo browser.'); }
   }
 }
 
@@ -1261,7 +1320,10 @@ function render(i) {
     nar.appendChild(el('p', null, s.narration));
     box.appendChild(nar);
   }
-  if (i === LAST) box.appendChild(finishPanel());
+  // Un guasto nel pannello risultati non deve bloccare la navigazione:
+  // pulsanti e contatore si aggiornano DOPO questo punto, quindi una
+  // eccezione qui lascerebbe Avanti/Fine morti sulla penultima slide.
+  if (i === LAST) { try { box.appendChild(finishPanel()); } catch (e) {} }
   // annuncia SOLO il titolo della slide al lettore di schermo
   const ann = _safe('slideAnnounce');
   if (ann) ann.textContent = (s.title || ('Slide ' + (i + 1))) + ' — '
@@ -2368,7 +2430,7 @@ function go(i) {
   // `prev` serve per la direzione dell'animazione e per il tempo per slide
   const prev = cur;
   cur = Math.max(0, Math.min(LAST, i));
-  paintMap();
+  try { paintMap(); } catch (e) {}   // la mappa non deve mai bloccare la navigazione
   // tempo passato sulla slide appena lasciata (per il report docente)
   if (lastSlideTime !== null) {
     slideTimes[prev] = (slideTimes[prev] || 0) + Date.now() - lastSlideTime;
@@ -2735,6 +2797,46 @@ document.addEventListener('keydown', e => {
     const nb = _btn('nmbox'); if (nb) nb.hidden = true;
   }
 });
+
+// --- ripristino esame in corso + sonda storage -------------------------
+// Se lo studente chiude durante l'esame e riapre, l'esame salvato riprende
+// (stesso ordine, stesso cronometro): senza, sembrava "ricomincia da zero".
+try {
+  const ex = SAVED_PROG && SAVED_PROG.exam;
+  if (!FOCUS && ex && Array.isArray(ex.order) && ex.order.length
+      && ex.order.every(function (i) { return Number.isInteger(i) && i >= 0 && i < slides.length; })) {
+    examOrder = ex.order.slice();
+    examPos = Number.isInteger(ex.pos) ? Math.max(0, Math.min(examOrder.length - 1, ex.pos)) : 0;
+    setLessonMode('exam');
+    const banner = _safe('examBanner');
+    if (ex.done || !(Number.isInteger(ex.endsAt) && ex.endsAt > Date.now())) {
+      examDone = true;
+      if (banner) { banner.hidden = false; banner.textContent = 'Esame terminato. Il punteggio è disponibile nel riepilogo.'; }
+    } else {
+      examEndsAt = ex.endsAt;
+      const timer = _safe('examTimer');
+      if (timer) timer.hidden = false;
+      if (banner) { banner.hidden = false; banner.textContent = 'Esame: un tentativo, ordine casuale e feedback nascosto fino alla fine.'; }
+      _examClock(fmtExam(examEndsAt - Date.now()));
+      if (examTimer) clearInterval(examTimer);
+      examTimer = setInterval(function () {
+        const left = examEndsAt - Date.now();
+        _examClock(fmtExam(left));
+        if (left <= 0 && !examDone) finishExam();
+      }, 1000);
+    }
+  }
+} catch (e) {}
+// Sonda: se il browser rifiuta del tutto lo storage (contesti bloccati),
+// avvisiamo una volta sola invece di far perdere le risposte in silenzio.
+try {
+  localStorage.setItem('lesson-probe', '1');
+  localStorage.removeItem('lesson-probe');
+} catch (e) {
+  setTimeout(function () {
+    try { chipMsg('Nota: questo browser non salva i progressi. Per conservare le risposte, apri la lezione in Safari o Chrome.', 6000); } catch (e2) {}
+  }, 1500);
+}
 if (FOCUS) {
   // Percorso "solo attività": si parte dalla slide dell'attività e si può
   // proseguire (Avanti/Indietro, quiz) senza mai risalire prima di

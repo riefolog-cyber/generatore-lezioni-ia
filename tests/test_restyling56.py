@@ -59,3 +59,40 @@ def test_report_css_ha_ripieghi_per_safari_vecchi():
 def test_lezioni_e_hub_sono_solo_lettura():
     import start_lesson as sl
     assert hasattr(sl._RangeHandler, "do_POST")
+
+
+def _main_js():
+    return (BASE / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
+
+
+def test_progressi_completi_salvati_e_ripristinati():
+    """Chiudere a meta' prova non deve azzerare le risposte (bug Android/iPhone)."""
+    js = _main_js()
+    assert "DATA_KEY + '-prog'" in js
+    assert "function saveProg()" in js
+    assert "function _progFp()" in js
+    assert "log: LOG, results: results" in js
+    assert "addEventListener('pagehide', saveProg)" in js
+    assert "addEventListener('beforeunload', saveProg)" in js
+    # salvataggio a ogni risposta e a scheda nascosta
+    assert js.count("saveProg();") >= 3
+    # l'esame in corso viene ripristinato prima del primo render
+    assert "SAVED_PROG && SAVED_PROG.exam" in js
+
+
+def test_fine_percorso_non_blocca_la_navigazione():
+    """Un guasto nel pannello finale non deve lasciare Avanti/Fine morti."""
+    js = _main_js()
+    assert "try { box.appendChild(finishPanel()); } catch (e) {}" in js
+    assert "try { paintMap(); } catch (e) {}" in js
+
+
+def test_download_e_stampa_sicuri_su_ios():
+    """iOS: download blob in scheda nuova; stampa con popup assente gestita."""
+    js = _main_js()
+    assert "a.target = '_blank'" in js
+    assert "a.rel = 'noopener'" in js
+    assert "Impossibile aprire la stampa in questo browser." in js
+    # sonda storage: il player avvisa se il browser non salva i progressi
+    assert "lesson-probe" in js
+    assert "questo browser non salva i progressi" in js

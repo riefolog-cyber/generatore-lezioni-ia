@@ -182,6 +182,14 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
   in classe resta leggera e identica alla versione interattiva. I campi sui
   dispositivi touch usano 16px, così Safari non ingrandisce la pagina al focus.
   Dopo un aggiornamento del player, riesporta il file unico per rigenerarlo.
+- **Progressi salvati sul dispositivo**: rispondendo, il player conserva
+  posizione, risposte, nome, punteggio ed eventuale esame in corso; chiudendo
+  e riaprendo la lezione nel browser si riprende da dove si era (con il
+  pulsante "Ricomincia dall'inizio" per azzerare). Nell'anteprima allegato
+  della mail JavaScript è spento: lì la lezione si legge e si compila ma non
+  salva nulla — per conservare le risposte va aperta in Safari/Chrome. Se il
+  browser rifiuta del tutto la memoria locale, il player lo segnala invece di
+  far perdere le risposte in silenzio.
 - Nessun video: niente clip da generare (build molto più rapida).
 - `report.html` in ogni lezione con l'esito della validazione, in livrea
   (chiaro/scuro automatico, tabelle leggibili e stampa su carta bianca);
