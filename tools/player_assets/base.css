@@ -1361,3 +1361,64 @@ html.calm header, html.calm #map, html.calm nav {
   border-radius: var(--r-lg); padding: 10px 14px; font-size: 14px;
   box-shadow: var(--shadow-2); animation: rise .25s both; }
 @media print { .resume-bar { display: none !important; } }
+
+/* ------------------------------------------------ 41 · Safari iOS < 16.2
+   Senza color-mix il parser scarta le dichiarazioni che lo usano. I token
+   (:root) hanno gia' i loro ripieghi; qui quelli pieni per cio' che conta:
+   senza, gli stati (esiti, contenitori, overlay) perderebbero sfondi e
+   bordi e i titoli a gradiente (color:transparent) sparirebbero del tutto
+   perche' -webkit-background-clip:text esiste da iOS 7. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  /* i token derivati sono RIDICHIARATI pieni: su Safari vecchio il
+     color-mix in una custom property puo' sopravvivere come token e
+     invalidarsi solo al momento dell'uso via var() (le dichiarazioni
+     gemelle in :root non bastano), cosi' qui si vincono alla stessa
+     specificita' in fondo al file, in entrambi i comportamenti. */
+  :root {
+    --d-1: #182539; --d1: #101a2a;
+    --hair: rgba(38, 54, 90, .72); --hair2: rgba(38, 54, 90, .95);
+    --wash: rgba(229, 86, 111, .10); --wash2: rgba(229, 86, 111, .34);
+    --bar: rgba(13, 23, 39, .80);
+    --blob1: rgba(229, 86, 111, .15); --blob2: rgba(255, 138, 61, .13);
+    --blob3: rgba(229, 86, 111, .10);
+  }
+  [data-theme="light"] {
+    --d-1: #e7ecf5; --d1: #f8f9fd;
+    --hair: rgba(213, 223, 240, .72); --hair2: rgba(213, 223, 240, .95);
+    --bar: rgba(229, 235, 248, .80);
+  }
+  #slide h1, header h1, #slide h2 {
+    background: none; color: var(--text); -webkit-text-fill-color: var(--text); }
+  #slide { background: var(--d1); }
+  #slide .quiz, #slide .scn, #slide .vf, #slide .seq, #slide .wbk, #slide .match,
+  #slide .cmp, #slide .flash, #slide .classify { background: var(--d-1); }
+  .fcfront { background: var(--d-1); }
+  .bdov { background: rgba(0,0,0,.62); }
+  .banner { background: rgba(230,70,70,.10); border: 1px solid rgba(230,70,70,.34); }
+  #stat { border: 1px solid rgba(40,180,100,.30); background: rgba(40,180,100,.10); }
+  #score { border: 1px solid rgba(229,86,111,.32); background: rgba(229,86,111,.11); }
+  #streak.streak { border: 1px solid rgba(255,159,67,.42); background: rgba(255,159,67,.12); }
+  .opt.correct { background: rgba(40,180,100,.12); }
+  .opt.wrong { background: rgba(230,70,70,.10); }
+  .fb.ok { background: rgba(40,180,100,.08); border: 1px solid rgba(40,180,100,.30); }
+  .fb.ko { background: rgba(230,70,70,.08); border: 1px solid rgba(230,70,70,.30); }
+  .vfbtn.ok { background: rgba(40,180,100,.16); }
+  .vfbtn.ko { background: rgba(230,70,70,.14); }
+  .vffb.ok { background: rgba(40,180,100,.10); border: 1px solid rgba(40,180,100,.32); }
+  .vffb.ko { background: rgba(230,70,70,.09); border: 1px solid rgba(230,70,70,.32); }
+  .seqchip.ok { background: rgba(40,180,100,.10); }
+  .cmpblank.ok { background: rgba(40,180,100,.12); }
+  .cmpblank.ko { background: rgba(230,70,70,.11); }
+  .wbkta.ok { background: rgba(40,180,100,.12); }
+  .wbkta.ko { background: rgba(230,70,70,.08); }
+  .wbkfb.ok { background: rgba(40,180,100,.10); }
+  .wbkfb.ko { background: rgba(230,70,70,.10); }
+  .erra .w.pick { background: rgba(229,86,111,.28); }
+  .erra .w.hit { background: rgba(40,180,100,.32); }
+  .erra .w.miss { background: rgba(230,70,70,.24); }
+  .erra .fixbox { background: rgba(40,180,100,.07); border: 1px solid rgba(40,180,100,.30); }
+  .erra .snum.done { background: rgba(40,180,100,.12); }
+  .erra .flopt.wrong { background: rgba(230,70,70,.10); }
+  .clzone.done { background: rgba(40,180,100,.09); }
+  #examBanner { background: rgba(230,170,40,.12); border: 1px solid rgba(230,170,40,.45); }
+}

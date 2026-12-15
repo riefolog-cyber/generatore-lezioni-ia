@@ -133,7 +133,7 @@ def _esc(s):
 # Da incrementare quando cambiano l'HTML qui sotto o il service worker:
 # non finiscono in _js()/_css(), ma devono invalidare le cache delle lezioni
 # già generate (il nome della cache porta l'impronta del player).
-SHELL_VERSION = "59"
+SHELL_VERSION = "60"
 
 
 def player_version():

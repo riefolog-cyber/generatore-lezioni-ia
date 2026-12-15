@@ -42,6 +42,25 @@ def test_tema_chiaro_ha_ripieghi_senza_color_mix():
     assert "--d-1: #e7ecf5" in css
 
 
+def test_ripieghi_color_mix_per_stati_e_titoli():
+    """Safari iOS < 16.2 scarta le dichiarazioni color-mix: i titoli a
+    gradiente (color:transparent) sparirebbero e gli esiti perderebbero
+    sfondi/bordi. Il blocco @supports finale deve coprirli."""
+    css = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
+    parti = css.split('@supports not (color: color-mix(in srgb, red 50%, blue))')
+    assert len(parti) >= 3, "atteso anche il blocco componenti (sez. 41)"
+    blocco = parti[2]
+    assert "#slide h1, header h1, #slide h2" in blocco
+    assert "-webkit-text-fill-color: var(--text)" in blocco
+    assert ".opt.correct { background: rgba(40,180,100,.12); }" in blocco
+    assert ".bdov { background: rgba(0,0,0,.62); }" in blocco
+    # i token derivati sono ridichiarati pieni (il color-mix in una custom
+    # property puo' sopravvivere come token e invalidarsi all'uso via var())
+    assert "--d1: #101a2a" in blocco
+    assert "--d-1: #e7ecf5" in blocco
+    assert "#slide .quiz" in blocco and "background: var(--d-1)" in blocco
+
+
 def test_noscript_descrive_il_ripiego(tmp_path):
     pt.write_player(tmp_path, "Prova", tema="light")
     html = (tmp_path / "index.html").read_text(encoding="utf-8")

@@ -354,4 +354,4 @@ def test_player_dichiara_lo_scheme_di_colore(tmp_path):
     pt.write_player(tmp_path, "Prova 54 chiara", tema="light")
     css = (tmp_path / "main.css").read_text(encoding="utf-8")
     assert "color-scheme:light" in css.replace(" ", "")
-    assert pt.SHELL_VERSION == "59"
+    assert pt.SHELL_VERSION == "60"

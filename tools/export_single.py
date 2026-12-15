@@ -223,7 +223,14 @@ def _static_fallback_html(data):
                     frase = str(item.get("frase") or "")
                     head, _, tail = frase.partition("___")
                     opts = list(item.get("aiuto") or []) + [item.get("risposta") or ""]
-                    opts = list(reversed(opts))
+                    # MAI la risposta giusta come prima opzione (con il
+                    # vecchio reversed lo era sempre: fuga della soluzione).
+                    # Rotazione deterministica dal testo della frase, con la
+                    # giusta in posizione 1..n-1 (mai in testa).
+                    if len(opts) > 1:
+                        _pos = 1 + (sum(ord(c) for c in frase) % (len(opts) - 1))
+                        _rot = (len(opts) - 1 - _pos) % len(opts)
+                        opts = opts[_rot:] + opts[:_rot]
                     sel = (f'<select class="iph-inline" name="{nm}c{ci}" aria-label="Parola mancante">'
                            '<option value="">_____</option>'
                            + "".join(f'<option value="{esc(o)}">{esc(o)}</option>' for o in opts)
@@ -232,10 +239,12 @@ def _static_fallback_html(data):
             elif b.get("workbook"):
                 out.append("<p><b>Quaderno:</b> scrivi la risposta.</p>")
                 for wi, w in enumerate(_dicts(b["workbook"])):
-                    kw = f" <i>(parole chiave: {esc(w.get('k') or '')})</i>" if w.get("k") else ""
+                    # niente parole chiave: nel player sono la chiave di
+                    # scoring (nascoste); mostrarle nel ripiego darebbe
+                    # la risposta. Resta l'aiuto (💡), come nel player.
                     ai = (f"<details><summary>💡 Aiuto</summary><p>{esc(w['ai'])}</p></details>"
                           if w.get("ai") else "")
-                    out.append(f"<p>{esc(w.get('q') or '')}{kw}{ai}<br>"
+                    out.append(f"<p>{esc(w.get('q') or '')}{ai}<br>"
                                f'<input type="text" name="{nm}w{wi}" '
                                f'placeholder="Scrivi la risposta" aria-label="Risposta"></p>')
             elif b.get("errore"):
@@ -248,7 +257,10 @@ def _static_fallback_html(data):
             elif b.get("match"):
                 mt = b["match"] if isinstance(b["match"], dict) else {}
                 pairs = _dicts(mt.get("pairs"))
-                defs = list(reversed(pairs))
+                # definizioni ruotate (non specchiate): lo specchio metteva
+                # la giusta sempre in posizione simmetrica, prevedibile
+                _rotm = (idx + bidx) % len(pairs) if pairs else 0
+                defs = pairs[_rotm:] + pairs[:_rotm] if pairs else []
                 out.append("<p><b>Abbinamenti:</b> collega ogni termine alla definizione giusta.</p>")
                 for mi, pr in enumerate(pairs):
                     opts = '<option value="">— scegli —</option>' + "".join(
@@ -303,7 +315,12 @@ def inject_iphone_fallback(html_text, data):
     """
     def _no_anim(m):
         tag = m.group(0)
-        return tag if re.search(r"\bstyle=", tag) else tag[:-1] + ' style="animation:none">'
+        sm = re.search(r'style="([^"]*)"', tag)
+        if sm:
+            if "animation" in sm.group(1):
+                return tag
+            return tag[:sm.end(1)] + ";animation:none" + tag[sm.end(1):]
+        return tag[:-1] + ' style="animation:none">'
 
     has_noscript = re.search(r"<noscript>.*?</noscript>", html_text, re.S)
     slide = re.search(r'<div id="slide"[^>]*>', html_text)

@@ -112,6 +112,24 @@ def test_ripiego_non_rivela_le_risposte(tmp_path):
     assert "risposta corretta" not in fb
     assert "data-ok" not in fb
     assert "perché" not in fb
+    # compila: la parola giusta NON e' la prima opzione del menu
+    # (con il vecchio elenco rovesciato lo era sempre: fuga sistematica)
+    seg = fb.split("Il cielo e", 1)[1]
+    prima_opzione = seg.split('<option value="', 1)[1].split('"')[0]
+    assert prima_opzione != "blu", prima_opzione
+    # workbook: le parole chiave di scoring non sono mostrate nel ripiego
+    # (nel player sono nascoste: mostrarle darebbe la risposta)
+    assert "parole chiave" not in fb
+    assert "chiave" not in fb
+
+
+def test_iniezione_con_style_esistente_sulla_slide():
+    """Se #slide ha gia' uno style, animation:none va ACCODATO, non perso."""
+    html = ('<html><head></head><body><div id="slide" style="color:red">'
+            '</div></body></html>')
+    out = inject_iphone_fallback(html, {"slides": [{"title": "X", "blocks": []}]})
+    assert 'style="color:red;animation:none"' in out
+    assert 'id="iph-fallback"' in out
 
 
 def test_ripiego_non_duplica_immagini_grandi_e_non_rompe_lo_script(tmp_path):
