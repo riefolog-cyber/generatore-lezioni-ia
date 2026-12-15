@@ -189,7 +189,12 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
   della mail JavaScript è spento: lì la lezione si legge e si compila ma non
   salva nulla — per conservare le risposte va aperta in Safari/Chrome. Se il
   browser rifiuta del tutto la memoria locale, il player lo segnala invece di
-  far perdere le risposte in silenzio.
+  far perdere le risposte in silenzio. Dal menu ☰ del player si può anche
+  **esportare la progressione** in un file JSON e **importarla** alla
+  riapertura: è il modo permanente di conservarla dove il browser non salva
+  (anteprime allegato, webview effimere). Con «Aggiorna il player» anche i
+  report delle lezioni generate con versioni precedenti vengono reimpaginati
+  nello stile attuale.
 - Nessun video: niente clip da generare (build molto più rapida).
 - `report.html` in ogni lezione con l'esito della validazione, in livrea
   (chiaro/scuro automatico, tabelle leggibili e stampa su carta bianca);

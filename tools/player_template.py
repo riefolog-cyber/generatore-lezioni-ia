@@ -133,7 +133,7 @@ def _esc(s):
 # Da incrementare quando cambiano l'HTML qui sotto o il service worker:
 # non finiscono in _js()/_css(), ma devono invalidare le cache delle lezioni
 # già generate (il nome della cache porta l'impronta del player).
-SHELL_VERSION = "58"
+SHELL_VERSION = "59"
 
 
 def player_version():
@@ -275,6 +275,9 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
       <button id="btnFull" title="Schermo intero / torna alla finestra (F11)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></span><span>Schermo intero</span></button>
       <button id="btnTheme" title="Tema chiaro / scuro"><span class="ic">☀️</span><span>Tema chiaro / scuro</span></button>
       <button id="btnBadges" title="I tuoi badge collezionabili"><span class="ic">🏅</span><span>Badge</span></button>
+      <button id="btnProgExport" title="Scarica un file con la tua progressione (utile se il browser non la conserva)"><span class="ic">⤓</span><span>Esporta progressione</span></button>
+      <button id="btnProgImport" title="Riprendi da un file di progressione esportato in precedenza"><span class="ic">⤒</span><span>Importa progressione</span></button>
+      <input type="file" id="progFile" accept=".json,application/json" hidden>
     </div>
   </div>
 </header>

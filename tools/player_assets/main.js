@@ -153,16 +153,19 @@ function _progFp() {
   }).join(';;') + '|' + slides.length);
 }
 var SAVED_PROG = null;
+function progPayload() {
+  if (FOCUS_SLIDE >= 0) return null;   // il percorso focus non sporca la progressione normale
+  return {
+    v: 1, fp: _progFp(), slide: cur, log: LOG, results: results,
+    nome: studentName, mode: lessonMode,
+    exam: examOrder.length ? { order: examOrder, pos: examPos, done: examDone, endsAt: examEndsAt } : null,
+    ms: sessMs + (document.hidden ? 0 : Date.now() - sessStart)
+  };
+}
 function saveProg() {
-  if (FOCUS_SLIDE >= 0) return;   // il percorso focus non sporca la progressione normale
   try {
-    const payload = {
-      v: 1, fp: _progFp(), slide: cur, log: LOG, results: results,
-      nome: studentName, mode: lessonMode,
-      exam: examOrder.length ? { order: examOrder, pos: examPos, done: examDone, endsAt: examEndsAt } : null,
-      ms: sessMs + (document.hidden ? 0 : Date.now() - sessStart)
-    };
-    localStorage.setItem(DATA_KEY + '-prog', JSON.stringify(payload));
+    const payload = progPayload();
+    if (payload) localStorage.setItem(DATA_KEY + '-prog', JSON.stringify(payload));
   } catch (e) {}
 }
 (function restoreProg() {
@@ -864,6 +867,41 @@ function openBadges() {
 // aperto solo dal "Tutti" del riepilogo finale. Ora il menu lo apre davvero.
 const _btnBadges = _btn('btnBadges');
 if (_btnBadges) _btnBadges.onclick = () => openBadges();
+// Esporta/importa progressione: dove il browser non conserva la memoria
+// locale (anteprime allegato, webview effimere), il file scaricato e' l'unico
+// modo permanente di non perdere le risposte tra una chiusura e l'altra.
+const _btnProgExp = _safe('btnProgExport');
+if (_btnProgExp) _btnProgExp.onclick = () => {
+  const p = progPayload();
+  if (!p) { chipMsg('Esporta non disponibile in questo percorso.'); return; }
+  downloadFile('progressione.json', JSON.stringify(p), 'application/json');
+  chipMsg('Progressione esportata: conserva il file per riprendere più tardi.');
+};
+const _btnProgImp = _safe('btnProgImport');
+const _progFile = _safe('progFile');
+if (_btnProgImp && _progFile) _btnProgImp.onclick = () => _progFile.click();
+if (_progFile) _progFile.onchange = () => {
+  const f = _progFile.files && _progFile.files[0];
+  _progFile.value = '';
+  if (!f) return;
+  const lettore = new FileReader();
+  lettore.onload = () => {
+    try {
+      const p = JSON.parse(String(lettore.result || ''));
+      if (!p || p.v !== 1 || p.fp !== _progFp()
+          || !Number.isInteger(p.slide) || p.slide < 0 || p.slide >= slides.length
+          || !Array.isArray(p.log) || !p.results || typeof p.results !== 'object'
+          || Array.isArray(p.results)) {
+        chipMsg('File di progressione non valido per questa lezione.');
+        return;
+      }
+      localStorage.setItem(DATA_KEY + '-prog', JSON.stringify(p));
+      chipMsg('Progressione importata: ricarico la lezione…');
+      setTimeout(() => location.reload(), 450);
+    } catch (e) { chipMsg('Impossibile leggere il file di progressione.'); }
+  };
+  lettore.readAsText(f);
+};
 
 // ------------------------------------------------------------ sfida lampo
 function challengeWidget() {

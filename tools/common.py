@@ -9,6 +9,7 @@
 import html
 import json
 import logging
+import re
 import logging.handlers
 import os
 import sys
@@ -347,3 +348,80 @@ def write_report(out_dir, errs, stats, extra=None):
         '<p class="foot">Apri <a href="index.html">index.html</a> '
         "per vedere la lezione.</p></body></html>")
     write_text_atomic(out_dir / "report.html", doc)
+
+
+def lesson_titolo(lesson_dir):
+    """Titolo leggibile di una lezione: il campo `titolo` in testa a
+    lesson-data.js (bastano i primi 64KB: niente parsing dell'intero file),
+    con ripiego sullo slug della cartella reso leggibile.
+
+    Unico punto per hub (start_lesson) e rigenerazione (rigenera_player):
+    prima le due copie divergevano (una leggeva 64KB con regex, l'altra
+    parsava tutto il JSON; gli slug uscivano diversi)."""
+    lesson_dir = Path(lesson_dir)
+    try:
+        with open(lesson_dir / "lesson-data.js", encoding="utf-8", errors="replace") as f:
+            testa = f.read(65536)
+        m = re.search(r'"titolo"\s*:\s*"((?:[^"\\]|\\.)*)"', testa)
+        if m:
+            titolo = json.loads('"' + m.group(1) + '"').strip()
+            if titolo:
+                return titolo[:120]
+    except Exception:
+        pass
+    return lesson_dir.name.replace("_lesson", "").replace("_", " ")
+
+
+def restyle_report(out_dir):
+    """Reimpagina in livrea attuale un report.html scritto da una versione
+    precedente del generatore (HTML semplice, senza foglio condiviso).
+
+    Conserva le voci della tabella e i testi dei Dettagli (errori inclusi);
+    se il file e' gia' in livrea, o non e' riconoscibile, non tocca nulla.
+    Ritorna True se ha riscritto. Best-effort: in caso di dubbio lascia stare
+    (lo chiama rigenera_player, che non deve mai fallire per un report)."""
+    out_dir = Path(out_dir)
+    path = out_dir / "report.html"
+    try:
+        raw = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    if "tablewrap" in raw or 'class="stato' in raw:
+        return False
+
+    def _txt(fragment):
+        frag = re.sub(r"</(p|li|tr|div|h[1-6])>", "\n", fragment, flags=re.I)
+        frag = re.sub(r"<[^>]+>", "", frag)
+        return html.unescape(frag)
+
+    stats = {}
+    for m in re.finditer(r"<tr>\s*<td[^>]*>(.*?)</td>\s*<td[^>]*>(.*?)</td>",
+                          raw, re.I | re.S):
+        k = " ".join(_txt(m.group(1)).split())
+        v = " ".join(_txt(m.group(2)).split())
+        if k and k.lower() != "voce":
+            stats[k] = v
+    dettam = re.search(r"Dettagli\s*</h[1-6]>"
+                       r"(.*?)(?:<p[^>]*class=\"foot\"|</body>)", raw, re.I | re.S)
+    section = dettam.group(1) if dettam else ""
+    errs = []
+    ulm = re.search(r"<ul>(.*?)</ul>", section, re.I | re.S)
+    if ulm:
+        for lim in re.finditer(r"<li[^>]*>(.*?)</li>", ulm.group(1), re.I | re.S):
+            t = " ".join(_txt(lim.group(1)).split())
+            if t:
+                errs.append(t)
+    extra_raw = re.sub(r"<ul>.*?</ul>", "", section, flags=re.I | re.S)
+    extra = _txt(extra_raw)
+    extra = re.sub(r"VALIDAZIONE OK[^\n]*", "", extra)
+    extra = re.sub(r"Apri\s+index\.html[^\n]*(?:per vedere la lezione\.?)?", "", extra)
+    extra = "\n".join(line.strip() for line in extra.splitlines() if line.strip())
+    if len(extra) > 4000:
+        extra = extra[:4000]
+    if not stats and not errs and not extra:
+        return False
+    try:
+        write_report(out_dir, errs, stats, extra or None)
+    except Exception:
+        return False
+    return True

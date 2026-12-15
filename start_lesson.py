@@ -10,7 +10,6 @@ import html
 import http.server
 import io
 import ipaddress
-import json
 import os
 import re
 import socket
@@ -613,20 +612,13 @@ def _hub_css():
 
 
 def _titolo_lezione(p):
-    """Titolo leggibile per l'hub: il campo `titolo` in testa a lesson-data.js
-    (bastano i primi 64KB), con ripiego sullo slug della cartella. Gli
-    studenti vedono "Il sistema solare", non "IL_SISTEMA_SOLARE_lesson"."""
+    """Titolo leggibile per l'hub (unico punto: common.lesson_titolo, prima
+    duplicato qui e in rigenera_player.py con esiti diversi sugli slug)."""
     try:
-        with open(p / "lesson-data.js", encoding="utf-8", errors="replace") as f:
-            testa = f.read(65536)
-        m = re.search(r'"titolo"\s*:\s*"((?:[^"\\]|\\.)*)"', testa)
-        if m:
-            titolo = json.loads('"' + m.group(1) + '"').strip()
-            if titolo:
-                return titolo[:120]
+        from common import lesson_titolo
+        return lesson_titolo(p)
     except Exception:
-        pass
-    return p.name.replace("_lesson", "").replace("_", " ")
+        return p.name.replace("_lesson", "").replace("_", " ")
 
 
 def _hub_page():

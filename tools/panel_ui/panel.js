@@ -207,7 +207,7 @@ function lessonRow(l) {
       <span class="name">${esc(l.title)}<div class="meta">⚠ generazione interrotta: nessun contenuto salvato.
         Rigenera il materiale dalla sezione 1 o 2.</div></span>
       <span class="badge">incompleta</span>
-      <button class="mini ghost" data-act="delete" data-name="${escAttr(l.name)}" title="Elimina">🗑</button>
+      <button class="mini ghost" data-act="delete" data-name="${escAttr(l.name)}" title="Elimina lezione" aria-label="Elimina lezione">🗑</button>
     </div>`;
   }
   const mins = Math.max(1, Math.round((l.duration || 0) / 60));
@@ -217,10 +217,10 @@ function lessonRow(l) {
     <a class="apri" href="/${escAttr(l.name)}/index.html" target="_blank" rel="noopener">Apri →</a>
     <button class="mini ghost" data-act="editor" data-name="${escAttr(l.name)}">Modifica</button>
     <button class="mini ghost" data-act="single" data-name="${escAttr(l.name)}">HTML singolo</button>
-    <button class="mini ghost" data-act="duplicate" data-name="${escAttr(l.name)}" title="Duplica">⧉</button>
-    <button class="mini ghost" data-act="rename" data-name="${escAttr(l.name)}" title="Rinomina">✎</button>
-    <button class="mini ghost" data-act="archive" data-name="${escAttr(l.name)}" title="Archivia">⌸</button>
-    <button class="mini ghost" data-act="delete" data-name="${escAttr(l.name)}" title="Elimina">🗑</button>
+    <button class="mini ghost" data-act="duplicate" data-name="${escAttr(l.name)}" title="Duplica lezione" aria-label="Duplica lezione">⧉</button>
+    <button class="mini ghost" data-act="rename" data-name="${escAttr(l.name)}" title="Rinomina lezione" aria-label="Rinomina lezione">✎</button>
+    <button class="mini ghost" data-act="archive" data-name="${escAttr(l.name)}" title="Archivia lezione" aria-label="Archivia lezione">⌸</button>
+    <button class="mini ghost" data-act="delete" data-name="${escAttr(l.name)}" title="Elimina lezione" aria-label="Elimina lezione">🗑</button>
   </div>`;
 }
 function filterLessons() {

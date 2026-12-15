@@ -14,7 +14,6 @@ comando:  python rigenera_player.py
 """
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
@@ -23,7 +22,7 @@ BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE))
 
-from common import load_config  # noqa: E402
+from common import lesson_titolo, load_config, restyle_report  # noqa: E402
 from player_template import bust_cache, player_version, write_player  # noqa: E402
 
 
@@ -38,12 +37,9 @@ def lezioni(base=None):
 
 
 def _titolo(lesson_dir):
-    try:
-        raw = (lesson_dir / "lesson-data.js").read_text(encoding="utf-8")
-        payload = json.loads(raw.split("=", 1)[1].strip().rstrip(";"))
-        return payload.get("titolo") or lesson_dir.name.replace("_lesson", "")
-    except Exception:
-        return lesson_dir.name.replace("_lesson", "")
+    # unico punto con l'hub: common.lesson_titolo ( prima qui si parsava
+    # l'intero lesson-data.js solo per il titolo)
+    return lesson_titolo(lesson_dir)
 
 
 def rigenera(base=None, log=print, color=False):
@@ -78,6 +74,12 @@ def rigenera(base=None, log=print, color=False):
             # ogni richiesta (e al successivo export finirebbe due volte nel
             # singolo HTML). Qui si rigenera il player, non il file unico.
             bust_cache(d)
+            # report.html delle lezioni vecchie reimpaginato in livrea attuale
+            # (best-effort: un report illeggibile non deve bloccare il player)
+            try:
+                restyle_report(d)
+            except Exception:
+                pass
         except Exception as e:  # noqa: BLE001
             log(_c("31", f"  ✗ {d.name}: {e}"))
             saltate += 1
