@@ -1439,48 +1439,65 @@ function blockQuiz(q, idx, bidx) {
   // coincide piu' con quello di `q.opts`, quindi va ricalcolato qui. Usare
   // quello di `q.opts` evidenzierebbe un'opzione non presente a schermo.
   const giIdx = shown.findIndex(o => o && o.ok);
+  const reveal = (btn) => {
+    const k = +btn.dataset.k;
+    const opt = shown[k];              // indice relativo a `shown`, non a q.opts
+    const good = !!opt.ok;
+    w.classList.add('revealed');
+    w.querySelectorAll('.opt').forEach(b2 => b2.classList.remove('correct', 'wrong'));
+    btn.classList.add(good ? 'correct' : 'wrong');
+    btn.querySelector('.letter').textContent = good ? '✓' : '✗';
+    if (!good) {
+      const g = [...w.querySelectorAll('.opt')].find(x => +x.dataset.k === giIdx);
+      if (g) { g.classList.add('correct'); g.querySelector('.letter').textContent = '✓'; }
+    }
+    fb.innerHTML = '';
+    fb.appendChild(answerFeedback(good, q.ok, q.ko, opt.fb || ''));
+    if (!good) {
+      // LA RISPOSTA GIUSTA CON LA SUA MOTIVAZIONE. Prima si mostrava solo
+      // il feedback dell'opzione sbagliata scelta: lo studente sapeva perché
+      // la sua era errata, ma non perché quella giusta è giusta — che è
+      // l'informazione che trasforma una risposta corretta in apprendimento.
+      const fbOk = el('div', 'fb ok giusto');
+      fbOk.appendChild(el('div', 'verdict', '✓ La risposta giusta: ' + shown[giIdx].t));
+      if (shown[giIdx].fb) fbOk.appendChild(el('div', 'item', shown[giIdx].fb));
+      fb.appendChild(fbOk);
+      // scaffolding progressivo: l'aiuto cresce con gli errori
+      fb.appendChild(scaffolding(1));
+      // il pulsante torna al MODULO di questo quiz, non alla slide
+      // precedente (dall'esame finale portava al glossario)
+      const ad = el('div', 'adapt', '💡 Vuoi rivedere il passaggio? Torna al modulo, rileggi e poi riprova.');
+      const back = el('button', 'abar', '← Rileggi il modulo');
+      const dest = (typeof q.modulo_slide === 'number' && q.modulo_slide >= 0)
+        ? q.modulo_slide : Math.max(0, idx - 1);
+      back.onclick = (e) => { e.stopPropagation(); go(dest); };
+      ad.appendChild(back);
+      w.appendChild(ad);
+    }
+    results[idx] = results[idx] || {};
+    results[idx].quiz = good;
+    results[idx].quizK = k;
+    paintDots();
+  };
   w.querySelectorAll('.opt').forEach(btn => {
     btn.onclick = () => {
       if (w.classList.contains('revealed')) return;
-      const k = +btn.dataset.k;
-      const opt = shown[k];              // indice relativo a `shown`, non a q.opts
-      const good = !!opt.ok;
-      w.classList.add('revealed');
-      w.querySelectorAll('.opt').forEach(b2 => b2.classList.remove('correct', 'wrong'));
-      btn.classList.add(good ? 'correct' : 'wrong');
-      btn.querySelector('.letter').textContent = good ? '✓' : '✗';
-      if (!good) {
-        const g = [...w.querySelectorAll('.opt')].find(x => +x.dataset.k === giIdx);
-        if (g) { g.classList.add('correct'); g.querySelector('.letter').textContent = '✓'; }
-      }
-      fb.innerHTML = '';
-      fb.appendChild(answerFeedback(good, q.ok, q.ko, opt.fb || ''));
-      if (!good) {
-        // LA RISPOSTA GIUSTA CON LA SUA MOTIVAZIONE. Prima si mostrava solo
-        // il feedback dell'opzione sbagliata scelta: lo studente sapeva perché
-        // la sua era errata, ma non perché quella giusta è giusta — che è
-        // l'informazione che trasforma una risposta corretta in apprendimento.
-        const fbOk = el('div', 'fb ok giusto');
-        fbOk.appendChild(el('div', 'verdict', '✓ La risposta giusta: ' + shown[giIdx].t));
-        if (shown[giIdx].fb) fbOk.appendChild(el('div', 'item', shown[giIdx].fb));
-        fb.appendChild(fbOk);
-        // scaffolding progressivo: l'aiuto cresce con gli errori
-        fb.appendChild(scaffolding(1));
-        // il pulsante torna al MODULO di questo quiz, non alla slide
-        // precedente (dall'esame finale portava al glossario)
-        const ad = el('div', 'adapt', '💡 Vuoi rivedere il passaggio? Torna al modulo, rileggi e poi riprova.');
-        const back = el('button', 'abar', '← Rileggi il modulo');
-        const dest = (typeof q.modulo_slide === 'number' && q.modulo_slide >= 0)
-          ? q.modulo_slide : Math.max(0, idx - 1);
-        back.onclick = (e) => { e.stopPropagation(); go(dest); };
-        ad.appendChild(back);
-        w.appendChild(ad);
-      }
-      results[idx] = results[idx] || {};
-      results[idx].quiz = good;
-      paintDots();
+      reveal(btn);
     };
   });
+  // Ripresa: se la risposta era gia' stata data, ridisegna lo stato finale.
+  // Senza, il quiz si ripresentava intatto e sembrava "non salvato" pur con
+  // punteggio e registro gia' ripristinati.
+  try {
+    const rq = results[idx];
+    if (rq && rq.quiz !== undefined) {
+      const btns = [...w.querySelectorAll('.opt')];
+      let cb = btns.find(x => +x.dataset.k === rq.quizK);
+      if (!cb && rq.quiz) cb = btns.find(x => +x.dataset.k === giIdx);
+      if (cb) reveal(cb);
+      else w.classList.add('revealed');
+    }
+  } catch (e) {}
   return w;
 }
 
@@ -1499,34 +1516,53 @@ function blockScenario(s, idx, bidx) {
     btn.appendChild(el('span', null, o.t));
     btn.dataset.ok = o.ok ? '1' : '';
     btn.dataset.fb = o.fb || '';
+    btn.dataset.k = k;
     m.appendChild(btn);
   });
   const fb = el('div', 'fb');
   m.appendChild(fb);
+  const reveal = (btn) => {
+    const good = btn.dataset.ok === '1';
+    m.classList.add('revealed');
+    m.querySelectorAll('.opt').forEach(b2 => b2.classList.remove('correct', 'wrong'));
+    btn.classList.add(good ? 'correct' : 'wrong');
+    btn.querySelector('.letter').textContent = good ? '✓' : '✗';
+    if (!good) {
+      const g = [...m.querySelectorAll('.opt')].find(x => x.dataset.ok === '1');
+      if (g) { g.classList.add('correct'); g.querySelector('.letter').textContent = '✓'; }
+    }
+    fb.innerHTML = '';
+    fb.appendChild(answerFeedback(good, 'Ottima scelta.', 'Non la migliore.', btn.dataset.fb || ''));
+    if (!good) {
+      const ad = el('div', 'adapt', '💡 Suggerimento: rileggi la situazione e la conclusione qui sotto prima di continuare.');
+      m.appendChild(ad);
+    }
+    if (s.conclusione) m.appendChild(el('div', 'expl', '💡 ' + s.conclusione));
+    results[idx] = results[idx] || {};
+    results[idx].scenario = good;
+    if (btn.dataset.k !== undefined) results[idx].scenK = +btn.dataset.k;
+    paintDots();
+  };
   m.querySelectorAll('.opt').forEach(btn => {
     btn.onclick = () => {
       if (m.classList.contains('revealed')) return;
-      const good = btn.dataset.ok === '1';
-      m.classList.add('revealed');
-      m.querySelectorAll('.opt').forEach(b2 => b2.classList.remove('correct', 'wrong'));
-      btn.classList.add(good ? 'correct' : 'wrong');
-      btn.querySelector('.letter').textContent = good ? '✓' : '✗';
-      if (!good) {
-        const g = [...m.querySelectorAll('.opt')].find(x => x.dataset.ok === '1');
-        if (g) { g.classList.add('correct'); g.querySelector('.letter').textContent = '✓'; }
-      }
-      fb.innerHTML = '';
-      fb.appendChild(answerFeedback(good, 'Ottima scelta.', 'Non la migliore.', btn.dataset.fb || ''));
-      if (!good) {
-        const ad = el('div', 'adapt', '💡 Suggerimento: rileggi la situazione e la conclusione qui sotto prima di continuare.');
-        m.appendChild(ad);
-      }
-      if (s.conclusione) m.appendChild(el('div', 'expl', '💡 ' + s.conclusione));
-      results[idx] = results[idx] || {};
-      results[idx].scenario = good;
-      paintDots();
+      reveal(btn);
     };
   });
+  // Ripresa: ridisegna la scelta gia' data (vedi blockQuiz).
+  try {
+    const rs = results[idx];
+    if (rs && rs.scenario !== undefined) {
+      const btns = [...m.querySelectorAll('.opt')];
+      let cb = btns.find(x => +x.dataset.k === rs.scenK);
+      if (!cb && rs.scenario) cb = btns.find(x => x.dataset.ok === '1');
+      if (cb) reveal(cb);
+      else {
+        m.classList.add('revealed');
+        if (s.conclusione) m.appendChild(el('div', 'expl', '💡 ' + s.conclusione));
+      }
+    }
+  } catch (e) {}
   return m;
 }
 
@@ -1561,6 +1597,28 @@ function blockVf(items, idx) {
     card.appendChild(row);
     w.appendChild(card);
   });
+  // Ripresa: ridisegna le carte gia' risposte (la scelta si ricava
+  // dall'esito salvato: giusta = pulsante della verita' dell'affermazione).
+  try {
+    const rv = results[idx] && results[idx].vf;
+    if (Array.isArray(rv)) {
+      w.querySelectorAll('.vfcard').forEach((card, n) => {
+        if (rv[n] === undefined) return;
+        const item = items[n];
+        const btns = [...card.querySelectorAll('.vfbtn')];
+        if (btns.length !== 2) return;
+        const correctBtn = !!item.ok ? btns[0] : btns[1];
+        const chosen = rv[n] ? correctBtn : (correctBtn === btns[0] ? btns[1] : btns[0]);
+        const other = chosen === btns[0] ? btns[1] : btns[0];
+        card.classList.add('answered');
+        chosen.classList.add(rv[n] ? 'ok' : 'ko');
+        chosen.dataset.ok = rv[n] ? '1' : '0';
+        if (!rv[n] && other) { other.classList.add('ok'); other.dataset.ok = '1'; }
+        card.appendChild(el('div', 'vffb ' + (rv[n] ? 'ok' : 'ko'),
+          (rv[n] ? '✓ Esatto. ' : '✗ Non proprio. ') + (item.fb || '')));
+      });
+    }
+  } catch (e) {}
   return w;
 }
 
@@ -1601,6 +1659,21 @@ function blockSeq(s, idx, bidx) {
   });
   m.appendChild(pool);
   m.appendChild(line);
+  // Ripresa: sequenza gia' completata senza errori -> ridisegnala collocata.
+  // (Con errori resta rifacibile, come quando si naviga via e si torna.)
+  try {
+    if (results[idx] && results[idx].seq === true) {
+      for (let p2 = 0; p2 < s.passi.length; p2++) {
+        const c = pool.querySelector('.seqchip[data-k="' + p2 + '"]');
+        if (!c) break;
+        c.classList.add('ok');
+        c.textContent = (p2 + 1) + '. ' + c.textContent;
+        line.appendChild(c);
+      }
+      placed = s.passi.length;
+      m.appendChild(el('div', 'seqmsg', 'Sequenza perfetta! ✓'));
+    }
+  } catch (e) {}
   return m;
 }
 
@@ -1659,6 +1732,26 @@ function blockCompila(items, idx) {
   });
   const msg = el('div', 'cmpmsg', 'Clicca ogni vuoto e scegli la parola giusta.');
   w.appendChild(msg);
+  // Ripresa: ridisegna i vuoti gia' compilati col loro esito.
+  try {
+    const cv = results[idx] && results[idx].compilaVal;
+    if (Array.isArray(cv)) {
+      [...w.querySelectorAll('.cmpblank')].forEach((blank, bi) => {
+        const v = cv[bi];
+        if (!v) return;
+        blank.classList.add('done');
+        if (v.ok) { blank.textContent = v.t; blank.classList.add('ok'); }
+        else {
+          blank.textContent = blank.dataset.risposta;
+          const fb = el('div', 'cmpfb',
+            'La parola giusta è “' + blank.dataset.risposta + '”. '
+            + 'Rileggi la frase con questa parola: che cosa cambia nel significato?');
+          w.insertBefore(fb, w.children[idxOfBlank(w, blank) + 1] || null);
+        }
+      });
+      paintCompila(w, idx);
+    }
+  } catch (e) {}
   return w;
 }
 
@@ -1669,6 +1762,10 @@ function paintCompila(w, idx) {
   const okList = answered.map(b2 => b2.classList.contains('ok'));
   results[idx] = results[idx] || {};
   results[idx].compila = okList;
+  // valori per-vuoto allineati a TUTTI i vuoti: servono alla ripresa per
+  // sapere quali erano gia' compilati (okList da solo non lo dice)
+  results[idx].compilaVal = all.map(b2 => b2.classList.contains('done')
+    ? { t: b2.textContent, ok: b2.classList.contains('ok') } : null);
   if (answered.length === all.length) {
     const allOk = okList.every(x => x);
     msg.textContent = allOk ? 'Frasi tutte complete! 🎉' : 'Hai completato: ripensa quelle in rosso.';
@@ -1758,6 +1855,9 @@ function blockWorkbook(items, idx) {
       const trovate = _chiaviTrovate(testo, chiavi);
       const good = trovate === chiavi.length;
       esiti[n] = good;
+      results[idx] = results[idx] || {};
+      results[idx].wbkTxt = results[idx].wbkTxt || {};
+      results[idx].wbkTxt[n] = testo;
       ta.classList.add('done', good ? 'ok' : 'ko');
       ta.readOnly = true;              // una risposta verificata non si ricontrolla
       bVerifica.disabled = true;
@@ -1776,6 +1876,35 @@ function blockWorkbook(items, idx) {
   });
   const msg = el('div', 'wbkmsg', 'Scrivi le risposte e verifica una alla volta.');
   w.appendChild(msg);
+  // Ripresa: ridisegna le risposte gia' verificate col loro testo, cosi'
+  // lo studente ritrova cio' che aveva scritto, non campi vuoti.
+  try {
+    const wt = results[idx] && results[idx].wbkTxt;
+    if (wt && typeof wt === 'object' && Object.keys(wt).length) {
+      const righe = w.querySelectorAll('.wbkitem');
+      const esiti2 = [];
+      items.forEach((it, n) => {
+        if (wt[n] === undefined) return;
+        const riga = righe[n];
+        if (!riga) return;
+        const ta = riga.querySelector('.wbkta');
+        const btn = riga.querySelector('.wbkbtn');
+        const testo = String(wt[n]);
+        const chiavi = it.k || [];
+        const trovate = _chiaviTrovate(testo, chiavi);
+        const good = trovate === chiavi.length;
+        esiti2[n] = good;
+        if (ta) { ta.value = testo; ta.classList.add('done', good ? 'ok' : 'ko'); ta.readOnly = true; }
+        if (btn) { btn.disabled = true; btn.textContent = good ? '✓ Corretta' : '✗ Da rivedere'; }
+        riga.appendChild(el('div', 'wbkfb ' + (good ? 'ok' : 'ko'),
+          (good ? '✔ Esatto. ' : '✘ ' + (chiavi.length - trovate) + ' concett'
+            + (chiavi.length - trovate === 1 ? 'o' : 'i') + ' mancante'
+            + (chiavi.length - trovate === 1 ? 'e' : 'i') + '. ')
+          + (it.sp || ('La risposta attesa conteneva: ' + (it.r || '')))));
+      });
+      paintWorkbook(w, idx, items.length, esiti2);
+    }
+  } catch (e) {}
   return w;
 }
 
@@ -1831,6 +1960,8 @@ function blockMatch(s, idx, bidx) {
         msg.style.color = 'var(--ok)';
         results[idx] = results[idx] || {};
         results[idx].match = solved === s.pairs.length;
+        results[idx].matchPairs = results[idx].matchPairs || {};
+        results[idx].matchPairs[a] = b;
         paintDots();
       } else {
         c.classList.add('err');
@@ -1843,6 +1974,25 @@ function blockMatch(s, idx, bidx) {
       sel.classList.remove('sel'); sel = null;
     };
   });
+  // Ripresa: ridisegna gli abbinamenti gia' trovati.
+  try {
+    const mp = results[idx] && results[idx].matchPairs;
+    if (mp && typeof mp === 'object') {
+      Object.keys(mp).forEach(ka => {
+        const kb = String(mp[ka]);
+        const ca = chips.find(x => x.dataset.side === 'L' && x.dataset.k === ka);
+        const cb = chips.find(x => x.dataset.side === 'R' && x.dataset.k === kb);
+        if (ca && cb) {
+          ca.classList.add('done'); cb.classList.add('done');
+          ca.disabled = cb.disabled = true; solved++;
+        }
+      });
+      if (solved) {
+        msg.textContent = solved === s.pairs.length ? 'Tutti gli abbinamenti sono corretti! 🎉' : 'Corretto ✓';
+        msg.style.color = 'var(--ok)';
+      }
+    }
+  } catch (e) {}
   return m;
 }
 
@@ -1973,6 +2123,7 @@ function blockClassify(c, idx) {
   const doneMsg = () => {
     results[idx] = results[idx] || {};
     results[idx].classifica = solved;
+    results[idx].classPlaced = Object.assign({}, placed);
     if (Object.keys(placed).length >= total) {
       m.appendChild(el('div', 'clmsg', solved === total ? 'Classificazione perfetta! ✓' : 'Completata: ' + solved + ' su ' + total + ' al primo collocamento. ✓'));
       zones.querySelectorAll('.clzone').forEach(z => z.classList.add('done'));
@@ -2036,6 +2187,25 @@ function blockClassify(c, idx) {
   m.appendChild(el('div', 'clhint', '💡 Clicca la pillola e poi la categoria (o trascinala sopra).'));
   m.appendChild(pool);
   m.appendChild(zones);
+  // Ripresa: ridisegna le pillole gia' collocate, col punteggio del salvage.
+  try {
+    const cp = results[idx] && results[idx].classPlaced;
+    if (cp && typeof cp === 'object' && Object.keys(cp).length) {
+      Object.keys(cp).forEach(ii => {
+        const ci = cp[ii];
+        const p = pool.querySelector('.clpill[data-i="' + ii + '"]');
+        const list = zoneEls[ci] && zoneEls[ci].querySelector('.clzlist');
+        if (!p || !list) return;
+        placed[ii] = ci;
+        if (+p.dataset.ok === ci) solved++;
+        p.classList.remove('sel');
+        p.classList.add('in');
+        p.draggable = false;
+        list.appendChild(p);
+      });
+      doneMsg();
+    }
+  } catch (e) {}
   return m;
 }
 
@@ -2156,6 +2326,18 @@ function blockErrore(s, idx, bidx) {
   m.appendChild(fix);
   m.appendChild(hintBox);
   m.appendChild(expl);
+  // Ripresa: errore gia' trovato e corretto -> ridisegna lo stato finale.
+  try {
+    if (results[idx] && results[idx].errore === true) {
+      br.classList.add('lock');
+      nums.forEach(n2 => { n2.classList.remove('cur'); n2.classList.add('done'); });
+      br.querySelectorAll('.w').forEach(x => { if (isBadWord(x.textContent)) x.classList.add('hit'); });
+      fix.classList.remove('show');
+      hint.textContent = '✅ Errore trovato e corretto!';
+      hint.style.color = 'var(--ok)';
+      expl.textContent = '✏️ ' + (s.spiegazione || '');
+    }
+  } catch (e) {}
   return m;
 }
 

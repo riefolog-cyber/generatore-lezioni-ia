@@ -96,3 +96,29 @@ def test_download_e_stampa_sicuri_su_ios():
     # sonda storage: il player avvisa se il browser non salva i progressi
     assert "lesson-probe" in js
     assert "questo browser non salva i progressi" in js
+
+
+def test_risposte_ripristinate_si_rivedono():
+    """Al ripristino le attivita' ridisegnano lo stato finale.
+
+    Salvare log/punteggio non basta: senza ridisegno il quiz si ripresenta
+    intatto e lo studente vede "risposte non salvate" (segnalazione utente).
+    """
+    js = _main_js()
+    # la scelta fatta viene memorizzata insieme all'esito
+    assert "results[idx].quizK = k" in js
+    assert "results[idx].scenK = +btn.dataset.k" in js
+    assert "results[idx].wbkTxt[n] = testo" in js
+    assert "results[idx].compilaVal = all.map" in js
+    assert "results[idx].matchPairs[a] = b" in js
+    assert "results[idx].classPlaced = Object.assign({}, placed)" in js
+    # i builder si ridipingono da results prima di restituire il nodo
+    assert "rq.quiz !== undefined" in js
+    assert "rs.scenario !== undefined" in js
+    assert "results[idx].seq === true" in js
+    assert "results[idx].errore === true" in js
+    assert "const rv = results[idx] && results[idx].vf" in js
+    assert "const cv = results[idx] && results[idx].compilaVal" in js
+    assert "const wt = results[idx] && results[idx].wbkTxt" in js
+    assert "const mp = results[idx] && results[idx].matchPairs" in js
+    assert "const cp = results[idx] && results[idx].classPlaced" in js
