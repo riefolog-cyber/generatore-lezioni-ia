@@ -5,13 +5,27 @@ function applyPanelTheme(tt){
   const b = document.querySelector('#btnTheme');
   const sun = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.1M12 19.4v2.1M2.5 12v0h2.1M19.4 12h2.1M5.2 5.2l1.5 1.5M17.3 17.3l1.5 1.5M18.8 5.2l-1.5 1.5M6.7 17.3l-1.5 1.5"/></svg>';
   const moon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20.5 14.2A8.6 8.6 0 1 1 9.8 3.5 7 7 0 0 0 20.5 14.2z"/></svg>';
-  if (b) b.innerHTML = tt === 'dark' ? sun : moon;
+  if (b) {
+    b.innerHTML = tt === 'dark' ? sun : moon;
+    // l'etichetta dice cosa succede premendo, non lo stato attuale
+    const label = tt === 'light' ? 'Passa al tema scuro' : 'Passa al tema chiaro';
+    b.setAttribute('aria-label', label);
+    b.title = label;
+  }
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.content = tt === 'light' ? '#eef2fb' : '#0d1628';
 }
 let _startTheme = 'dark';
 try { _startTheme = localStorage.getItem('panel-theme') || ''; } catch(e) {}
 if (_startTheme !== 'light' && _startTheme !== 'dark')
   _startTheme = (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
 applyPanelTheme(_startTheme);
+// Se il tema viene cambiato da un'altra scheda (pannello o hub), allinea
+// questa senza ricaricare: la scelta resta una sola, `panel-theme`.
+window.addEventListener('storage', e => {
+  if (e.key === 'panel-theme' && (e.newValue === 'light' || e.newValue === 'dark'))
+    applyPanelTheme(e.newValue);
+});
 const $ = s => document.querySelector(s);
 let busy = false;
 let serverRetryAt = 0;
@@ -247,7 +261,8 @@ async function refresh() {
     const sig = JSON.stringify(s);
     if (sig === _stateSig) return true;
     _stateSig = sig;
-    if (s.pipeline_stantia) $('#stale').hidden = false;
+    const stale = $('#stale');
+    if (stale) stale.hidden = !s.pipeline_stantia;
     $('#statusline').innerHTML =
       `Porta ${esc(s.port)} · server locale` +
       (s.lan_bind && s.lan_ip ? ` · da tablet/telefono: <span id="lan">http://${esc(s.lan_ip)}:${esc(s.port)}/</span>`

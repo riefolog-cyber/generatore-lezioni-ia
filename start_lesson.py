@@ -9,6 +9,7 @@ import gzip
 import html
 import http.server
 import io
+import ipaddress
 import json
 import os
 import re
@@ -32,11 +33,12 @@ def _c(code, s):
 try:
     sys.path.insert(0, str(BASE / "tools"))
     from common import load_config
-    from http_safety import safe_request_path
+    from http_safety import host_allowed, safe_request_path, split_host_port
     DEFAULT_PORT = int(load_config().get("porta", 8341))
 except Exception:
     DEFAULT_PORT = 8341
-    safe_request_path = None  # guardia anti-traversal non disponibile
+    # guardie non disponibili: il server fallisce chiuso (nessun file servito)
+    host_allowed = safe_request_path = split_host_port = None
 
 
 def list_lesson_dirs():
@@ -69,6 +71,76 @@ def find_port(start=DEFAULT_PORT, tries=10, host="127.0.0.1"):
             except OSError:
                 continue
     return None
+
+
+# ------------------------------------------------------------ cosa si serve
+# La cartella di una lezione NON è solo il player: contiene anche report.html
+# (le valutazioni del docente) e, a seconda di come è nata, una copia
+# *_singola.html. Servire l'intera cartella esponeva quei file a chi apriva la
+# lezione in LAN. Si servono solo i file che il player chiede davvero; dentro
+# assets/ restano aperti i tipi usati (audio, sottotitoli, immagini).
+# Niente .svg/.ico: il player disegna le icone inline e un SVG servito come
+# documento può eseguire script sulla stessa origine delle lezioni.
+_PLAYER_FILES = frozenset({
+    "index.html", "main.css", "main.js", "lesson-data.js",
+    "manifest.json", "sw.js",
+})
+_PLAYER_ASSET_EXT = frozenset({
+    ".mp3", ".m4a", ".wav", ".ogg", ".vtt",
+    ".png", ".jpg", ".jpeg", ".webp", ".gif",
+})
+
+
+def _player_file_allowed(url_path):
+    """True se `url_path` (relativo alla radice della lezione) è un file del
+    player o un asset ammesso. Query string e percentuali sono gestite qui.
+
+    La radice e le sottocartelle non sono file: i loro elenchi sono comunque
+    bloccati da `list_directory`, ma negarli già qui evita di dipendere da una
+    sola guardia.
+    """
+    try:
+        dec = urllib.parse.unquote(urllib.parse.urlparse(url_path).path)
+    except Exception:
+        return False
+    if "\x00" in dec or "\\" in dec:
+        return False
+    parts = [p for p in dec.strip("/").split("/") if p]
+    if not parts:
+        return True
+    if any(p.startswith(".") or p in ("..",) for p in parts):
+        return False
+    if len(parts) == 1:
+        return parts[0].lower() in _PLAYER_FILES
+    if parts[0].lower() != "assets" or len(parts) < 2:
+        return False
+    return os.path.splitext(parts[-1])[1].lower() in _PLAYER_ASSET_EXT
+
+
+# ------------------------------------------------------- anti DNS-rebinding
+# L'header Host deve essere un indirizzo di QUESTA macchina. Senza, un sito
+# visitato dal docente può puntare il proprio dominio a 127.0.0.1 e leggere i
+# file della lezione come se fosse same-origin. In LAN si accetta qualunque IP
+# letterale (un'altra scheda di rete, un IP che l'auto-rilevamento non vede),
+# ma mai un nome di dominio: il rebinding usa un dominio, non un IP.
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
+_LISTEN_PORT = None
+
+
+def _lesson_host_ok(handler):
+    if host_allowed is None or split_host_port is None:
+        return False
+    testata = handler.headers.get("Host")
+    if host_allowed(testata, _LOCAL_HOSTS, _LISTEN_PORT):
+        return True
+    if os.environ.get("LEZIONI_LAN") != "1":
+        return False
+    host, _porta = split_host_port(testata)
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
 
 
 # ------------------------------------------------------------ gzip in cache
@@ -132,16 +204,65 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
       tutti con un 304 ciascuno);
     - tutto il resto → `no-cache`: si rivalida, ma senza scaricare di nuovo
       se il file non è cambiato.
+
+    `HTTP/1.1` (keep-alive) evita una connessione TCP nuova per ogni file:
+    una lezione carica index, CSS, JS, dati, manifest e service worker, e con
+    una classe intera il risparmio di handshake si sente. Tutte le risposte
+    hanno un Content-Length esplicito (o sono 204/304 senza corpo).
     """
 
-    _GZIP_TYPES = {".html", ".css", ".js", ".json", ".svg", ".webmanifest", ".vtt"}
+    protocol_version = "HTTP/1.1"
+    # niente versione di Python nella riga Server: non serve al docente e
+    # dice a un eventuale scansione quale stack sta parlando
+    server_version = "Lezioni"
+    sys_version = ""
+    _GZIP_TYPES = {".html", ".css", ".js", ".json", ".webmanifest", ".vtt"}
     _IMMUTABLE = (".css", ".js", ".webmanifest")
+
+    def send_response(self, code, message=None):
+        # Con keep-alive lo stesso handler serve PIU' richieste: il registro
+        # anti-duplicato delle intestazioni va azzerato a ogni risposta,
+        # altrimenti dalla seconda richiesta in poi CSP, Cache-Control e
+        # nosniff verrebbero soppressi come se fossero doppioni.
+        self._hdr_sent = set()
+        self._status_code = code
+        self._has_content_length = False
+        super().send_response(code, message)
+
+    def handle_one_request(self):
+        # keep-alive riusa lo stesso handler: `_gz` appartiene alla risposta
+        # precedente. Senza azzerarlo, un MP3 con Range o un JSON del pannello
+        # riceverebbero Content-Encoding: gzip pur non essendo compressi.
+        self._gz = None
+        super().handle_one_request()
 
     def log_message(self, *args):
         pass
 
+    def version_string(self):
+        # senza questo, `server_version + ' ' + sys_version` lascia uno
+        # spazio finale nell'header Server.
+        return self.server_version
+
+    def do_POST(self):
+        # Lezioni e hub sono sola lettura: non leggere un corpo che non
+        # serve. send_error chiude la connessione, quindi il corpo rimasto
+        # nel buffer non può essere scambiato per una richiesta successiva.
+        self.close_connection = True
+        self.send_error(405, "Metodo non consentito")
+
     def log_error(self, *args):
         pass
+
+    def list_directory(self, path):
+        """Niente elenchi di cartelle.
+
+        `SimpleHTTPRequestHandler` li produce quando manca un index.html:
+        dentro una lezione esponevano report.html, la copia *_singola.html e
+        l'albero di assets/. Il player chiede file precisi, quindi un 404 è
+        la risposta giusta (e non c'è modo di elencare nulla).
+        """
+        self.send_error(404, "Non disponibile")
 
     def _cache_headers(self):
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -191,9 +312,12 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         # (che eredita questo handler) ne manda gia' una sua via _json, e due
         # intestazioni omonime finivano ai client come valori duplicati.
         low = keyword.lower()
+        if low == "content-length":
+            self._has_content_length = True
         if low in ("cache-control", "x-content-type-options",
                    "x-frame-options", "referrer-policy", "permissions-policy",
-                   "content-security-policy"):
+                   "content-security-policy", "pragma", "expires", "connection",
+                   "accept-ranges"):
             sent = getattr(self, "_hdr_sent", None)
             if sent is None:
                 sent = self._hdr_sent = set()
@@ -220,6 +344,18 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         if getattr(self, "_gz", None) is not None:
             self.send_header("Content-Encoding", "gzip")
             self.send_header("Vary", "Accept-Encoding")
+        # il redirect di SimpleHTTPRequestHandler ("/lezione" → "/lezione/")
+        # non dichiara Content-Length: con HTTP/1.1 il client non saprebbe dove
+        # finisce il corpo e resterebbe appeso sulla connessione keep-alive.
+        # Il corpo del redirect è vuoto, quindi 0 è la lunghezza esatta.
+        if (getattr(self, "_status_code", None) in (301, 302, 303, 307, 308)
+                and not getattr(self, "_has_content_length", False)):
+            self.send_header("Content-Length", "0")
+        # se il corpo della richiesta è rimasto nel buffer (rifiuto prima di
+        # leggerlo) o il client ha chiesto la chiusura, dichiararlo esplicitamente:
+        # con HTTP/1.1 il client altrimenti riuserebbe una connessione sporca
+        if self.close_connection:
+            self.send_header("Connection", "close")
         super().end_headers()
 
     def send_error(self, code, message=None, explain=None):
@@ -243,9 +379,14 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
             reason = "Errore"
         reason = reason.replace("\r", " ").replace("\n", " ")
         body = _error_page(code, reason).encode("utf-8")
+        # l'errore può arrivare prima di aver letto il corpo di una POST: con
+        # keep-alive quei byte resterebbero nella socket e la richiesta
+        # successiva leggerebbe spazzatura. Chiudere è la via sicura.
+        self.close_connection = True
         self.send_response(code, reason)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -367,26 +508,35 @@ class _RangeHandler(_QuietHandler):
 
 
 def _is_safe_request_path(path, allowed_names):
-    """Anti-traversal: decodifica %2e, blocca .. e verifica che il path risolto resti dentro allowed.
+    """Anti-traversal + whitelist dei file del player dentro una lezione.
 
     Usa la guardia condivisa `http_safety.safe_request_path`: la stessa
     logica era prima implementata qui E in panel.py, con criteri leggermente
     diversi (drift garantito). In più la conclusiva del pannello viveva in
     questo file, che ha una responsibility completamente diversa.
+
+    Oltre a restare dentro BASE/<lezione>, il resto del path deve essere un
+    file del player: report.html, *_singola.html, materiali/ e qualunque altro
+    file della cartella non sono raggiungibili dall'hub.
     """
     try:
-        dec = urllib.parse.unquote(path)
+        parsed = urllib.parse.urlparse(path)
+        dec = urllib.parse.unquote(parsed.path)
     except Exception:
         return False
     parts = [p for p in dec.strip("/").split("/") if p]
     if not parts:
-        return True  # "/" o "/index.html" gestiti prima
+        # "/" e "/index.html" sono gestiti dall'hub prima di arrivare qui;
+        # un path di soli slash (//) non deve poter servire la radice.
+        return False
     if safe_request_path is None:
         return False
     first = parts[0]
     if first not in allowed_names:
         return False
-    target = safe_request_path(path, BASE)
+    if not _player_file_allowed("/" + "/".join(parts[1:])):
+        return False
+    target = safe_request_path(parsed.path, BASE)
     if target is None:
         return False
     try:
@@ -396,6 +546,27 @@ def _is_safe_request_path(path, allowed_names):
     except Exception:
         return False
     return True
+
+
+class _PlayerHandler(_RangeHandler):
+    """Una sola lezione: host di questa macchina e solo file del player."""
+
+    def _guard(self):
+        if not _lesson_host_ok(self):
+            self.send_error(403, "Host non consentito.")
+            return False
+        if not _player_file_allowed(self.path):
+            self.send_error(404, "Non disponibile")
+            return False
+        return True
+
+    def do_GET(self):
+        if self._guard():
+            super().do_GET()
+
+    def do_HEAD(self):
+        if self._guard():
+            super().do_HEAD()
 
 
 _HUB_CSS_FILE = Path(__file__).resolve().parent / "tools" / "hub.css"
@@ -473,42 +644,143 @@ def _hub_page():
     lessons.sort(key=_recente, reverse=True)
     parti = []
     for l in lessons:
-        try:
-            quando = time.strftime("%d/%m/%Y", time.localtime(_recente(l)))
-        except (OSError, ValueError):
-            quando = ""
+        quando = ""
+        ts = _recente(l)
+        if ts:
+            try:
+                quando = time.strftime("%d/%m/%Y", time.localtime(ts))
+            except (OSError, ValueError):
+                quando = ""
         titolo = f' title="Aggiornata il {quando}"' if quando else ""
+        nome = _titolo_lezione(l)
+        iniziale = next((c.upper() for c in nome if c.isalnum()), "L")
+        meta = f'<span class="meta">Aggiornata il {quando}</span>' if quando else ""
         parti.append(
             f'<a class="card"{titolo} href="/{html.escape(l.name)}/index.html">'
-            f'<span class="ic">🎓</span><span class="nm">{html.escape(_titolo_lezione(l))}</span>'
-            f'<span class="op">Apri →</span></a>')
+            f'<span class="ic" aria-hidden="true">{html.escape(iniziale)}</span>'
+            f'<span class="body"><span class="nm">{html.escape(nome)}</span>{meta}</span>'
+            f'<span class="op" aria-hidden="true">Apri →</span></a>')
     items = "".join(parti)
     sottotitolo = (f"{len(lessons)} lezioni · scegli la lezione da aprire"
                    if lessons else "Scegli la lezione da aprire")
     if not items:
-        items = '<p class="empty">Nessuna lezione generata: lancia AVVIA.bat per crearne una.</p>'
+        items = ('<p class="empty"><b>Nessuna lezione generata</b><br>'
+                 "Lancia AVVIA.bat per crearne una.</p>")
     return ("<!DOCTYPE html><html lang=\"it\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">"
-            "<meta name=\"theme-color\" content=\"#0d1628\">"
+            "<meta name=\"theme-color\" id=\"hubtheme\" content=\"#0d1628\">"
+            "<script>(function(){var t='';try{t=localStorage.getItem('panel-theme')||'';}catch(e){}"
+            "if(t!=='light'&&t!=='dark'){t=(window.matchMedia&&window.matchMedia"
+            "('(prefers-color-scheme: light)').matches)?'light':'dark';}"
+            "document.documentElement.setAttribute('data-theme',t);"
+            "var m=document.getElementById('hubtheme');"
+            "if(m)m.content=t==='light'?'#eef2fb':'#0d1628';})();</script>"
             "<link rel=\"icon\" href=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23e5566f' d='M12 1.6c.9 5.1 3.4 7.6 8.5 8.5-5.1.9-7.6 3.4-8.5 8.5-.9-5.1-3.4-7.6-8.5-8.5C9.8 3.4 11.1 6.7 12 1.6z'/></svg>\">"
             "<title>Lezioni disponibili</title><style>"
             + _hub_css()
             + "</style></head><body>"
-            f'<h1>🎓 Lezioni disponibili</h1><div class="sub">{html.escape(sottotitolo)}</div>'
+            '<header class="top"><span class="mk" aria-hidden="true">'
+            '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1.6c.9 5.1 3.4 7.6 8.5 8.5-5.1.9-7.6 3.4-8.5 8.5-.9-5.1-3.4-7.6-8.5-8.5C9.8 3.4 11.1 6.7 12 1.6z"/></svg></span>'
+            f'<div class="head"><h1>Lezioni disponibili</h1>'
+            f'<div class="sub">{html.escape(sottotitolo)}</div></div>'
+            '<button id="btnHubTheme" class="themebtn" type="button" '
+            'aria-label="Passa al tema chiaro" title="Passa al tema chiaro">'
+            '<svg class="ic-sun" viewBox="0 0 24 24" fill="none" '
+            'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
+            'aria-hidden="true"><circle cx="12" cy="12" r="4.2"/>'
+            '<path d="M12 2.5v2.1M12 19.4v2.1M2.5 12h2.1M19.4 12h2.1'
+            'M5.2 5.2l1.5 1.5M17.3 17.3l1.5 1.5M18.8 5.2l-1.5 1.5'
+            'M6.7 17.3l-1.5 1.5"/></svg>'
+            '<svg class="ic-moon" viewBox="0 0 24 24" fill="none" '
+            'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
+            'aria-hidden="true"><path d="M20.5 14.2A8.6 8.6 0 1 1 9.8 3.5 '
+            '7 7 0 0 0 20.5 14.2z"/></svg></button></header>'
+            '<div class="searchwrap" role="search">'
+            '<svg class="sico" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+            'stroke-width="2" stroke-linecap="round" aria-hidden="true">'
+            '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>'
             '<input class="search" id="hubq" type="search" autocomplete="off" '
             'placeholder="Cerca una lezione…" aria-label="Cerca una lezione">'
+            '</div>'
             f'<div class="grid">{items}'
-            '<p class="empty" id="hubnone" style="display:none">Nessuna lezione trovata: prova a cancellare la ricerca.</p></div>'
+            '<p class="empty" id="hubnone" role="status" hidden>Nessuna lezione trovata: prova a cancellare la ricerca.</p></div>'
             "<script>var q=document.getElementById('hubq');"
-            "q.addEventListener('input',function(){var v=q.value.toLowerCase();var vis=0;"
+            "q.addEventListener('input',function(){var v=q.value.toLowerCase().trim();var vis=0;"
             "var cards=document.querySelectorAll('.grid .card');"
             "cards.forEach(function(c){var on=c.textContent.toLowerCase().indexOf(v)>-1;"
-            "c.style.display=on?'':'none';if(on)vis++;});"
-            "document.getElementById('hubnone').style.display=(cards.length&&!vis)?'':'none';});</script>"
+            "c.hidden=!on;if(on)vis++;});"
+            "var none=document.getElementById('hubnone');"
+            "if(none)none.hidden=!(cards.length&&!vis);});</script>"
+            "<script>(function(){"
+            "var b=document.getElementById('btnHubTheme');if(!b)return;"
+            "var m=document.getElementById('hubtheme');"
+            "function paint(t){"
+            "document.documentElement.setAttribute('data-theme',t);"
+            "var l=t==='light'?'Passa al tema scuro':'Passa al tema chiaro';"
+            "b.setAttribute('aria-label',l);b.title=l;"
+            "if(m)m.content=t==='light'?'#eef2fb':'#0d1628';}"
+            "paint(document.documentElement.getAttribute('data-theme')==='light'"
+            "?'light':'dark');"
+            "b.addEventListener('click',function(){"
+            "var t=document.documentElement.getAttribute('data-theme')==='light'"
+            "?'dark':'light';"
+            "try{localStorage.setItem('panel-theme',t);}catch(e){}"
+            "paint(t);});"
+            "window.addEventListener('storage',function(e){"
+            "if(e.key==='panel-theme'&&(e.newValue==='light'||e.newValue==='dark'))"
+            "paint(e.newValue);});})();</script>"
             '</body></html>')
 
 
+class _HubBaseHandler(_QuietHandler):
+    """Hub: pagina indice in memoria + solo file del player nelle lezioni."""
+
+    hub_html = ""
+    allowed = frozenset()
+
+    @staticmethod
+    def _is_hub_path(path):
+        try:
+            return urllib.parse.urlparse(path).path in ("/", "/index.html")
+        except Exception:
+            return False
+
+    def _write_hub(self):
+        body = self.hub_html.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def do_GET(self):
+        if not _lesson_host_ok(self):
+            self.send_error(403, "Host non consentito.")
+            return
+        if self._is_hub_path(self.path):
+            self._write_hub()
+            return
+        if not _is_safe_request_path(self.path, self.allowed):
+            self.send_error(404, "Non disponibile")
+            return
+        super().do_GET()
+
+    def do_HEAD(self):
+        if not _lesson_host_ok(self):
+            self.send_error(403, "Host non consentito.")
+            return
+        if self._is_hub_path(self.path):
+            self._write_hub()
+            return
+        if not _is_safe_request_path(self.path, self.allowed):
+            self.send_error(404, "Non disponibile")
+            return
+        super().do_HEAD()
+
+
 def serve(lesson_dir=None, port=None):
+    global _LISTEN_PORT
     if lesson_dir is None:
         lessons = list_lessons()
         if not lessons:
@@ -537,6 +809,10 @@ def serve(lesson_dir=None, port=None):
               f"{DEFAULT_PORT + 9} (tutte occupate). Chiudi gli altri server "
               "e riprova, oppure imposta un'altra porta in config.json.")
         sys.exit(1)
+    # la guardia Host confronta anche la porta: impostarla PRIMA di creare il
+    # server evita che la prima richiesta (browser appena aperto) arrivi
+    # mentre il valore è ancora None
+    _LISTEN_PORT = port
     if lesson_dir is None:
         # hub: indice delle lezioni, i link puntano alle singole cartelle.
         # Sicurezza: vengono esposte SOLO le cartelle *_lesson; qualsiasi altro
@@ -550,21 +826,9 @@ def serve(lesson_dir=None, port=None):
         print(_c("1;35", "=" * 60))
         hub = _hub_page()
 
-        class _HubHandler(_QuietHandler):
-            def do_GET(self):
-                if self.path in ("/", "/index.html"):
-                    body = hub.encode("utf-8")
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/html; charset=utf-8")
-                    self.send_header("Content-Length", str(len(body)))
-                    self.end_headers()
-                    self.wfile.write(body)
-                    return
-                if not _is_safe_request_path(self.path, _allowed):
-                    self.send_error(404, "Non disponibile")
-                    return
-                super().do_GET()
-
+        class _HubHandler(_HubBaseHandler):
+            hub_html = hub
+            allowed = frozenset(_allowed)
 
         handler_cls = _HubHandler
         directory = str(BASE)
@@ -575,7 +839,7 @@ def serve(lesson_dir=None, port=None):
         print(_c("1;35", f"  URL: {url}"))
         print(_c("1;35", "  Premi CTRL+C per fermare il server."))
         print(_c("1;35", "=" * 60))
-        handler_cls = _RangeHandler
+        handler_cls = _PlayerHandler
         directory = str(BASE / lesson_dir)
     handler = functools.partial(handler_cls, directory=directory)
     # prima si lega la porta, poi si apre il browser: nessuna corsa al primo

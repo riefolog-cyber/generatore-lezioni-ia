@@ -8,6 +8,13 @@ browser, funziona anche da pendrive o via email, senza server ne' Internet.
 Manifest e service worker vengono rimossi: un file singolo non li puo' usare
 (il registratore SW del player e' comunque spento, LESSON_DIR="").
 
+Nel file singolo viene anche incorporato un ripiego STATICO dentro #slide
+(tutte le slide gia' renderizzate, attivita' come controlli nativi
+radio/tendine/testo): se JavaScript non parte — e' il caso dell'anteprima
+allegato di Gmail/Mail su iPhone, che non esegue JS — la lezione resta
+leggibile e compilabile invece di mostrare una slide vuota. Nel browser
+il player sostituisce il ripiego al primo render (box.innerHTML = '').
+
 Uso:
   python tools/export_single.py <cartella_lesson> [--out file.html]
   python new_lesson.py single <cartella_lesson>
@@ -16,6 +23,8 @@ Nota: il file cresce con la lezione (testo di tutte le slide piu' eventuali
 immagini incorporate in data-URI, ~4/3 della dimensione in base64).
 """
 import base64
+import html as _html
+import json
 import re
 import sys
 from pathlib import Path
@@ -36,6 +45,300 @@ BASE = Path(__file__).resolve().parent.parent
 def _data_uri(path):
     b64 = base64.b64encode(path.read_bytes()).decode("ascii")
     return f"data:audio/mpeg;base64,{b64}"
+
+
+# ------------------------------------------------------------ ripiego iPhone
+# L'anteprima allegato di Gmail/Mail su iOS (QuickLook) NON esegue JavaScript:
+# il player, che costruisce le slide da LESSON_DATA, resta una pagina vuota
+# (header statico, slide vuota, pulsanti) mentre su Android lo stesso file si
+# apre in Chrome e funziona. Per questo il file singolo incorpora anche una
+# copia STATICA di tutte le slide dentro #slide, con le attivita' rese come
+# controlli nativi (radio, tendine, campi di testo, <details> per le
+# flashcards): senza JS la lezione si legge e si compila comunque; con JS il
+# primo render del player svuota #slide (box.innerHTML = '') e il ripiego
+# sparisce da solo. Le risposte corrette NON vengono marcate nel ripiego.
+
+_IPH_FALLBACK_CSS = """
+.iph-fallback{font-size:19px;line-height:1.55;width:100%;overflow-wrap:anywhere}
+.iph-banner{background:#131e30;background:var(--card,#131e30);border:1px solid #26365a;
+border-color:var(--line,#26365a);border-radius:16px;padding:14px 16px;margin:0 0 18px}
+.iph-banner b{color:#ffb199;color:var(--accent,#ffb199)}
+.iph-slide{border-top:2px solid #26365a;border-color:var(--line,#26365a);margin:26px 0;padding-top:8px}
+.iph-slide h2{font-size:23px;line-height:1.3;margin:8px 0 10px}
+.iph-slide h3{font-size:24px;line-height:1.3;margin:12px 0 8px}
+.iph-slide h4{font-size:20px;margin:12px 0 6px}
+.iph-call{display:inline-block;font-size:13px;font-weight:700;text-transform:uppercase;
+letter-spacing:.08em;border:1px solid #e4734d;border-radius:999px;padding:4px 12px;margin:10px 0 4px}
+.iph-narr{background:#131e30;background:var(--card,#131e30);border-radius:12px;padding:10px 14px}
+.iph-fallback fieldset{border:1px solid #26365a;border-color:var(--line,#26365a);
+border-radius:14px;margin:14px 0;padding:12px 14px;min-width:0}
+.iph-fallback legend{font-size:19px;padding:0 6px}
+.iph-opt{display:block;padding:12px 10px;margin:8px 0;background:#182539;
+background:var(--card2,#182539);border:1px solid #26365a;border-color:var(--line,#26365a);
+border-radius:12px;font-size:19px}
+.iph-vf{display:inline-block;padding:10px 14px;margin:4px 8px 10px 0;background:#182539;
+background:var(--card2,#182539);border:1px solid #26365a;border-color:var(--line,#26365a);
+border-radius:12px}
+.iph-fallback input[type=radio]{width:22px;height:22px;vertical-align:middle;accent-color:var(--accent,#e5566f)}
+.iph-fallback input[type=text],.iph-fallback input[type=number],.iph-fallback select{
+width:100%;box-sizing:border-box;font-size:17px;padding:12px;margin-top:6px;
+border-radius:12px;border:1px solid #26365a;background:#ffffff;color:#17233b}
+.iph-fallback input[type=number]{width:auto;min-width:88px;display:inline-block;
+margin:0 6px 0 0;vertical-align:middle}
+.iph-fallback select.iph-inline{width:auto;display:inline-block;min-width:140px;margin:0 4px;vertical-align:middle}
+.iph-fallback details{background:#182539;background:var(--card2,#182539);
+border:1px solid #26365a;border-color:var(--line,#26365a);border-radius:14px;padding:12px 14px;margin:10px 0}
+.iph-fallback summary{font-size:20px;padding:6px 0;cursor:pointer}
+.iph-fallback figure{margin:12px 0}
+.iph-fallback blockquote{margin:12px 0;padding:6px 0 6px 14px;
+border-left:3px solid var(--accent,#e5566f)}
+.iph-fallback img{max-width:100%;height:auto;border-radius:14px}
+.iph-fallback figcaption{text-align:center;font-size:16px}
+/* se l'anteprima non esegue le animazioni, la slide non deve restare a
+   opacity:0: l'ingresso animato viene spento solo finché c'è il ripiego. */
+#slide:has(> .iph-fallback){animation:none}
+"""
+
+# Marcatori: permettono di aggiornare il ripiego senza duplicarlo se il file
+# viene riesportato (o se una vecchia cartella conteneva già una copia).
+_FB_START = "<!-- iph-fallback:start -->"
+_FB_END = "<!-- iph-fallback:end -->"
+
+
+def _parse_lesson_data(data_js):
+    """Estrae LESSON_DATA da lesson-data.js; None se assente/illegibile
+    (il ripiego e' best-effort: mai far fallire l'export per colpa sua)."""
+    try:
+        m = re.search(r"window\.LESSON_DATA\s*=\s*(\{.*\})\s*;?\s*$",
+                      (data_js or "").strip(), re.S)
+        if not m:
+            return None
+        data = json.loads(m.group(1))
+        if isinstance(data, dict) and data.get("slides"):
+            return data
+    except Exception:
+        return None
+    return None
+
+
+def _static_fallback_html(data):
+    """HTML statico di tutte le slide, da mettere dentro #slide quando
+    JavaScript non parte (anteprima allegato iOS). Nessuna risposta marcata."""
+    esc = lambda s: _html.escape("" if s is None else str(s))
+
+    def _dicts(seq):
+        return [x for x in (seq or []) if isinstance(x, dict)]
+
+    out = ['<div class="iph-fallback" id="iph-fallback">']
+    out.append('<div class="iph-banner"><b>📱 iPhone/iPad:</b> questa e\' la versione '
+               'senza JavaScript della lezione — l\'anteprima della mail non avvia '
+               'le attivita\' interattive. Qui sotto trovi gia\' tutte le slide: '
+               'rispondi con radio, tendine e campi di testo. Se si vede piccolo, '
+               'allarga con due dita (pinch). Nel browser (Safari/Chrome) la '
+               'versione interattiva parte da sola.</div>')
+    out.append('<p><label><b>Nome e classe:</b><br>'
+               '<input type="text" name="iph-nome" autocomplete="name" '
+               'autocapitalize="words" spellcheck="false" '
+               'placeholder="Il tuo nome e la classe">'
+               '</label></p>')
+    for idx, s in enumerate(_dicts(data.get("slides"))):
+        out.append(f'<section class="iph-slide" id="iph-s{idx + 1}">')
+        icon = str(s.get("icon") or "").strip()
+        out.append(f"<h2>{idx + 1}. {esc((icon + ' ') if icon else '')}"
+                   f"{esc(s.get('title') or '')}</h2>")
+        if s.get("banner"):
+            out.append(f"<p><b>{esc(s['banner'])}</b></p>")
+        blocks = s.get("blocks") if isinstance(s.get("blocks"), list) else []
+        for bidx, b in enumerate(blocks):
+            if not isinstance(b, dict):
+                continue
+            nm = f"iph{idx}_{bidx}"
+            if b.get("callout"):
+                out.append(f'<div class="iph-call">{esc(b["callout"])}</div>')
+            elif b.get("h1"):
+                out.append(f"<h3>{esc(b['h1'])}</h3>")
+            elif b.get("h2"):
+                out.append(f"<h4>{esc(b['h2'])}</h4>")
+            elif b.get("p"):
+                out.append(f"<p>{esc(b['p'])}</p>")
+            elif b.get("quote"):
+                attr = f" <i>— {esc(b['attr'])}</i>" if b.get("attr") else ""
+                out.append(f"<blockquote>{esc(b['quote'])}{attr}</blockquote>")
+            elif b.get("list"):
+                items = b["list"] if isinstance(b["list"], list) else []
+                out.append("<ul>" + "".join(f"<li>{esc(x)}</li>" for x in items) + "</ul>")
+            elif b.get("img"):
+                img = b["img"] if isinstance(b["img"], dict) else {}
+                src = str(img.get("src") or "")
+                if not src.startswith("data:image/"):
+                    continue
+                cap = (f"<figcaption>{esc(img.get('cap') or '')}</figcaption>"
+                       if img.get('cap') else "")
+                if len(src) > 300000:
+                    # la stessa immagine viaggia gia' in LESSON_DATA: non
+                    # duplicarla in base64 nel ripiego (peso raddoppiato)
+                    out.append(f"<figure>{cap}<p><i>[immagine non inclusa nella "
+                               "versione statica: aprilo nel browser per vederla]"
+                               "</i></p></figure>")
+                else:
+                    out.append(f'<figure><img loading="lazy" decoding="async" '
+                               f'alt="{esc(img.get("cap") or "")}" '
+                               f'src="{esc(src)}">{cap}</figure>')
+            elif b.get("quiz"):
+                q = b["quiz"] if isinstance(b["quiz"], dict) else {}
+                out.append(f"<fieldset><legend><b>Quiz:</b> {esc(q.get('q') or '')}</legend>")
+                for oi, o in enumerate(_dicts(q.get("opts"))):
+                    out.append(f'<label class="iph-opt"><input type="radio" name="{nm}" '
+                               f'value="{chr(65 + oi)}"> {chr(65 + oi)}) {esc(o.get("t") or "")}</label>')
+                out.append("</fieldset>")
+            elif b.get("scenario"):
+                sc = b["scenario"] if isinstance(b["scenario"], dict) else {}
+                out.append(f"<p><b>Cosa faresti?</b> {esc(sc.get('situazione') or '')}</p>"
+                           "<fieldset><legend>Scegli una risposta</legend>")
+                for oi, o in enumerate(_dicts(sc.get("opts"))):
+                    out.append(f'<label class="iph-opt"><input type="radio" name="{nm}" '
+                               f'value="{chr(65 + oi)}"> {chr(65 + oi)}) {esc(o.get("t") or "")}</label>')
+                out.append("</fieldset>")
+                if sc.get("conclusione"):
+                    out.append(f"<details><summary>Conclusione</summary><p>{esc(sc['conclusione'])}</p></details>")
+            elif b.get("vf"):
+                out.append("<fieldset><legend><b>Vero o falso:</b> scegli V oppure F</legend>")
+                for vi, v in enumerate(_dicts(b["vf"])):
+                    out.append(f"<p>{esc(v.get('t') or '')}</p>"
+                               f'<label class="iph-vf"><input type="radio" name="{nm}v{vi}" value="V"> Vero</label>'
+                               f'<label class="iph-vf"><input type="radio" name="{nm}v{vi}" value="F"> Falso</label>')
+                out.append("</fieldset>")
+            elif b.get("seq"):
+                sq = b["seq"] if isinstance(b["seq"], dict) else {}
+                instr = sq.get("instr") or "Scrivi il numero d'ordine accanto a ogni passaggio."
+                out.append(f"<p><b>Sequenza:</b> {esc(instr)}</p>")
+                passi = sq.get("passi") if isinstance(sq.get("passi"), list) else []
+                for pi, passo in enumerate(reversed(passi)):
+                    out.append(f'<p><label><input type="number" min="1" max="{max(1, len(passi))}" '
+                               f'name="{nm}p{pi}" placeholder="posizione" '
+                               f'aria-label="Posizione del passaggio"> {esc(passo)}</label></p>')
+            elif b.get("compila"):
+                out.append("<p><b>Completa le frasi:</b></p>")
+                for ci, item in enumerate(_dicts(b["compila"])):
+                    frase = str(item.get("frase") or "")
+                    head, _, tail = frase.partition("___")
+                    opts = list(item.get("aiuto") or []) + [item.get("risposta") or ""]
+                    opts = list(reversed(opts))
+                    sel = (f'<select class="iph-inline" name="{nm}c{ci}" aria-label="Parola mancante">'
+                           '<option value="">_____</option>'
+                           + "".join(f'<option value="{esc(o)}">{esc(o)}</option>' for o in opts)
+                           + "</select>")
+                    out.append(f"<p>{esc(head)}{sel}{esc(tail.replace('___', '_____'))}</p>")
+            elif b.get("workbook"):
+                out.append("<p><b>Quaderno:</b> scrivi la risposta.</p>")
+                for wi, w in enumerate(_dicts(b["workbook"])):
+                    kw = f" <i>(parole chiave: {esc(w.get('k') or '')})</i>" if w.get("k") else ""
+                    ai = (f"<details><summary>💡 Aiuto</summary><p>{esc(w['ai'])}</p></details>"
+                          if w.get("ai") else "")
+                    out.append(f"<p>{esc(w.get('q') or '')}{kw}{ai}<br>"
+                               f'<input type="text" name="{nm}w{wi}" '
+                               f'placeholder="Scrivi la risposta" aria-label="Risposta"></p>')
+            elif b.get("errore"):
+                e = b["errore"] if isinstance(b["errore"], dict) else {}
+                out.append(f"<p><b>Trova l'errore:</b> {esc(e.get('brano') or '')}</p>"
+                           f'<p>Parola o frase sbagliata: <input type="text" name="{nm}e1" '
+                           f'placeholder="..." aria-label="Parola o frase sbagliata"></p>'
+                           f'<p>Correzione: <input type="text" name="{nm}e2" '
+                           f'placeholder="..." aria-label="Correzione"></p>')
+            elif b.get("match"):
+                mt = b["match"] if isinstance(b["match"], dict) else {}
+                pairs = _dicts(mt.get("pairs"))
+                defs = list(reversed(pairs))
+                out.append("<p><b>Abbinamenti:</b> collega ogni termine alla definizione giusta.</p>")
+                for mi, pr in enumerate(pairs):
+                    opts = '<option value="">— scegli —</option>' + "".join(
+                        f'<option value="{chr(65 + di)}">{chr(65 + di)}) {esc(d.get("def") or "")}</option>'
+                        for di, d in enumerate(defs))
+                    out.append(f'<p><label><b>{mi + 1}. {esc(pr.get("term") or "")}</b><br>'
+                               f'<select name="{nm}m{mi}">{opts}</select></label></p>')
+            elif b.get("flashcards"):
+                fl = b["flashcards"] if isinstance(b["flashcards"], dict) else {}
+                out.append("<p><b>Flashcards:</b> tocca un termine per vedere la definizione.</p>")
+                for c in _dicts(fl.get("cards")):
+                    out.append(f"<details><summary><b>{esc(c.get('t') or '')}</b></summary>"
+                               f"<p>{esc(c.get('d') or '')}</p></details>")
+            elif b.get("classifica"):
+                cl = b["classifica"] if isinstance(b["classifica"], dict) else {}
+                cats = []
+                for x in (cl.get("cats") or [])[:4]:
+                    if isinstance(x, str):
+                        cats.append(x)
+                    elif isinstance(x, dict):
+                        cats.append(x.get("n") or "Categoria")
+                    else:
+                        cats.append("Categoria")
+                out.append(f"<p><b>Classifica:</b> {esc(cl.get('instr') or 'Scegli la categoria giusta per ogni elemento.')}</p>")
+                for ci, it in enumerate(_dicts(cl.get("items"))[:10]):
+                    opts = '<option value="">— scegli —</option>' + "".join(
+                        f'<option value="{k}">{esc(cn)}</option>' for k, cn in enumerate(cats))
+                    out.append(f'<p><label>{esc(it.get("t") or "")}<br>'
+                               f'<select name="{nm}k{ci}">{opts}</select></label></p>')
+            elif b.get("glossario"):
+                gl = b["glossario"] if isinstance(b["glossario"], dict) else {}
+                out.append("<p><b>Glossario:</b></p>")
+                for gr in _dicts(gl.get("groups")):
+                    out.append(f"<p><i>{esc(gr.get('modulo') or 'Modulo')}</i></p><ul>"
+                               + "".join(f"<li><b>{esc(t.get('t') or '')}</b>: {esc(t.get('d') or '')}</li>"
+                                         for t in _dicts(gr.get("terms"))) + "</ul>")
+            elif b.get("attr"):
+                out.append(f"<p><i>{esc(b['attr'])}</i></p>")
+        if s.get("narration"):
+            out.append(f'<p class="iph-narr"><i>Spiegazione:</i> {esc(s["narration"])}</p>')
+        out.append("</section>")
+    out.append("</div>")
+    return "".join(out)
+
+
+def inject_iphone_fallback(html_text, data):
+    """Inserisce (o aggiorna) il ripiego statico dentro #slide (+ CSS).
+
+    Se lo shell non ha #slide/noscript lascia il file com'e'. La copia
+    precedente, riconosciuta dai marcatori, viene sostituita: nessun
+    contenuto duplicato se l'export viene ripetuto.
+    """
+    def _no_anim(m):
+        tag = m.group(0)
+        return tag if re.search(r"\bstyle=", tag) else tag[:-1] + ' style="animation:none">'
+
+    has_noscript = re.search(r"<noscript>.*?</noscript>", html_text, re.S)
+    slide = re.search(r'<div id="slide"[^>]*>', html_text)
+    if not has_noscript and not slide:
+        return html_text
+    if 'id="iph-fallback"' in html_text and _FB_START not in html_text:
+        # ripiego di una versione precedente (senza marcatori): non
+        # aggiungerne un secondo sopra quello già presente, ma evita che
+        # la slide resti a opacity:0 se le animazioni non partono.
+        return re.sub(r'<div id="slide"[^>]*>', _no_anim, html_text, count=1)
+    html_text = re.sub(re.escape(_FB_START) + r".*?" + re.escape(_FB_END),
+                       "", html_text, count=1, flags=re.S)
+    html_text = re.sub(r'<style id="iph-fallback-css">.*?</style>\s*',
+                       "", html_text, count=1, flags=re.S)
+    fb = _FB_START + _static_fallback_html(data) + _FB_END
+    if has_noscript:
+        out = re.sub(r"<noscript>.*?</noscript>", lambda m: fb, html_text,
+                     count=1, flags=re.S)
+    else:
+        m = re.search(r'<div id="slide"[^>]*>', html_text)
+        if not m:
+            return html_text
+        out = html_text[:m.end()] + fb + html_text[m.end():]
+
+    # L'anteprima statica non deve partire da opacity:0 (slideIn): se non
+    # esegue le animazioni, il ripiego resterebbe invisibile. render() del
+    # player azzera questo stile al primo disegno, quindi la lezione
+    # interattiva continua ad animarsi normalmente.
+    out = re.sub(r'<div id="slide"[^>]*>', _no_anim, out, count=1)
+    css = '<style id="iph-fallback-css">\n' + _IPH_FALLBACK_CSS + "\n</style>\n"
+    if re.search(r"</head>", out, re.I):
+        out = re.sub(r"</head>", lambda m: css + m.group(0), out, count=1, flags=re.I)
+    else:
+        out = css + out
+    return out
 
 
 def export_single(lesson_dir, out_path=None):
@@ -82,6 +385,10 @@ def export_single(lesson_dir, out_path=None):
 
     data_inline = re.sub(r'"\.?/?(assets/audio/narration-\d+\.mp3)"',
                          _audio_repl, data_js)
+    # un testo della lezione (docx/LLM) con la sequenza </script> chiuderebbe
+    # lo script inline e spezzerebbe il file: in JSON <\/script> vale
+    # "</script>", il valore non cambia (sul .js esterno non serve, qui si')
+    data_inline = data_inline.replace("</script>", "<\\/script>")
 
     # 3. script inline (lesson-data.js poi main.js)
     def _script_repl(m):
@@ -91,6 +398,15 @@ def export_single(lesson_dir, out_path=None):
         return "<script>\n" + main_js + "\n</script>"
 
     html = re.sub(r'<script src="([^"]+)"></script>', _script_repl, html)
+
+    # 4. ripiego statico per iPhone/iPad (anteprima allegato senza JavaScript):
+    #    best-effort, non deve mai far fallire l'export.
+    try:
+        _data = _parse_lesson_data(data_inline)
+        if _data:
+            html = inject_iphone_fallback(html, _data)
+    except Exception:
+        pass
 
     if out_path is None:
         stem = out.name.replace("_lesson", "")

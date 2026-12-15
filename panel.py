@@ -55,7 +55,8 @@ from http_safety import (  # noqa: E402
     LOOPBACK_HOSTS, host_allowed, same_origin_post, safe_request_path)
 from sources import MAX_BUILD_LINKS, SUPPORTED_EXT, is_url, split_links  # noqa: E402
 from start_lesson import (  # noqa: E402
-    _RangeHandler, _hub_page, find_port, list_lesson_dirs, list_lessons)
+    _player_file_allowed, _RangeHandler, _hub_page, find_port,
+    list_lesson_dirs, list_lessons)
 
 CONFIG = load_config()
 DEFAULT_PORT = int(CONFIG.get("porta", 8341))
@@ -787,16 +788,42 @@ class PanelHandler(_RangeHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _content_length(self):
+        """Content-Length dichiarato, validato (0 se assente).
+
+        `int()` senza controlli accettava -1: `rfile.read(-1)` legge fino
+        alla chiusura della socket, quindi con keep-alive la richiesta
+        restava appesa per sempre e occupava un thread del server. Anche
+        due Content-Length discordanti sono un errore: rendono ambiguo il
+        confine del corpo. In entrambi i casi la connessione va chiusa,
+        altrimenti i byte successivi verrebbero letti come una nuova
+        richiesta.
+        """
+        valori = self.headers.get_all("Content-Length") or []
+        if not valori:
+            return 0
+        unici = {v.strip() for v in valori}
+        if len(unici) != 1:
+            self.close_connection = True
+            raise ValueError("Content-Length ambiguo")
+        raw = unici.pop()
+        # [0-9] e non str.isdigit(): isdigit accetta anche cifre Unicode
+        # (es. "²") che int() poi rifiuta con un errore non gestito.
+        if not re.fullmatch(r"[0-9]+", raw):
+            self.close_connection = True
+            raise ValueError("Content-Length non valido")
+        return int(raw)
+
     def _reject(self, status, reason):
         """Rifiuta la richiesta svuotando prima il body: se il corpo resta
         nel buffer della connessione keep-alive, la richiesta successiva su
         quella socket legge spazzatura e la sessione HTTP si corrompe."""
         try:
-            length = int(self.headers.get("Content-Length") or 0)
+            length = self._content_length()
             if 0 < length <= 8 * 1024 * 1024:
                 self.rfile.read(length)
-        except Exception:
-            self.close_connection = True
+        except Exception:  # noqa: BLE001
+            pass
         self.close_connection = True
         self._json({"ok": False, "error": reason}, status)
 
@@ -804,8 +831,11 @@ class PanelHandler(_RangeHandler):
         return same_origin_post(self.headers, _allowed_hosts())
 
     def _read_json_body(self):
-        length = int(self.headers.get("Content-Length") or 0)
+        length = self._content_length()
         if length > 2 * 1024 * 1024:
+            # il corpo resta nella socket: chiuderla evita che i byte
+            # successivi vengano letti come una nuova richiesta keep-alive.
+            self.close_connection = True
             raise ValueError("Corpo troppo grande")
         raw = self.rfile.read(length) if length else b"{}"
         return json.loads(raw.decode("utf-8") or "{}")
@@ -1205,6 +1235,7 @@ class PanelHandler(_RangeHandler):
             buf.extend(chunk)
             remaining -= len(chunk)
             if len(buf) > cap:
+                self.close_connection = True
                 raise _UploadTooBig(
                     f"Caricamento troppo grande: massimo {MAX_UPLOAD_MB} MB per file "
                     f"e {UPLOAD_FILES_PER_REQUEST} file per richiesta.")
@@ -1213,10 +1244,11 @@ class PanelHandler(_RangeHandler):
     def _parse_upload_body(self):
         """Estrae i file dal multipart con controlli centralizzati nel modulo."""
         ctype = self.headers.get("Content-Type", "")
-        length = int(self.headers.get("Content-Length") or 0)
+        length = self._content_length()
         if length <= 0:
             raise ValueError("Richiesta senza corpo da caricare.")
         if length > self._max_body_bytes():
+            self.close_connection = True
             raise _UploadTooBig(
                 f"Caricamento troppo grande: massimo {MAX_UPLOAD_MB} MB per file "
                 f"e {UPLOAD_FILES_PER_REQUEST} file per richiesta.")
@@ -1273,33 +1305,71 @@ class PanelHandler(_RangeHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        # anti-traversal: guardia CONDIVISA con start_lesson (era duplicata
-        # qui con criteri leggermente diversi: due implementazioni da tenere
-        # allineate, con drift garantito)
-        target = safe_request_path(path, BASE)
-        if target is None:
+        if not self._static_allowed(path):
             self.send_error(404, "Non disponibile")
             return
+        super().do_GET()
+
+    def _static_allowed(self, path):
+        """Anti-traversal + whitelist dei file statici servibili dal pannello.
+
+        Una lezione espone solo i file del player (non report.html, non le
+        copie *_singola.html interne, non gli elenchi di cartelle); un file
+        unico è servibile solo con il nome esatto nella radice.
+        """
+        # guardia CONDIVISA con start_lesson (era duplicata qui con criteri
+        # leggermente diversi: due implementazioni da tenere allineate)
+        target = safe_request_path(path, BASE)
+        if target is None:
+            return False
         try:
             parts = [p for p in urllib.parse.unquote(path).strip("/").split("/") if p]
         except Exception:
-            self.send_error(404, "Non disponibile")
-            return
+            return False
         first = parts[0] if parts else ""
-        if first:
-            # valutati UNA volta sola: la whitelist cambia a ogni rigenerazione
-            names = _allowed_lesson_names()
-            if first not in names and first not in _allowed_single_names():
-                self.send_error(404, "Non disponibile")
-                return
+        if not first:
+            # "/" e "/index.html" sono già serviti da do_GET/do_HEAD; un path
+            # di soli slash non deve poter cadere sulla radice del progetto.
+            return False
+        names = _allowed_lesson_names()
+        if first in names:
+            if not _player_file_allowed("/" + "/".join(parts[1:])):
+                return False
             try:
                 # se first è una lezione, deve restare dentro BASE/first
-                if first in names:
-                    target.relative_to((BASE / first).resolve())
+                target.relative_to((BASE / first).resolve())
             except Exception:
-                self.send_error(404, "Non disponibile")
-                return
-        super().do_GET()
+                return False
+            return True
+        if first in _allowed_single_names():
+            return len(parts) == 1
+        return False
+
+    def do_HEAD(self):
+        """HEAD non deve scavalcare host e whitelist del GET."""
+        if not _host_ok(self):
+            self.send_error(403, "Host non consentito.")
+            return
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        if path == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return
+        if path in ("/", "/index.html"):
+            body = PANEL_HTML.encode("utf-8") if _loopback(self) else _hub_page_cached().encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("Expires", "0")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return
+        if not self._static_allowed(path):
+            self.send_error(404, "Non disponibile")
+            return
+        super().do_HEAD()
 
     def do_POST(self):
         if not _host_ok(self):
@@ -1311,6 +1381,20 @@ class PanelHandler(_RangeHandler):
             return
         if not self._origin_ok():
             self._reject(403, "Origine non consentita.")
+            return
+        # Il confine del corpo si valida una volta per OGNI POST: un
+        # Content-Length negativo o ambiguo non deve arrivare a nessun
+        # `rfile.read()`, nemmeno alle rotte che oggi non leggono il body.
+        # `Transfer-Encoding` non e' decodificato da http.server: accettarlo
+        # farebbe leggere i chunk come se fossero una richiesta successiva.
+        if self.headers.get("Transfer-Encoding"):
+            self.close_connection = True
+            self._json({"ok": False, "error": "Transfer-Encoding non supportato"}, 400)
+            return
+        try:
+            self._content_length()
+        except ValueError as e:
+            self._json({"ok": False, "error": str(e)}, 400)
             return
         # Ogni POST reached è una mutazione: se il docente ha impostato un PIN
         # (impostazioni -> "PIN docente"), viene richiesto per TUTTE, non solo

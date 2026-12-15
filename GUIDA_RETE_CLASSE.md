@@ -33,7 +33,7 @@
 
 ## 5. Importante: come generare per la classe
 - **NON** spuntare "Genera come file HTML unico, senza cartella" per l'uso in classe: cancella la cartella `*_lesson` e svuota l'hub
-- Il file `..._singola.html` serve solo per distribuire (download/email/Drive), non per l'uso col pannello
+- Il file `..._singola.html` serve solo per distribuire (download/email/Drive), non per l'uso col pannello. Contiene anche un ripiego statico (tutte le slide e le attività come controlli nativi dentro la pagina): su iPhone/iPad, dove l'anteprima allegato della mail non esegue JavaScript, la lezione si legge e si compila comunque (pinch per ingrandire); nel browser parte la versione interattiva completa. Il ripiego sta solo nel file unico: la cartella servita in classe resta la versione interattiva, senza contenuti duplicati
 
 ## 6. Fix già applicati al codice (non toccare)
 - `tools/player_template.py`: `window.LESSON_DIR` senza escaping HTML (era `&quot;` → SyntaxError); pulsante "🏁 Fine" ora scorre ai risultati

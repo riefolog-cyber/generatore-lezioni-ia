@@ -147,17 +147,22 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
   riprovarci tra 3 giorni (ripetizione dilazionata).
 - **Accessibilità**: pulsante ♿ con ingrandimento testo (4 livelli) e tema
   ad alto contrasto (Ctrl+Alt+T), feedback announced via aria-live,
-  navigazione da tastiera che ignora i campi di testo.
+  navigazione da tastiera che ignora i campi di testo. Anche i controlli
+  nativi del browser (barre di scorrimento, menu dei campi) seguono il tema
+  chiaro/scuro scelto per la lezione.
 - **Cache-busting automatico**: i riferimenti a css/js/dati portano l'hash
   del file (es. `main.js?v=f43f460fef`): il browser ricarica sempre la
   versione giusta, niente più pagine bianche da cache.
 - **Hub multi-lezione**: con più lezioni generate, il server apre una pagina
   indice da cui scegliere quale lezione avviare, con campo di ricerca per
   filtrare l'elenco mentre si scrive. Le lezioni più recenti stanno in cima
-  (data di aggiornamento nel titolo della scheda; il nome mostrato è il
-  titolo vero della lezione, non quello della cartella), con icona del marchio
-  nella scheda del browser — stessa favicon su hub, pannello e lezioni.
-  Anche le pagine di errore
+  (data di aggiornamento visibile sulla scheda; il nome mostrato è il
+  titolo vero della lezione, non quello della cartella), con tessera-lettera
+  del marchio e la stessa livrea del pannello: tema scuro o chiaro
+  sincronizzato con la scelta del pannello (altrimenti con quella del
+  sistema; un pulsante ☀/☾ in alto permette di cambiarlo anche dall'hub),
+  colori del marchio, schede e anello di focus visibile. Stessa
+  favicon su hub, pannello e lezioni. Anche le pagine di errore
   (404 e simili) sono in livrea, con ritorno all'elenco — mai la pagina viola
   di fabbrica del server.
 - **Self-test**: `python tools/selftest.py` verifica in un colpo solo file,
@@ -169,8 +174,18 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
   qualsiasi computer, anche da pendrive o via email, senza server né internet.
   `--keep-folder` conserva anche la cartella. I file unici generati compaiono
   nel pannello sotto "File unici" con il link per aprirli/salvarli.
+- **Ripiego iPhone/iPad nel file unico**: il file contiene anche tutte le slide
+  già renderizzate e le attività come controlli nativi (radio, tendine, campi,
+  flashcards). Nell'anteprima allegato di Gmail/Mail, dove JavaScript non parte,
+  la lezione resta leggibile e compilabile; nel browser parte il player e il
+  ripiego sparisce. Il ripiego sta **solo** nel file unico: la cartella servita
+  in classe resta leggera e identica alla versione interattiva. I campi sui
+  dispositivi touch usano 16px, così Safari non ingrandisce la pagina al focus.
+  Dopo un aggiornamento del player, riesporta il file unico per rigenerarlo.
 - Nessun video: niente clip da generare (build molto più rapida).
-- `report.html` in ogni lezione con l'esito della validazione.
+- `report.html` in ogni lezione con l'esito della validazione, in livrea
+  (chiaro/scuro automatico, tabelle leggibili e stampa su carta bianca);
+  stesso foglio per il report di classe di `tools/class_report.py`.
 
 ## Struttura
 
@@ -186,7 +201,9 @@ app.py               GUI: verifica, anteprima, genera, apri, esporta
 new_lesson.py        pipeline: watch | build | preview
 start_lesson.py      server locale con porta libera (8341-8350);
                      senza argomenti serve la prima lezione, con più
-                     lezioni apre l'indice per scegliere; per condividerla
+                     lezioni apre l'indice per scegliere; serve solo i file
+                     del player (non report.html, le copie *_singola.html
+                     interne o gli elenchi di cartelle); per condividerla
                      sulla rete di classe va avviato con LEZIONI_LAN=1
                      (altrimenti ascolta solo su 127.0.0.1)
 check_env.py         controllo ambiente
@@ -207,7 +224,8 @@ requirements.txt     python-docx (documenti .docx)
 requirements.lock    versioni esatte testate (pip install -r requirements.lock)
 requirements-extra.txt  pypdf (.pdf) e YouTube (trascrizioni video)
 requirements-dev.txt    pytest (test unitari)
-tools/               common, player_template (player autogenerato),
+tools/               common, report_style (livrea dei report),
+                     player_template (player autogenerato),
                      sources (fonti e Whisper), export_zip, export_single,
                      class_report, selftest (QA), netdiag, qr, jobs,
                      multipart, uploads, panel_ui, panel_settings,
@@ -249,10 +267,13 @@ tools/               common, player_template (player autogenerato),
 - **Niente pagina bianca da cache**: il server della lezione invia intestazioni
   no-cache e i file sono caricati con versione (`main.js?v=<hash>`); il server
   comprime inoltre CSS, script e dati (gzip, circa il 70% in meno sulla rete) e
-  i file con versione sono dichiarati `immutable`. Il corpo compresso resta in
-  cache per (file, mtime, dimensione): con una classe intera lo stesso `main.js`
-  non viene ricompresso per ogni tablet né per ogni rivalidazione 304. Il
-  download dei modelli Whisper verifica lo SHA-256 ufficiale prima di salvarli.
+  i file con versione sono dichiarati `immutable`. Le risposte usano HTTP/1.1
+  con keep-alive: il browser riapre una connessione TCP sola per index, CSS,
+  script, dati, manifest e service worker, invece di una per file. Il corpo
+  compresso resta in cache per (file, mtime, dimensione): con una classe intera
+  lo stesso `main.js` non viene ricompresso per ogni tablet né per ogni
+  rivalidazione 304. Il download dei modelli Whisper verifica lo SHA-256
+  ufficiale prima di salvarli.
   Il service worker usa una
   strategia **network-first** con la cache solo come ripiego offline, e il nome
   della cache porta l'impronta della lezione e del player (JavaScript, fogli di
@@ -291,12 +312,23 @@ tools/               common, player_template (player autogenerato),
 - **Badge collezionabili**: 10 badge sbloccati in base a come giochi (serie,
   precisione, velocità, esplorazione) con toast di sblocco e armadietto nel
   menu ☰; persistiti per lezione nel browser.
-- **Sicurezza del pannello**: le API sono raggiungibili solo da localhost (le
-  vecchie eccezioni per la classifica e per il timer di classe non esistono più:
+- **Sicurezza del pannello e delle lezioni**: le API sono raggiungibili solo
+  da localhost (le vecchie eccezioni per la classifica e per il timer di classe
+  non esistono più:
   il player dello studente non chiama il server). L'header `Host` deve essere
   un indirizzo di questa macchina (blocca il DNS-rebinding) e le POST con origine
-  esterna vengono rifiutate. Se imposti un **PIN docente** in Impostazioni, è
-  richiesto per ogni operazione che modifica qualcosa — non solo per le
+  esterna vengono rifiutate. Le POST con `Content-Length` negativo o ambiguo,
+  o con `Transfer-Encoding` (che `http.server` non decodifica), vengono
+  rifiutate con 400 e la connessione viene chiusa: il confine del corpo non
+  può far leggere una richiesta al posto di un'altra. Il server delle lezioni e
+  l'hub accettano solo GET/HEAD: una POST risponde 405 e chiude la connessione.
+  Da una cartella lezione si
+  scaricano solo i file che il
+  player chiede davvero (index, CSS, JS, dati, manifest, service worker e asset
+  audio/immagini): `report.html` con le valutazioni, le copie `*_singola.html`
+  interne e gli elenchi delle cartelle rispondono 404. Se imposti un **PIN
+  docente** in Impostazioni, è richiesto per ogni operazione che modifica
+  qualcosa — non solo per le
   impostazioni. Con PIN vuoto l'unica protezione è il controllo di loopback.
   Tutte le risposte (pannello, lezioni, hub) portano anche
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
@@ -305,6 +337,9 @@ tools/               common, player_template (player autogenerato),
   (più `data:` per le immagini incorporate e `'unsafe-inline'` per gli script
   e gli stili che il player e il pannello costruiscono in pagina): niente
   plugin, niente `<base>` iniettati, niente esfiltrazione verso altri host.
+  Il player dichiara una CSP equivalente anche nel documento (`<meta>`): il file
+  unico conserva la difesa pure aperto da `file://`, senza le intestazioni del
+  server.
   Il suffisso `_singola.html` è riservato agli export del pannello: un
   materiale caricato non può prendersi quel nome e venire servito dalla stessa
   origine delle API. Il CSV del report di classe (`tools/class_report.py`) neutralizza
@@ -318,4 +353,5 @@ tools/               common, player_template (player autogenerato),
   della modalità esame nel player sono **finestre in pagina**, non più
   `alert`/`prompt` di sistema; le finestre modali si chiudono con Esc e
   trattengono il Tab. Il tema iniziale segue scelta salvata → tema da
-  `config.json` → preferenza di sistema, invece di forzare sempre lo scuro.
+  `config.json` → preferenza di sistema, invece di forzare sempre lo scuro;
+  la barra colorata del browser (`theme-color`) si aggiorna con il tema.

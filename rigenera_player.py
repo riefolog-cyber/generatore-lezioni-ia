@@ -73,6 +73,10 @@ def rigenera(base=None, log=print, color=False):
         prima = sw.read_text(encoding="utf-8").splitlines()[0] if sw.exists() else "(assente)"
         try:
             write_player(d, _titolo(d), tema=tema)
+            # Il ripiego iPhone vive SOLO nel file unico: iniettarlo anche
+            # nell'index servito in classe duplicherebbe testi e immagini in
+            # ogni richiesta (e al successivo export finirebbe due volte nel
+            # singolo HTML). Qui si rigenera il player, non il file unico.
             bust_cache(d)
         except Exception as e:  # noqa: BLE001
             log(_c("31", f"  ✗ {d.name}: {e}"))

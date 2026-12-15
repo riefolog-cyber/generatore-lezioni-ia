@@ -133,7 +133,7 @@ def _esc(s):
 # Da incrementare quando cambiano l'HTML qui sotto o il service worker:
 # non finiscono in _js()/_css(), ma devono invalidare le cache delle lezioni
 # già generate (il nome della cache porta l'impronta del player).
-SHELL_VERSION = "52"
+SHELL_VERSION = "56"
 
 
 def player_version():
@@ -163,15 +163,20 @@ def player_version():
 _PLAYER_VERSION = None
 
 
-def _theme_block(name, t, accent):
+def _theme_block(name, t, accent, scheme):
     """Un blocco CSS di variabili per un tema. `accent` è condiviso dai due temi.
 
     `accent[2]` è `--accent-ink`: il colore di testo che garantisce almeno
     4,5:1 sul pulsante con sfondo accent. Senza, il testo era bianco fisso e
     su certi titoli il contrasto scendeva a 1,53:1.
+
+    `scheme` dichiara al browser se il tema è chiaro o scuro: così scrollbar,
+    menu dei campi e controlli nativi seguono la lezione invece di restare
+    chiari (o scuri) per conto loro.
     """
     m = dict(t, accent=accent[0], accent2=accent[1], accentink=accent[2])
     return (name + " {\n"
+            + "  color-scheme:%s;\n" % scheme
             + "  --bg:%(bg)s; --bg2:%(bg2)s; --card:%(card)s; --card2:%(card2)s;\n"
               "  --ink:%(text)s; --ink2:%(muted)s; --text:%(text)s; --muted:%(muted)s;\n"
               "  --line:%(line)s; --cardsh:%(cardsh)s;\n"
@@ -186,9 +191,9 @@ def _css(t):
     from player_assets import base_css
     dark, light = THEMES['dark'], THEMES['light']
     acc = (t['accent'], t['accent2'], t.get('accentink') or '#ffffff')
-    return (_theme_block(":root, [data-theme=\"dark\"]", dark, acc)
+    return (_theme_block(":root, [data-theme=\"dark\"]", dark, acc, "dark")
             + "\n"
-            + _theme_block("[data-theme=\"light\"]", light, acc)
+            + _theme_block("[data-theme=\"light\"]", light, acc, "light")
             + "\n"
             + base_css())
 
@@ -223,6 +228,8 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="format-detection" content="telephone=no">
 <title>{_esc(titolo)}</title>
 <meta name="theme-color" content="{colore_tema}">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23e5566f' d='M12 1.6c.9 5.1 3.4 7.6 8.5 8.5-5.1.9-7.6 3.4-8.5 8.5-.9-5.1-3.4-7.6-8.5-8.5C9.8 3.4 11.1 6.7 12 1.6z'/></svg>">
@@ -283,7 +290,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
 <div id="examBanner" hidden></div>
 <div id="pbar"><div id="pfill"></div></div>
 <div id="map"></div>
-<main><div id="stage"><div id="slide"><noscript><div class="noscript-msg">Per svolgere la lezione serve JavaScript: aprila in un browser moderno (Chrome, Edge, Firefox) con JavaScript attivo.</div></noscript></div></div></main>
+<main><div id="stage"><div id="slide"><noscript><div class="noscript-msg">Per svolgere la lezione serve JavaScript: aprila in un browser moderno (Chrome, Edge, Firefox, Safari) con JavaScript attivo. Il file unico inviato per email, nell'anteprima senza JavaScript, mostra comunque tutte le slide e le attività compilabili.</div></noscript></div></div></main>
 <!-- regione live DEDICATA: prima era aria-live sul contenitore della slide,
      quindi il lettore di schermo annunciava l'intero testo del capitolo a ogni
      cambio (oltre 100 parole, interrotto a metà) invece del titolo. -->

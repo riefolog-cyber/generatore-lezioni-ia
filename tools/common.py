@@ -6,6 +6,7 @@
 - validate_lesson(): validazione delle slide e delle attività (nessun video)
 - write_report(): report.html leggibile dopo la build
 """
+import html
 import json
 import logging
 import logging.handlers
@@ -13,6 +14,11 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+
+try:  # importato come tools.common (test, pannello)
+    from .report_style import BRAND_MARK, page_head
+except ImportError:  # tools/ e' in sys.path: import di primo livello
+    from report_style import BRAND_MARK, page_head
 
 BASE = Path(__file__).resolve().parent.parent
 
@@ -317,38 +323,27 @@ def validate_lesson(out_dir, slides):
 def write_report(out_dir, errs, stats, extra=None):
     """Scrive report.html leggibile nella cartella lezione."""
     out_dir = Path(out_dir)
-    esc = lambda s: __import__("html").escape(str(s), quote=True)
-    rows = "".join(f"<tr><td>{esc(k)}</td><td><b>{esc(v)}</b></td></tr>" for k, v in stats.items())
+    esc = lambda s: html.escape(str(s), quote=True)
+    rows = "".join(
+        f"<tr><td>{esc(k)}</td><td><b>{esc(v)}</b></td></tr>"
+        for k, v in stats.items())
     if errs:
         err_html = "<ul>" + "".join(f"<li>{esc(e)}</li>" for e in errs) + "</ul>"
-        stato = "⚠ Generata con avvisi"
+        stato, stato_cls = "⚠ Generata con avvisi", " warn"
     else:
         err_html = "<p>VALIDAZIONE OK — nessun errore.</p>"
-        stato = "✓ Lezione pronta"
+        stato, stato_cls = "✓ Lezione pronta", ""
     extra_html = f"<p>{esc(extra)}</p>" if extra else ""
-    css = (
-        "body{font-family:'Segoe UI',system-ui,sans-serif;max-width:760px;margin:0 auto;"
-        "padding:28px 22px 48px;color:#17233b;background:#f4f6fc}"
-        ".top{border-bottom:3px solid #e5566f;padding-bottom:12px;margin-bottom:18px}"
-        ".top h1{font-size:23px;margin:0 0 4px}"
-        ".sub{margin:0;color:#5a6a8a;font-size:13px}"
-        "h2{font-size:16px;margin:22px 0 8px;border-left:4px solid #e5566f;padding-left:10px}"
-        "p,li{font-size:14px;line-height:1.55}"
-        "table{border-collapse:collapse;width:100%;background:#fff;border-radius:12px;"
-        "overflow:hidden;box-shadow:0 2px 12px rgba(28,50,95,.12)}"
-        "td{padding:8px 12px;font-size:13.5px;border-bottom:1px solid #e3e9f4}"
-        "td b{color:#c22e4a}"
-        "a{color:#c22e4a;font-weight:700}"
-        "@media print{body{background:#fff;padding:0}table{box-shadow:none}}"
-    )
-    html = ("<!DOCTYPE html><html lang=\"it\"><head><meta charset=\"utf-8\">"
-            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-            f"<title>Report — {esc(out_dir.name)}</title>"
-            "<style>" + css + "</style></head><body>"
-            f"<header class=\"top\"><h1>{stato}</h1>"
-            f"<p class=\"sub\">Lezione: {esc(out_dir.name)}</p></header>"
-            f"<table>{rows}</table>"
-            f"<h2>Dettagli</h2>{err_html}{extra_html}"
-            "<p>Apri <a href=\"index.html\">index.html</a> per vedere la lezione.</p>"
-            "</body></html>")
-    write_text_atomic(out_dir / "report.html", html)
+    doc = (
+        page_head(f"Report — {out_dir.name}")
+        + f'<header class="top">{BRAND_MARK}'
+        '<div class="head"><h1>Report della lezione</h1>'
+        f'<p class="sub">Lezione: {esc(out_dir.name)}</p></div></header>'
+        f'<p class="stato{stato_cls}">{stato}</p>'
+        '<div class="tablewrap"><table><thead><tr>'
+        '<th scope="col">Voce</th><th scope="col">Valore</th>'
+        f'</tr></thead><tbody>{rows}</tbody></table></div>'
+        f"<h2>Dettagli</h2>{err_html}{extra_html}"
+        '<p class="foot">Apri <a href="index.html">index.html</a> '
+        "per vedere la lezione.</p></body></html>")
+    write_text_atomic(out_dir / "report.html", doc)

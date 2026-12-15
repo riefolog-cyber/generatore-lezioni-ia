@@ -10,12 +10,20 @@
 :root {
   --text: var(--ink);
   --muted: var(--ink2);
+  /* ripieghi per Safari iOS < 16.2 (niente color-mix): la dichiarazione
+     color-mix, non supportata, viene ignorata e resta il valore prima */
+  --d-1: #182539;
   --d-1: color-mix(in srgb, var(--text) 5%, var(--card2));
   --d0: var(--card);
+  --d1: #101a2a;
   --d1: color-mix(in srgb, var(--card) 72%, var(--bg2));
+  --hair: rgba(38, 54, 90, .72);
   --hair: color-mix(in srgb, var(--line) 72%, transparent);
+  --hair2: rgba(38, 54, 90, .95);
   --hair2: color-mix(in srgb, var(--line) 95%, transparent);
+  --wash: rgba(229, 86, 111, .10);
   --wash: color-mix(in srgb, var(--accent) 10%, transparent);
+  --wash2: rgba(229, 86, 111, .34);
   --wash2: color-mix(in srgb, var(--accent) 34%, transparent);
   --shadow-1: 0 2px 10px rgba(2, 6, 18, .14);
   --shadow-2: 0 18px 48px var(--cardsh);
@@ -25,10 +33,27 @@
   --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
   --ease: cubic-bezier(.2, .7, .3, 1);
   --dur: .18s;
+  --bar: rgba(13, 23, 39, .80);
   --bar: color-mix(in srgb, var(--bg2) 80%, transparent);
+  --blob1: rgba(229, 86, 111, .15);
   --blob1: color-mix(in srgb, var(--accent) 15%, transparent);
+  --blob2: rgba(255, 138, 61, .13);
   --blob2: color-mix(in srgb, var(--accent2) 13%, transparent);
+  --blob3: rgba(229, 86, 111, .10);
   --blob3: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* Sul tema chiaro i valori derivati non possono restare quelli scuri scritti
+   sopra: senza color-mix i campi e le barre verrebbero scuri su una pagina
+   chiara. I valori sono i mix già calcolati sulla palette chiara. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  [data-theme="light"] {
+    --d-1: #e7ecf5;
+    --d1: #f8f9fd;
+    --hair: rgba(213, 223, 240, .72);
+    --hair2: rgba(213, 223, 240, .95);
+    --bar: rgba(229, 235, 248, .80);
+  }
 }
 
 /* ------------------------------------------------ 01 · base */
@@ -50,7 +75,9 @@ body {
   /* `clip` (non `hidden`) su body: taglia gli sconfinamenti decorativi SENZA
      creare un contenitore di scorrimento. Con `hidden` un solo pixel che
      sborda (l'icona che oscilla, un'ombra) fa scivolare tutta la pagina di
-     lato e la card resta tagliata; `overflow: clip` non genera scroll. */
+     lato e la card resta tagliata; `overflow: clip` non genera scroll.
+     `hidden` prima: ripiego per Safari iOS < 16 (niente clip). */
+  overflow-x: hidden;
   overflow-x: clip;
   /* iPhone con notch: senza env() il titolo finiva sotto la tacca e i
      pulsanti sotto la barra Home. env() vale 0 su schermi senza notch. */
@@ -74,6 +101,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   border-color: var(--accent); outline: none; }
 input::placeholder, textarea::placeholder { color: var(--ink2); }
 select { cursor: pointer; }
+/* iOS Safari ingrandisce da solo la pagina quando riceve il focus un campo
+   con font-size sotto 16px: sui dispositivi touch i campi stanno a 16px. */
+@media (hover: none), (pointer: coarse) {
+  input, select, textarea { font-size: 16px; }
+}
 ::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 body::before {
   content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
@@ -1158,7 +1190,7 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
 #slide.cover .callout { align-self: center; }
 #slide.cover p { max-width: 52ch; }
 #slide .quiz, #slide .scn, #slide .vf, #slide .seq, #slide .wbk, #slide .match,
-#slide .comp, #slide .flash, #slide .classif {
+#slide .cmp, #slide .flash, #slide .classify {
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 55%), var(--d-1);
   border: 1px solid var(--hair2); border-left: 3px solid var(--accent);
   border-radius: 18px; padding: 18px; margin: 18px 0; }
@@ -1170,7 +1202,8 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
 #slide.cover .narrazione { align-self: center; width: min(560px, 100%); text-align: left; }
 @media print {
   #slide.cover h1 { font-size: 28pt; }
-  #slide .quiz, #slide .scn, #slide .vf, #slide .seq, #slide .wbk, #slide .match { background: none !important; border-color: #bbb !important; }
+  #slide .quiz, #slide .scn, #slide .vf, #slide .seq, #slide .wbk, #slide .match,
+  #slide .cmp, #slide .flash, #slide .classify { background: none !important; border-color: #bbb !important; }
   .modghost, .slidenum { display: none !important; }
   #slide { box-shadow: none !important; }
   #slide h1::after { display: none !important; }

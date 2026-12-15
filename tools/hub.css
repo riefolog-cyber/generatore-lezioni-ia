@@ -1,27 +1,135 @@
 /* Pagina indice servita in LAN (start_lesson): stessa livrea del pannello —
-   fondo scuro, gradiente rosa→arancio del marchio, schede con filo laterale.
-   Prima era una riga minificata blu (#5b7bd5) di un'altra applicazione. */
-body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:#0d1628;color:#eef3ff;margin:0;padding:40px 20px;
-  background-image:radial-gradient(820px 460px at 12% -10%,rgba(229,86,111,.16),transparent 70%),
-    radial-gradient(700px 420px at 105% 0%,rgba(255,138,61,.13),transparent 72%);background-repeat:no-repeat}
-h1{text-align:center;font-size:26px;margin-bottom:6px;letter-spacing:-.02em}
-.sub{text-align:center;color:#9db0d0;margin-bottom:30px;font-size:14px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;max-width:920px;margin:0 auto}
-.card{display:flex;align-items:center;gap:12px;min-width:0;padding:16px 18px;border-radius:18px;background:#131e33;
-  border:1px solid #26365a;border-left:3px solid #e5566f;color:#eef3ff;text-decoration:none;
-  box-shadow:0 6px 22px rgba(0,0,0,.28);transition:transform .15s,border-color .2s,box-shadow .2s,background .2s}
-.card:hover{transform:translateY(-2px);border-color:#ff8a3d;border-left-color:#ff8a3d;box-shadow:0 12px 30px rgba(0,0,0,.4)}
-.card:focus-visible{outline:2px solid #eef3ff;outline-offset:2px}
-.ic{flex:0 0 auto;width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;
-  font-size:20px;background:linear-gradient(135deg,#e5566f,#ff8a3d);box-shadow:0 6px 18px rgba(229,86,111,.35)}
-.nm{font-weight:700;flex:1;min-width:0;overflow-wrap:anywhere}
-.search{display:block;width:min(430px,90%);margin:0 auto 26px;padding:11px 14px;font-size:15px;
-  color:#eef3ff;background:#0a1120;border:1px solid #2f4370;border-radius:12px;font-family:inherit}
-.search:focus{border-color:#ff8a3d;outline:none}
-.search::placeholder{color:#9db0d0}
-.op{color:#ff8a3d;font-size:13px;font-weight:700;flex:0 0 auto;white-space:nowrap}
-.empty{grid-column:1/-1;text-align:center;color:#9db0d0;padding:30px;border:1px dashed #2f4370;border-radius:18px}
-@media (pointer:coarse){.card{min-height:56px;padding:18px 20px}}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-@media (forced-colors:active){.card{box-shadow:none!important}}
-@media (prefers-reduced-transparency:reduce){body{background-image:none}}
+   fondo scuro (o chiaro, seguendo la scelta del pannello/sistema), gradiente
+   rosa→arancio del marchio, schede con tessera-lettera come nell'elenco
+   lezioni del pannello. Prima era una riga minificata blu (#5b7bd5) di
+   un'altra applicazione. */
+:root{
+  color-scheme:dark;
+  --d-1:#0a1120; --d0:#0d1628; --d1:#14203a; --card:#131e33; --card2:#18253c;
+  --ink:#eef3ff; --ink2:#9db0d0; --hair:#25355a; --hair2:#2f4370;
+  --accent:#e5566f; --accent2:#ff8a3d; --accent-ink:#fff7f4;
+  --accent-text:#ff9db0;
+  --brand:linear-gradient(135deg,var(--accent),var(--accent2));
+  --wash:color-mix(in srgb,var(--accent) 12%,transparent);
+  --wash2:color-mix(in srgb,var(--accent2) 12%,transparent);
+  --shadow-1:0 6px 22px rgba(0,0,0,.28);
+  --shadow-2:0 18px 48px rgba(0,0,0,.42);
+  --r-lg:20px;
+  --font-ui:'Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,sans-serif;
+  --dur:.18s;
+}
+html[data-theme="light"]{
+  color-scheme:light;
+  --d-1:#e6ecf9; --d0:#eef2fb; --d1:#ffffff; --card:#ffffff; --card2:#f3f6fd;
+  --ink:#17233b; --ink2:#5a6a8a; --hair:#d7e0f1; --hair2:#c3d0e8;
+  --accent-text:#b02542;
+  --shadow-1:0 4px 16px rgba(28,50,95,.10);
+  --shadow-2:0 18px 48px rgba(28,50,95,.18);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{
+  margin:0;min-height:100vh;padding:40px 20px 60px;
+  font-family:var(--font-ui);font-size:15px;color:var(--ink);background:var(--d0);
+  -webkit-font-smoothing:antialiased;
+  background-image:
+    radial-gradient(820px 460px at 12% -10%,var(--wash),transparent 70%),
+    radial-gradient(700px 420px at 105% 0%,var(--wash2),transparent 72%);
+  background-repeat:no-repeat;
+  transition:background-color .3s ease,color .3s ease;
+}
+.top{display:flex;align-items:center;gap:14px;max-width:920px;margin:0 auto 24px}
+.themebtn{
+  flex:0 0 auto;margin-left:auto;width:38px;height:38px;padding:0;
+  border-radius:12px;border:1px solid var(--hair);background:var(--d1);
+  color:var(--ink);display:grid;place-items:center;cursor:pointer;
+  transition:border-color var(--dur),background var(--dur);
+}
+.themebtn:hover{border-color:var(--accent)}
+.themebtn svg{width:18px;height:18px}
+.themebtn .ic-moon{display:none}
+html[data-theme="light"] .themebtn .ic-sun{display:none}
+html[data-theme="light"] .themebtn .ic-moon{display:block}
+.mk{
+  flex:0 0 auto;width:42px;height:42px;border-radius:13px;
+  background:var(--brand);display:grid;place-items:center;color:var(--accent-ink);
+  box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 38%,transparent);
+}
+.mk svg{width:25px;height:25px}
+.head{min-width:0}
+h1{font-size:26px;line-height:1.15;margin:0;letter-spacing:-.02em}
+.sub{color:var(--ink2);margin-top:4px;font-size:14px}
+.searchwrap{position:relative;width:min(460px,100%);margin:0 auto 26px}
+.sico{
+  position:absolute;left:14px;top:50%;transform:translateY(-50%);
+  width:17px;height:17px;color:var(--ink2);pointer-events:none;
+}
+.search{
+  display:block;width:100%;padding:12px 14px 12px 40px;
+  font-family:inherit;font-size:15px;color:var(--ink);
+  background:var(--d-1);border:1px solid var(--hair2);border-radius:12px;
+  transition:border-color var(--dur),box-shadow var(--dur),background var(--dur);
+}
+.search:hover{border-color:var(--hair2);background:var(--d1)}
+.search:focus{
+  outline:none;border-color:var(--accent2);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--accent2) 22%,transparent);
+}
+.search::placeholder{color:var(--ink2)}
+.grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;
+  max-width:920px;margin:0 auto;
+}
+.card{
+  display:flex;align-items:center;gap:14px;min-width:0;padding:15px 16px;
+  border-radius:var(--r-lg);background:linear-gradient(180deg,var(--card2),var(--card));
+  border:1px solid var(--hair);color:var(--ink);text-decoration:none;
+  box-shadow:var(--shadow-1);
+  transition:transform var(--dur),border-color var(--dur),box-shadow var(--dur),background var(--dur);
+}
+.card:hover{
+  transform:translateY(-2px);border-color:var(--accent2);
+  box-shadow:var(--shadow-2);
+}
+.card:active{transform:translateY(0)}
+.ic{
+  flex:0 0 auto;width:42px;height:42px;border-radius:13px;
+  display:grid;place-items:center;font-size:18px;font-weight:800;
+  color:var(--accent-ink);background:var(--brand);
+  box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 34%,transparent);
+}
+.body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.nm{font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.meta{font-size:12px;color:var(--ink2)}
+.op{flex:0 0 auto;color:var(--accent-text);font-size:13px;font-weight:700;white-space:nowrap}
+.card:hover .op{text-decoration:underline}
+.empty{
+  grid-column:1/-1;text-align:center;color:var(--ink2);padding:34px 24px;
+  border:1px dashed var(--hair2);border-radius:var(--r-lg);
+  background:color-mix(in srgb,var(--d-1) 55%,transparent);
+}
+.empty b{color:var(--ink)}
+.empty .op{display:inline-block;margin-top:10px}
+.card:focus-visible,.search:focus-visible,.empty .op:focus-visible,
+.themebtn:focus-visible{
+  outline:2px solid var(--ink);outline-offset:3px;
+}
+@media (max-width:560px){
+  body{padding:24px 14px 44px}
+  .top{margin-bottom:18px}
+  h1{font-size:22px}
+  .grid{grid-template-columns:1fr}
+}
+@media (pointer:coarse){
+  .card{min-height:64px;padding:17px 16px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
+}
+@media (forced-colors:active){
+  .card,.ic,.mk,.empty{box-shadow:none!important}
+  .card{border:1px solid CanvasText}
+}
+@media (prefers-reduced-transparency:reduce){
+  body{background-image:none}
+}

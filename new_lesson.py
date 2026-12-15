@@ -2497,7 +2497,8 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
             export_single(out_dir, out_path=out_single)
             mb = out_single.stat().st_size / 1024 / 1024
             print(f"→ FILE UNICO PRONTO: {out_single} ({mb:.1f} MB — "
-                  "ha tutto dentro: testi, attività, report)", flush=True)
+                  "ha tutto dentro: testi, attività, report; "
+                  "ripiego statico per iPhone senza JavaScript)", flush=True)
             if not keep_folder:
                 shutil.rmtree(out_dir, ignore_errors=True)
                 print(f"  cartella {out_dir.name} rimossa: basta il file unico.\n",
