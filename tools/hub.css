@@ -28,6 +28,12 @@ html[data-theme="light"]{
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+::selection{background:color-mix(in srgb,var(--accent) 40%,transparent)}
+html{scrollbar-width:thin;scrollbar-color:var(--hair2) transparent}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-thumb{background:var(--hair2);border-radius:8px;
+  border:2px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background:var(--accent);background-clip:padding-box}
 body{
   margin:0;min-height:100vh;padding:40px 20px 60px;
   font-family:var(--font-ui);font-size:15px;color:var(--ink);background:var(--d0);

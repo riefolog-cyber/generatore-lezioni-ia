@@ -3,7 +3,8 @@
 
 Il file risultante contiene TUTTO: CSS, JavaScript e i dati della lezione
 (le immagini sono gia' data-URI nei dati; le vecchie lezioni con tracce audio
-le incorporano in base64 al volo). Si apre con un doppio clic in qualsiasi
+mp3 non le incorporano: il player e' di testo e non le riproduce — i campi
+audio vengono tolti dai dati inline). Si apre con un doppio clic in qualsiasi
 browser, funziona anche da pendrive o via email, senza server ne' Internet.
 Manifest e service worker vengono rimossi: un file singolo non li puo' usare
 (il registratore SW del player e' comunque spento, LESSON_DIR="").
@@ -22,7 +23,6 @@ Uso:
 Nota: il file cresce con la lezione (testo di tutte le slide piu' eventuali
 immagini incorporate in data-URI, ~4/3 della dimensione in base64).
 """
-import base64
 import html as _html
 import json
 import re
@@ -40,11 +40,6 @@ except Exception:
     pass
 
 BASE = Path(__file__).resolve().parent.parent
-
-
-def _data_uri(path):
-    b64 = base64.b64encode(path.read_bytes()).decode("ascii")
-    return f"data:audio/mpeg;base64,{b64}"
 
 
 # ------------------------------------------------------------ ripiego iPhone
@@ -388,20 +383,21 @@ def export_single(lesson_dir, out_path=None):
     html = re.sub(r'<script>window\.LESSON_DIR = [^<]*</script>',
                   '<script>window.LESSON_DIR = "";</script>', html)
 
-    # 2. audio -> data URI dentro lesson-data.js (verifica che resti dentro la lezione)
-    def _audio_repl(m):
-        rel = m.group(1)
-        p = (out / rel).resolve()
-        try:
-            p.relative_to(out.resolve())
-        except Exception:
-            return m.group(0)
-        if p.exists() and p.is_file():
-            return '"' + _data_uri(p) + '"'
-        return m.group(0)
-
-    data_inline = re.sub(r'"\.?/?(assets/audio/narration-\d+\.mp3)"',
-                         _audio_repl, data_js)
+    # 2. audio: il player e' di testo e non riproduce gli mp3 (nessun motore
+    # audio, la narrazione e' testo). Le lezioni vecchie citano ancora le
+    # tracce narration-XX.mp3 in lesson-data.js: incorporarle in base64
+    # gonfiava il file unico di ~2,5 MB senza che nulla le suonasse. Si tolgono
+    # i campi audio (audio/words/caption) dai dati inline; il resto identico.
+    _data = _parse_lesson_data(data_js)
+    if _data is not None:
+        for _s in _data.get("slides") or []:
+            if isinstance(_s, dict):
+                for _k in ("audio", "words", "caption"):
+                    _s.pop(_k, None)
+        data_inline = ("window.LESSON_DATA = "
+                       + json.dumps(_data, ensure_ascii=False) + ";\n")
+    else:
+        data_inline = data_js
     # un testo della lezione (docx/LLM) con la sequenza </script> chiuderebbe
     # lo script inline e spezzerebbe il file: in JSON <\/script> vale
     # "</script>", il valore non cambia (sul .js esterno non serve, qui si')
@@ -417,9 +413,9 @@ def export_single(lesson_dir, out_path=None):
     html = re.sub(r'<script src="([^"]+)"></script>', _script_repl, html)
 
     # 4. ripiego statico per iPhone/iPad (anteprima allegato senza JavaScript):
-    #    best-effort, non deve mai far fallire l'export.
+    #    best-effort, non deve mai far fallire l'export. `_data` arriva gia'
+    #    dal passo 2 (stesso LESSON_DATA, senza rileggere/riparsare).
     try:
-        _data = _parse_lesson_data(data_inline)
         if _data:
             html = inject_iphone_fallback(html, _data)
     except Exception:

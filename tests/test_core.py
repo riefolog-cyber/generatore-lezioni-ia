@@ -265,7 +265,14 @@ def test_llm_cache_put_get_roundtrip():
 
 
 # ---------------------------------------------------------------- export_single
-def test_export_single_incorpora_css_js_audio():
+def test_export_single_incorpora_css_js_senza_audio():
+    """CSS, JS e dati stanno dentro il file unico; gli mp3 NO.
+
+    Il player è di testo (nessun motore audio: la voce è stata rimossa):
+    incorporare le vecchie tracce narration-XX.mp3 come data URI gonfiava il
+    file unico di ~2,5 MB senza che nulla le suonasse. L'export toglie i campi
+    audio (audio/words/caption) dai dati inline.
+    """
     import tempfile
     from export_single import export_single
     with tempfile.TemporaryDirectory() as td:
@@ -282,17 +289,23 @@ def test_export_single_incorpora_css_js_audio():
         (d / "assets" / "audio" / "narration-01.mp3").write_bytes(b"\x00\x01\x02")
         (d / "lesson-data.js").write_text(
             'window.LESSON_DATA={"titolo":"T","slides":'
-            '[{"audio":"./assets/audio/narration-01.mp3"}]};',
+            '[{"audio":"./assets/audio/narration-01.mp3",'
+            '"words":["a",0,1],"caption":"./assets/captions/narration-01.vtt",'
+            '"title":"Apertura"}]};',
             encoding="utf-8")
         out = export_single(d, out_path=root / "Lezione_Prova_singola.html")
         html = out.read_text(encoding="utf-8")
         assert out.exists()
-        # audio incorporato come data URI, niente riferimenti esterni rimasti
-        assert "data:audio/mpeg;base64" in html
+        # niente audio incorporato, niente riferimenti esterni rimasti
+        assert "data:audio/mpeg;base64" not in html
         assert 'href="main.css' not in html
         assert 'src="main.js' not in html
         assert 'src="lesson-data.js' not in html
         assert 'assets/audio/narration-01.mp3' not in html
+        # i dati restano (con il titolo), solo senza i campi morti dell'audio
+        assert "window.LESSON_DATA" in html
+        assert '"title": "Apertura"' in html or '"title":"Apertura"' in html
+        assert '"audio"' not in html.split("window.LESSON_DATA", 1)[1][:400]
 
 
 # ---------------------------------------------------------------- sources

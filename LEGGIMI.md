@@ -172,6 +172,8 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
   un solo `Nome_singola.html` auto-contenuto — CSS, script e dati incorporati —
   e rimuove la cartella: basta un doppio clic per aprirlo su
   qualsiasi computer, anche da pendrive o via email, senza server né internet.
+  Gli eventuali mp3 delle lezioni vecchie non vengono incorporati: il player è
+  di testo e non li riproduce (il file unico resta leggero, non cresce di MB).
   `--keep-folder` conserva anche la cartella. I file unici generati compaiono
   nel pannello sotto "File unici" con il link per aprirli/salvarli.
 - **Ripiego iPhone/iPad nel file unico**: il file contiene anche tutte le slide

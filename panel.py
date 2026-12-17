@@ -127,6 +127,27 @@ def _lan_selftest(ip, port):
         return {"ok": False, "detail": f"{url} non risponde ({msg}){hint}", "url": url}
 
 
+# Cache breve del selftest LAN: /api/lan viene richiamata a ogni apertura del
+# pannello, dopo la scelta della lezione e dopo "Aggiorna il player". Senza
+# cache ogni chiamata apriva una richiesta HTTP verso il proprio IP LAN con
+# timeout 4 s: su una rete che non lo raggiunge il pannello sembrava bloccato.
+_SELFTEST_CACHE = {"key": None, "at": 0.0, "res": None}
+_SELFTEST_TTL = 12.0
+
+
+def _lan_selftest_cached(ip, port):
+    """`_lan_selftest` con cache di 12 s per (ip, porta)."""
+    key = (ip, port)
+    now = time.time()
+    cache = _SELFTEST_CACHE
+    if (cache["res"] is not None and cache["key"] == key
+            and now - cache["at"] < _SELFTEST_TTL):
+        return cache["res"]
+    res = _lan_selftest(ip, port)
+    cache.update(key=key, at=now, res=res)
+    return res
+
+
 HISTORY_FILE = BASE / "job_history.json"
 
 # rate-limit build: max 60 build/ora per IP (rete scolastica / click multipli)
@@ -660,6 +681,13 @@ class PanelHandler(_RangeHandler):
         if not _loopback(self):
             self._reject(403, "API riservate a localhost")
             return
+        if not self._origin_ok():
+            # Stessa difesa del POST, estesa alla lettura: una GET "semplice"
+            # cross-site (img, fetch no-cors) non fa preflight e il browser la
+            # esegue lo stesso. Le API sono solo locali, ma /api/export_single
+            # scrive un file e non deve poter essere innescata da un sito.
+            self._reject(403, "Origine non consentita.")
+            return
         getattr(self, "_api_" + rotta.method)(query)
 
     # -- implementazioni delle rotte GET (una per rotta del registro) ----------
@@ -729,7 +757,7 @@ class PanelHandler(_RangeHandler):
             "lesson_url": f"{base}/{shared}/index.html" if (base and shared) else None,
             "shared": shared,
             "warning": lan_warning(),
-            "selftest": _lan_selftest(ip, RUNTIME_PORT) if ip else None,
+            "selftest": _lan_selftest_cached(ip, RUNTIME_PORT) if ip else None,
         })
 
     def _teacher_allowed(self):
@@ -1282,6 +1310,32 @@ class PanelHandler(_RangeHandler):
         return final_name
 
     # -- GET ------------------------------------------------------------------
+    def _serve_root(self, head=False):
+        """Serve "/", "/index.html" e /favicon.ico. True se ha risposto.
+
+        Unico punto per GET e HEAD (prima le stesse due risposte erano copiate
+        in entrambi i metodi): / e /index.html mostrano il pannello a chi sta
+        sul PC e l'indice delle lezioni a chi arriva dalla rete di classe.
+        """
+        path = urllib.parse.urlparse(self.path).path
+        if path == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return True
+        if path not in ("/", "/index.html"):
+            return False
+        body = PANEL_HTML.encode("utf-8") if _loopback(self) else _hub_page_cached().encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if not head:
+            self.wfile.write(body)
+        return True
+
     def do_GET(self):
         if not _host_ok(self):
             self._reject(403, "Host non consentito.")
@@ -1290,20 +1344,7 @@ class PanelHandler(_RangeHandler):
         path, query = parsed.path, urllib.parse.parse_qs(parsed.query)
         if path.startswith("/api/"):
             return self._api(path, query)
-        if path == "/favicon.ico":
-            self.send_response(204)
-            self.end_headers()
-            return
-        if path in ("/", "/index.html"):
-            body = PANEL_HTML.encode("utf-8") if _loopback(self) else _hub_page_cached().encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
-            self.send_header("Pragma", "no-cache")
-            self.send_header("Expires", "0")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+        if self._serve_root():
             return
         if not self._static_allowed(path):
             self.send_error(404, "Non disponibile")
@@ -1350,21 +1391,8 @@ class PanelHandler(_RangeHandler):
         if not _host_ok(self):
             self.send_error(403, "Host non consentito.")
             return
-        parsed = urllib.parse.urlparse(self.path)
-        path = parsed.path
-        if path == "/favicon.ico":
-            self.send_response(204)
-            self.end_headers()
-            return
-        if path in ("/", "/index.html"):
-            body = PANEL_HTML.encode("utf-8") if _loopback(self) else _hub_page_cached().encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
-            self.send_header("Pragma", "no-cache")
-            self.send_header("Expires", "0")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
+        path = urllib.parse.urlparse(self.path).path
+        if self._serve_root(head=True):
             return
         if not self._static_allowed(path):
             self.send_error(404, "Non disponibile")
