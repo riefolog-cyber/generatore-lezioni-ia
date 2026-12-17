@@ -21,7 +21,9 @@ _UPDATE_LOCK = threading.Lock()
 PUBLIC_FIELDS = {
     "porta": ("number", 1024, 65535, 8341),
     "max_upload_mb": ("number", 1, 200, 100),
-    "cache_max_mb": ("number", 50, 2000, 300),
+    # cache_max_mb (cache delle voci TTS) e' morta insieme alla voce: la
+    # lezione e' di testo e non esiste piu' alcun file audio da mettere in
+    # cache. Toglierla evita un'impostazione che non fa piu' nulla.
     "whisper_model": ("choice", ("tiny", "base", "small"), None, "base"),
     "pin_docente": ("text", 0, 12, ""),
     "lan_ip_fisso": ("text", 0, 15, ""),

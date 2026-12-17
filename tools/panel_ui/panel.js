@@ -678,9 +678,14 @@ async function loadLan() {
   try {
     const h = await histP;
     if (h) {
-      $('#hist').innerHTML = (h.history || []).slice(-8).reverse().map(x =>
-        `<div>${esc(x.t)} · ${esc(x.kind)} · ${esc(x.source)} — ${x.ok ? '✓' : '✗'} (${x.secs}s)</div>`).join('')
-        || '<div>Nessun job ancora.</div>';
+      const rows = (h.history || []).slice(-8).reverse();
+      $('#hist').innerHTML = rows.length ? rows.map(x =>
+        `<div class="hrow${x.ok ? '' : ' ko'}">
+          <span class="hdot" aria-hidden="true"></span>
+          <span class="hmain">${esc(x.kind)} · ${esc(x.source)}</span>
+          <span class="hmeta">${x.ok ? '✓' : '✗'} ${esc(x.t)} · ${esc(x.secs)}s</span>
+        </div>`).join('')
+        : '<div class="hempty">Nessun job ancora.</div>';
     }
   } catch (e) { /* resta il placeholder */ }
 }

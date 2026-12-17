@@ -842,10 +842,11 @@ def serve(lesson_dir=None, port=None):
     # non si collegavano.
     if host == "0.0.0.0":
         try:
-            _s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            _s.connect(("8.8.8.8", 80))
-            _ip = _s.getsockname()[0]
-            _s.close()
+            # `with`: se connect() fallisce il socket non restava aperto
+            # (stessa correzione gia' fatta in panel._local_ips)
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as _s:
+                _s.connect(("8.8.8.8", 80))
+                _ip = _s.getsockname()[0]
         except Exception:
             _ip = None
         if _ip and not _ip.startswith("127."):

@@ -589,6 +589,11 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
   transition: color .3s; }
 .cmpmsg.ok { color: var(--ok); }
 .cmpmsg.ko { color: var(--ko); }
+/* feedback didattico sotto il vuoto sbagliato: creato dal JS con classe
+   .cmpfb ma senza una regola, usciva come testo nudo nel paragrafo */
+.cmpfb { margin: 2px 0 8px; padding: 8px 12px; font-size: 13.5px; line-height: 1.5;
+  color: var(--ink2); border-left: 2px dashed var(--wash2); background: var(--wash);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0; animation: rise .25s both; }
 
 /* ------------------------------------------------ 12 · scenario */
 .scn .situ { font-size: 1em; line-height: 1.72; padding: 14px 16px; border-radius: var(--r-md);
@@ -600,6 +605,8 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
 .erra .brano { font-size: 17px; line-height: 2; padding: 16px 18px; border-radius: var(--r-md);
   background: var(--d-1); border: 1px dashed var(--hair2); }
 .erra .w { cursor: pointer; border-radius: 5px; padding: 1px 3px; transition: background .15s; }
+/* brano risolto (classe .lock): le parole non sono piu' cliccabili */
+.erra .lock .w { cursor: default; }
 .erra .w:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .erra .w.pick { background: color-mix(in srgb, var(--accent) 28%, transparent);
   box-shadow: 0 0 0 2px var(--wash2); }
@@ -892,6 +899,14 @@ nav button { padding: 6px 14px; }
   -webkit-background-clip: text; background-clip: text; color: transparent; }
 .sumcard .lab { font-size: 10px; color: var(--ink2); margin-top: 5px; font-weight: 700;
   text-transform: uppercase; letter-spacing: .08em; }
+/* esito dell'esame sul riepilogo: il JS assegna .ok/.ko alla tessera ma non
+   esisteva una regola: la tessera dell'esame restava identica alle altre */
+.sumcard.ok { border-color: color-mix(in srgb, var(--ok) 55%, var(--hair2));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ok) 12%, var(--d-1)), var(--d-1)); }
+.sumcard.ko { border-color: color-mix(in srgb, var(--ko) 55%, var(--hair2));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ko) 12%, var(--d-1)), var(--d-1)); }
+.sumcard.ok .big { background-image: linear-gradient(95deg, var(--ok), color-mix(in srgb, var(--ok) 65%, var(--text))); }
+.sumcard.ko .big { background-image: linear-gradient(95deg, var(--ko), color-mix(in srgb, var(--ko) 65%, var(--text))); }
 .medal { font-size: 52px; line-height: 1; text-align: center; margin: 6px 0 2px;
   filter: drop-shadow(0 6px 16px color-mix(in srgb, var(--accent) 40%, transparent));
   animation: floaty 3s ease-in-out infinite alternate; }

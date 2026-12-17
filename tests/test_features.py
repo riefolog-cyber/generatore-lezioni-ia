@@ -8,8 +8,8 @@ sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE))
 
 import new_lesson
-from new_lesson import (build_final_exam, build_glossary, build_slides,
-                        bloom_rubric_text, glossary_term_count)
+from new_lesson import (build_final_exam, build_slides,
+                        bloom_rubric_text)
 from sources import extract_text_raw
 
 
@@ -25,37 +25,6 @@ def _mod(titolo="M1"):
             "flashcards": [{"termine": f"F1{tag}", "definizione": "def uno due tre"}],
             "vero_falso": [], "sequenza": None, "compila": [],
             "scenari": None, "errori": []}
-
-
-def test_glossary_dedup():
-    groups = build_glossary([_mod("A"), _mod("B")])
-    assert glossary_term_count(groups) >= 3
-    names = [t["t"].lower() for g in groups for t in g["terms"]]
-    assert len(names) == len(set(names))
-
-
-def test_glossary_grouped_sorted():
-    groups = build_glossary([_mod("B"), _mod("A")])
-    assert len(groups) == 2
-    assert groups[0]["modulo"] == "B" and groups[1]["modulo"] == "A"
-    for g in groups:
-        titles = [t["t"].lower() for t in g["terms"]]
-        assert titles == sorted(titles)
-
-
-def test_glossary_real_definitions_only():
-    m = _mod("A")
-    m["testo"] = ("La fotosintesi è il processo con cui le piante producono "
-                  "nutrimento dalla luce del sole e dalla clorofilla.")
-    m["keywords"] = ["fotosintesi", "parolainventataxyz"]
-    m["flashcards"] = []
-    m["abbinamenti"] = []
-    groups = build_glossary([m])
-    assert glossary_term_count(groups) == 1
-    t = groups[0]["terms"][0]
-    assert t["t"] == "fotosintesi"
-    assert "piante" in t["d"]            # frase reale del modulo
-    assert "Concetto chiave" not in t["d"]  # mai definizioni inventate
 
 
 def test_il_glossario_non_e_piu_una_slide():

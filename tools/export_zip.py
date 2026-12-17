@@ -40,11 +40,9 @@ _IT = {403: "Accesso negato", 404: "Pagina non trovata"}
 
 
 def _porta_libera():
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    s.bind(("127.0.0.1", 0))
-    porta = s.getsockname()[1]
-    s.close()
-    return porta
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 class _Silenzioso(http.server.SimpleHTTPRequestHandler):

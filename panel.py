@@ -1566,12 +1566,10 @@ class PanelHandler(_RangeHandler):
             global CONFIG, MAX_UPLOAD_MB, MAX_UPLOAD_BYTES
             values = update_public(self._read_json_body())
             old_port = int(CONFIG.get("porta", 8341))
-            old_cache = int(CONFIG.get("cache_max_mb", 300))
             CONFIG = load_config()
             MAX_UPLOAD_MB = int(CONFIG.get("max_upload_mb", 100))
             MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
-            restart = (int(CONFIG.get("porta", 8341)) != old_port or
-                       int(CONFIG.get("cache_max_mb", 300)) != old_cache)
+            restart = int(CONFIG.get("porta", 8341)) != old_port
             self._json({"ok": True, "settings": values,
                         "restart_required": restart})
         except Exception as e:  # noqa: BLE001
