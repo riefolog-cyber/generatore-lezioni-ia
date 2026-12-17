@@ -429,3 +429,29 @@ details summary::marker{color:var(--accent)}
 @media print{
   *::-webkit-scrollbar{width:0;height:0}
 }
+
+/* ---- 21 · pillola di stato + utility (giro 59) --------------------------- */
+/* la riga di stato del server diventa una pillola con indicatore: verde se il
+   pannello parla col server, rossa quando l'ultima risposta e' un errore
+   (#statusline.off lo mette refresh() nel catch) */
+#statusline{display:inline-flex;align-items:center;gap:8px;max-width:100%;
+  background:var(--d1);border:1px solid var(--hair);border-radius:999px;
+  padding:5px 13px;font-size:12.5px;line-height:1.45;margin:2px 0 18px}
+#statusline::before{content:'';flex:0 0 auto;width:8px;height:8px;border-radius:50%;
+  background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 22%,transparent)}
+#statusline.off{color:var(--ko);
+  border-color:color-mix(in srgb,var(--ko) 45%,var(--hair))}
+#statusline.off::before{background:var(--ko);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--ko) 22%,transparent)}
+#statusline #lan{font-family:var(--font-mono);font-size:12px}
+/* utility: gli spazi e le dimensioni prima erano diciannove style="" sparsi
+   nel markup — qui si cambiano in un punto solo */
+.upcenter{justify-content:center}
+.sm{font-size:12px}
+.mt8{margin-top:8px}.mt10{margin-top:10px}.mt14{margin-top:14px}.mt16{margin-top:16px}
+.mb8{margin-bottom:8px}
+.upcount{font-size:11px;text-align:right}
+.chkline{display:flex;gap:6px;align-items:center;margin-top:10px}
+@media print{
+  #statusline{display:none!important}
+}

@@ -34,9 +34,7 @@ class LogWriter:
 
     def _pending(self):
         key = threading.get_ident()
-        buf = self._bufs.get(key, "")
-        self._bufs[key] = buf
-        return key, buf
+        return key, self._bufs.get(key, "")
 
     def _emit(self, line):
         stripped = line.rstrip()

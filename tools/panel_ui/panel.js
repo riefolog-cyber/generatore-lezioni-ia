@@ -254,6 +254,9 @@ async function refresh() {
     window._stateLessons = s.lessons || [];
     serverRetryAt = 0;
     serverRetryStep = 0;
+    // Se l'ultima risposta era un errore la pillola di stato mostra il
+    // messaggio, non i dati: si forza il ridisegno anche a firma invariata.
+    if ($('#statusline').classList.contains('off')) _stateSig = '';
     // Il polling gira ogni 4s e il server mette lo stato in cache per 15s:
     // se la firma non cambia, rifare innerHTML di elenchi e chip e' lavoro
     // sprecato (e sostituisce nodi sotto il cursore). Il progresso del job
@@ -263,6 +266,8 @@ async function refresh() {
     _stateSig = sig;
     const stale = $('#stale');
     if (stale) stale.hidden = !s.pipeline_stantia;
+    // server raggiunto: via lo stato "offline" dalla pillola di stato
+    $('#statusline').classList.remove('off');
     $('#statusline').innerHTML =
       `Porta ${esc(s.port)} · server locale` +
       (s.lan_bind && s.lan_ip ? ` · da tablet/telefono: <span id="lan">http://${esc(s.lan_ip)}:${esc(s.port)}/</span>`
@@ -305,6 +310,7 @@ async function refresh() {
     return true;
   } catch (e) {
     $('#statusline').textContent = e.message;
+    $('#statusline').classList.add('off');
     if (e.offline) {
       const delays = [5000, 10000, 20000, 30000];
       const wait = delays[Math.min(serverRetryStep, delays.length - 1)];
@@ -644,6 +650,9 @@ $('#btnTopic').onclick = async () => {
 };
 
 async function loadLan() {
+  // lan e cronologia partono INSIEME: prima erano due await in fila (due
+  // round-trip prima che link, QR e storico comparissero).
+  const histP = api('history').catch(() => null);
   try {
     const j = await api('lan');
     const url = j.url || '';
@@ -667,10 +676,12 @@ async function loadLan() {
   } catch (e) { $('#lanUrl').value = 'LAN non disponibile'; }
   updateFocusQr();
   try {
-    const h = await api('history');
-    $('#hist').innerHTML = (h.history || []).slice(-8).reverse().map(x =>
-      `<div>${esc(x.t)} · ${esc(x.kind)} · ${esc(x.source)} — ${x.ok ? '✓' : '✗'} (${x.secs}s)</div>`).join('')
-      || '<div>Nessun job ancora.</div>';
+    const h = await histP;
+    if (h) {
+      $('#hist').innerHTML = (h.history || []).slice(-8).reverse().map(x =>
+        `<div>${esc(x.t)} · ${esc(x.kind)} · ${esc(x.source)} — ${x.ok ? '✓' : '✗'} (${x.secs}s)</div>`).join('')
+        || '<div>Nessun job ancora.</div>';
+    }
   } catch (e) { /* resta il placeholder */ }
 }
 let _qrPrev = null;

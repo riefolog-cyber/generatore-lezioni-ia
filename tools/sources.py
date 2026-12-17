@@ -70,6 +70,8 @@ def cancel_transcription():
 
 def is_transcription_cancelled():
     return _TRANSCRIBE_CANCEL.is_set()
+
+
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
               ".webp": "image/webp", ".gif": "image/gif"}

@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 import os
+import re
 import stat
 import tempfile
 import time
 from pathlib import Path
+
+# Nomi riservati dal sistema: su Windows il file non si crea (o, peggio,
+# finisce su un dispositivo come la porta seriale). Ricontrollati in minuscolo.
+_RESERVED_NAMES = frozenset(
+    {"CON", "PRN", "AUX", "NUL"}
+    | {f"COM{i}" for i in range(1, 10)}
+    | {f"LPT{i}" for i in range(1, 10)})
 
 
 class UploadTooBig(ValueError):
@@ -23,6 +31,14 @@ def save_upload(base, raw_name, data, supported_ext, max_bytes):
     safe = Path(raw_name or "").name.strip()
     if not safe:
         raise ValueError("Nome file non valido.")
+    # Nomi che Windows non sa scrivere: caratteri vietati, punto/spazio finale
+    # (Windows li toglie da solo) e nomi di dispositivo (CON, NUL, COM1...):
+    # senza il controllo il salvataggio falliva con un OSError oscuro a metà
+    # upload oppure il file spariva nel nulla.
+    if re.search(r'[<>:"|?*\x00-\x1f]', safe) or safe[-1] in ". ":
+        raise ValueError(f"Nome file non valido: {safe!r}")
+    if safe.split(".", 1)[0].strip().upper() in _RESERVED_NAMES:
+        raise ValueError(f"Nome file riservato dal sistema: {safe}")
     if Path(safe).suffix.lower() not in supported_ext:
         raise ValueError(
             f"Formato non supportato ({Path(safe).suffix or 'nessuna estensione'}): "

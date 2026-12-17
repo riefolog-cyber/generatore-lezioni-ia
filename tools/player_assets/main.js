@@ -2352,6 +2352,7 @@ function blockErrore(s, idx, bidx) {
         }, 900);
         if (badPhrase && wrongPicks >= 1) {
           hintBox.textContent = '\ud83d\udca1 Suggerimento: la parte sbagliata \u00e8 \u201c'
+            + badPhrase + '\u201d.';
           hintBox.hidden = false;
         }
       }
@@ -2443,7 +2444,10 @@ function applyContrast(on) {
   else delete document.documentElement.dataset.contrast;
   try { localStorage.setItem('lesson-contrast', on ? '1' : '0'); } catch (e) {}
 }
-function toggleContrast() { applyContrast(document.documentElement.dataset.contrast !== '1'); }
+function toggleContrast() {
+  applyContrast(document.documentElement.dataset.contrast !== '1');
+  paintContrastBtn();
+}
 (function restoreContrast() {
   let c = '0';
   try { c = localStorage.getItem('lesson-contrast') || '0'; } catch (e) {}
@@ -2475,24 +2479,27 @@ function toggleContrast() { applyContrast(document.documentElement.dataset.contr
 // L'alto contrasto era raggiungibile SOLO con Ctrl+Alt+T (una scorciatoia
 // che né studenti né docenti conoscono). Ora c'è un bottone che dice cosa fa.
 const btnContrast = _safe('btnContrast');
+// Un solo punto ridipinge l'icona/titolo del bottone contrasto. Prima `paintC`
+// girava solo all'avvio (il gancio `_apply` non esisteva da nessuna parte) e
+// dopo il clic o Ctrl+Alt+T l'icona restava ◐ col titolo "non attivo".
+function paintContrastBtn() {
+  const b = btnContrast || _safe('btnContrast');
+  if (!b) return;
+  const on = document.documentElement.dataset.contrast === '1';
+  b.textContent = on ? '◑' : '◐';
+  b.classList.toggle('on', on);
+  b.title = on ? 'Alto contrasto ATTIVO (clic per disattivare)' : 'Alto contrasto (Ctrl+Alt+T)';
+}
 if (btnContrast) {
-  btnContrast.onclick = () => {
-    applyContrast(document.documentElement.dataset.contrast !== '1');
-  };
-  const paintC = () => {
-    const on = document.documentElement.dataset.contrast === '1';
-    btnContrast.textContent = on ? '◑' : '◐';
-    btnContrast.classList.toggle('on', on);
-    btnContrast.title = on ? 'Alto contrasto ATTIVO (clic per disattivare)' : 'Alto contrasto (Ctrl+Alt+T)';
-  };
-  paintC();
-  if (btnContrast._apply) btnContrast._apply(paintC);
+  btnContrast.onclick = () => toggleContrast();
+  paintContrastBtn();
 }
 // se il sistema chiede più contrasto, applicalo senza chiedere
 try {
   if (window.matchMedia && window.matchMedia('(prefers-contrast: more)').matches
       && !localStorage.getItem('lesson-contrast')) {
     applyContrast(true);
+    paintContrastBtn();
   }
 } catch (e) {}
 
@@ -2557,16 +2564,17 @@ try {
   }
 
   function aggiorna() {
-  function aggiorna() {
     const on = attivo();
-    // il testo si aggiorna su ENTRAMBI i pulsanti (testata e menu)
+    // il testo si aggiorna su ENTRAMBI i pulsanti (testata e menu).
+    // Prima `span:not(.ic)` colpiva anche `.ico` (lo span dell'SVG) del
+    // bottone in testata: si cerca l'etichetta vera (.lbl) e solo dopo il
+    // testo semplice del menu.
     [_safe('btnFull'), _safe('btnFullTop')].forEach(n => {
       if (!n) return;
       n.setAttribute('aria-pressed', on ? 'true' : 'false');
-      const lab = n.querySelector('span:not(.ic)');
+      const lab = n.querySelector('.lbl') || n.querySelector('span:not(.ic):not(.ico)');
       if (lab) lab.textContent = on ? 'Esci' : 'Schermo';
     });
-  }
   }
 
   // entra davvero: ritorna true se siamo a schermo intero (o la promessa va)

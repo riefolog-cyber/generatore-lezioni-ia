@@ -56,7 +56,7 @@
       <input type="file" id="upfile" accept=".docx,.pdf,.txt,.md,.html,.htm,.pptx,.epub,.mp3,.m4a,.wav,.png,.jpg,.jpeg,.webp,.gif" multiple hidden>
       <span class="big">📄 Trascina qui documenti, immagini o audio</span>
       <span class="sub2" id="uptxt">Documenti, siti salvati, PPTX, EPUB o audio MP3/M4A/WAV</span>
-      <div class="uprow" style="justify-content:center"><button class="mini" id="btnBrowse" type="button">Sfoglia…</button></div>
+      <div class="uprow upcenter"><button class="mini" id="btnBrowse" type="button">Sfoglia…</button></div>
       <div class="uprow" id="uprow" hidden>
         <span class="name" id="upname"></span>
         <span class="meta" id="upsize"></span>
@@ -74,7 +74,7 @@
         placeholder="https://it.wikipedia.org/wiki/…&#10;https://www.youtube.com/watch?v=…&#10;https://www.raiplay.it/video/…"></textarea>
       <button id="btnUrl" class="primary">Genera da link</button>
     </div>
-    <div class="upmsg" style="font-size:12px;margin-top:8px">
+    <div class="upmsg sm mt8">
       Un link per riga. Con <b>più link</b> viene generata <b>una sola lezione che ne unisce
       i contenuti</b> (fino a 10 per richiesta): il modello legge ogni fonte e la tratta
       come un unico materiale. Puoi anche incollarli tutti insieme, separati da uno spazio.
@@ -83,7 +83,7 @@
     </div>
     <div class="genpanel" id="panelText" role="tabpanel" aria-labelledby="tabText" hidden>
     <div class="urlrow"><input id="txtTitle" placeholder="Titolo lezione (es. Il sistema solare)" maxlength="80"></div>
-    <div class="urlrow" style="margin-top:8px">
+    <div class="urlrow mt8">
       <textarea id="txtBody" rows="4"
         placeholder="Incolla qui il testo (min 50 caratteri)…"></textarea>
     </div>
@@ -99,12 +99,12 @@
       <button type="button" class="mini ghost topic-chip" data-topic="Le frazioni per la quinta elementare: metà, quarti e confronti, con esempi concreti come pizza e cioccolata">Le frazioni</button>
       <button type="button" class="mini ghost topic-chip" data-topic="La rivoluzione francese in breve: cause, fasi principali e conseguenze, linguaggio adatto a studenti di 14 anni">Rivoluzione francese</button>
     </div>
-    <div class="upmsg" style="font-size:12px;margin-top:8px">
+    <div class="upmsg sm mt8">
       Non serve materiale di partenza: il modello espande la descrizione in
       un testo di studio e da lì costruisce moduli e attività, come dagli altri metodi.
       Ctrl+Invio nel campo genera direttamente.
     </div>
-    <div class="upmsg" style="font-size:11px;text-align:right"><span id="topicCount">0/2000</span></div>
+    <div class="upmsg upcount"><span id="topicCount">0/2000</span></div>
     <div class="upmsg" id="topicMsg" hidden></div>
     <div class="uprow"><button class="primary" id="btnTopic" type="button">Genera dall'argomento</button></div>
     </div>
@@ -145,15 +145,15 @@
 
   <div class="card area-lez">
     <h2><span class="step">2</span> Lezioni generate</h2>
-    <div class="urlrow" style="margin-bottom:8px">
+    <div class="urlrow mb8">
       <input id="lessonSearch" placeholder="Cerca una lezione…" aria-label="Cerca una lezione">
     </div>
     <div id="lessons"></div>
-    <details style="margin-top:12px">
+    <details>
       <summary>Archivio lezioni (<span id="archiveCount">0</span>)</summary>
-      <div id="archived" style="margin-top:8px"></div>
+      <div id="archived" class="mt8"></div>
     </details>
-    <h2 style="margin-top:16px">File unici (HTML singolo)</h2>
+    <h2 class="mt16">File unici (HTML singolo)</h2>
     <div id="singles"></div>
   </div>
 
@@ -163,10 +163,10 @@
       <select id="edSel" class="flex1"></select>
       <button class="mini ghost" id="edClose" type="button">Chiudi</button>
     </div>
-    <div class="urlrow" style="margin-top:8px"><input id="edTitle" placeholder="Titolo slide" maxlength="200"></div>
-    <div class="urlrow" style="margin-top:8px"><input id="edNarr" placeholder="Spiegazione mostrata sotto la slide" maxlength="3000"></div>
-    <div class="urlrow" style="margin-top:8px"><input id="edQuizQ" placeholder="Domanda quiz (vuoto = nessun quiz)"></div>
-    <div class="urlrow" style="margin-top:8px"><input id="edQuizOpts" placeholder="Opzioni, una per riga — * davanti = corretta (es. * Roma)"></div>
+    <div class="urlrow mt8"><input id="edTitle" placeholder="Titolo slide" maxlength="200"></div>
+    <div class="urlrow mt8"><input id="edNarr" placeholder="Spiegazione mostrata sotto la slide" maxlength="3000"></div>
+    <div class="urlrow mt8"><input id="edQuizQ" placeholder="Domanda quiz (vuoto = nessun quiz)"></div>
+    <div class="urlrow mt8"><input id="edQuizOpts" placeholder="Opzioni, una per riga — * davanti = corretta (es. * Roma)"></div>
     <div class="uprow">
       <button class="mini" id="edSave" type="button">Salva testo/quiz</button>
       <button class="mini ghost" id="edBack" type="button" title="Sposta slide indietro">← Sposta</button>
@@ -202,19 +202,19 @@
         <div class="urlrow"><input id="lanUrl" readonly placeholder="Caricamento indirizzo…">
           <button class="mini" id="btnLanCopy" type="button">📋 Copia link</button>
           <button class="mini ghost" id="btnLan" type="button" title="Ricarica indirizzo e cronologia">↻</button></div>
-        <div class="upmsg" style="font-size:12px">Gli studenti vedono solo l'indice delle lezioni, non questo pannello.</div>
-        <div class="upmsg" id="lanWarn" style="font-size:12px" hidden></div>
+        <div class="upmsg sm">Gli studenti vedono solo l'indice delle lezioni, non questo pannello.</div>
+        <div class="upmsg sm" id="lanWarn" hidden></div>
       </div>
     </div>
     <button class="bigbtn" id="btnFocusPick" type="button"
             title="Scegli la lezione da far vedere agli alunni: la vedranno intera, dall'inizio alla fine">Scegli la lezione da mostrare</button>
-    <div class="upmsg" id="focusNow" style="font-size:12px;margin-top:10px" hidden></div>
-    <h2 style="margin-top:14px">Manutenzione
+    <div class="upmsg sm mt10" id="focusNow" hidden></div>
+    <h2 class="mt14">Manutenzione
       <button class="mini" id="btnRefreshPlayer" type="button"
               title="Riscrive CSS, JavaScript e il service worker di tutte le lezioni già generate, senza toccare i contenuti. Serve dopo un aggiornamento del player: senza, gli alunni continuano a vedere la versione precedente.">🎨 Aggiorna il player</button>
       <button class="mini ghost" id="btnClearHist" type="button" title="Cancella la cronologia generazioni">🗑 Svuota</button></h2>
     <div id="hist"><div>Nessun job ancora.</div></div>
-    <div id="maintMsg" style="margin-top:8px;font-size:12px"></div>
+    <div id="maintMsg" class="sm mt8"></div>
   </div>
 
 
@@ -263,7 +263,7 @@
       <label>IP fisso (facoltativo) <input id="setLanIp" maxlength="15"></label>
       <label>PIN docente (facoltativo) <input id="setPin" type="password" maxlength="12" inputmode="numeric"></label>
     </div>
-    <label class="mini" style="display:flex;gap:6px;align-items:center;margin-top:10px">
+    <label class="mini chkline">
       <input type="checkbox" id="clearPin"> Rimuovi il PIN docente</label>
     <div class="uprow"><button class="primary" id="btnSaveSettings" type="button">Salva impostazioni</button>
       <span class="upmsg" id="settingsMsg"></span></div>
