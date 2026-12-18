@@ -469,3 +469,10 @@ details summary::marker{color:var(--accent)}
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #hist .hmeta{flex:0 0 auto;white-space:nowrap;font-variant-numeric:tabular-nums}
 #hist .hempty{font-size:12.5px;color:var(--ink2)}
+
+/* ---- 23 · micro-interazioni (giro 61) ----------------------------------- */
+/* le schede lezione si sollevano di un pixel al passaggio del mouse e
+   prendono il bordo d'accento: dice che sono cliccabili/azionabili */
+#lessons .row{transition:border-color var(--dur),transform var(--dur),box-shadow var(--dur)}
+#lessons .row:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--hair2));
+  transform:translateY(-1px);box-shadow:var(--shadow-1)}

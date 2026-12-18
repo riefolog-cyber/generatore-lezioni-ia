@@ -512,6 +512,7 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
 .fcdeck { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; justify-content: center; }
 .fcard { width: 172px; height: 120px; cursor: pointer; perspective: 900px; }
 .fcard.fcon .fcinner { box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 15%, transparent); }
+.fcard:hover .fcinner { box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 15%, transparent); }
 .fcinner { position: relative; width: 100%; height: 100%; transition: transform .5s var(--ease);
   transform-style: preserve-3d; }
 .fcard.flip .fcinner { transform: rotateY(180deg); }
@@ -1290,8 +1291,8 @@ body.actstage::before { filter: brightness(.5) saturate(.65); }
   text-align: left; padding: 12px 14px; cursor: pointer; font: inherit;
   color: var(--text); background: var(--d-1); border: 1px solid var(--hair2);
   border-radius: var(--r-lg);
-  transition: border-color var(--dur), background var(--dur), box-shadow var(--dur); }
-.ovtile:hover { border-color: var(--wash2); background: var(--d0); }
+  transition: border-color var(--dur), background var(--dur), box-shadow var(--dur), transform var(--dur); }
+.ovtile:hover { border-color: var(--wash2); background: var(--d0); transform: translateY(-1px); }
 .ovtile.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--wash); }
 .ovtile.rv { box-shadow: inset 3px 0 0 var(--warn); }
 .ovtile.on.rv { box-shadow: inset 3px 0 0 var(--warn), 0 0 0 2px var(--wash); }

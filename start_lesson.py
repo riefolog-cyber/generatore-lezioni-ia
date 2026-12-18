@@ -217,6 +217,14 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
     sys_version = ""
     _GZIP_TYPES = {".html", ".css", ".js", ".json", ".webmanifest", ".vtt"}
     _IMMUTABLE = (".css", ".js", ".webmanifest")
+    # CSP predefinita (lezioni e hub: pagine con <style>/<script> inline).
+    # Il pannello la sostituisce con una a hash (vedi panel_ui.PANEL_CSP).
+    _CSP_DEFAULT = (
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "media-src 'self' blob:; connect-src 'self'; "
+        "font-src 'self'; object-src 'none'; base-uri 'none'; "
+        "form-action 'self'; frame-ancestors 'none'")
 
     def send_response(self, code, message=None):
         # Con keep-alive lo stesso handler serve PIU' richieste: il registro
@@ -233,6 +241,8 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         # precedente. Senza azzerarlo, un MP3 con Range o un JSON del pannello
         # riceverebbero Content-Encoding: gzip pur non essendo compressi.
         self._gz = None
+        # anche la CSP speciale del pannello vale SOLO per la sua richiesta
+        self._csp_override = None
         super().handle_one_request()
 
     def log_message(self, *args):
@@ -271,18 +281,16 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Permissions-Policy",
                          "camera=(), microphone=(), geolocation=()")
-        # CSP: il player e il pannello usano CSS/JS inline per scelta (un solo
-        # file, nessuna richiesta extra), quindi `unsafe-inline` resta; il
-        # resto chiude plugin, <base> iniettati, form esterni e — soprattutto —
-        # l'esfiltrazione verso altri host se un contenuto riuscisse a
-        # iniettare markup. `frame-ancestors` raddoppia X-Frame-Options per i
-        # browser che lo preferiscono.
+        # CSP: il player e l'hub usano CSS/JS inline per scelta (un solo
+        # file, nessuna richiesta extra), quindi `unsafe-inline` resta nel
+        # default; il resto chiude plugin, <base> iniettati, form esterni e —
+        # soprattutto — l'esfiltrazione verso altri host se un contenuto
+        # riuscisse a iniettare markup. `frame-ancestors` raddoppia
+        # X-Frame-Options per i browser che lo preferiscono. Il PANNELLO usa
+        # la variante a hash (panel_ui.PANEL_CSP): li' `'unsafe-inline'` non
+        # serve e un markup iniettato non puo' eseguire nulla.
         self.send_header("Content-Security-Policy",
-                         "default-src 'self'; script-src 'self' 'unsafe-inline'; "
-                         "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-                         "media-src 'self' blob:; connect-src 'self'; "
-                         "font-src 'self'; object-src 'none'; base-uri 'none'; "
-                         "form-action 'self'; frame-ancestors 'none'")
+                         getattr(self, "_csp_override", None) or self._CSP_DEFAULT)
         path = (getattr(self, "path", "") or "").split("?", 1)[0].lower()
         if path.endswith(".mp3"):
             self.send_header("Cache-Control", "private, no-cache")
