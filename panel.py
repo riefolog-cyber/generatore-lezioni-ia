@@ -714,7 +714,15 @@ class PanelHandler(_RangeHandler):
             # scrive un file e non deve poter essere innescata da un sito.
             self._reject(403, "Origine non consentita.")
             return
-        getattr(self, "_api_" + rotta.method)(query)
+        try:
+            getattr(self, "_api_" + rotta.method)(query)
+        except Exception as e:  # noqa: BLE001
+            # Le stesse rotte esistono anche in POST, dove _post_api converte
+            # le eccezioni in un JSON d'errore. Qui mancava: una GET malformata
+            # (es. /api/build senza corpo) alzava ValueError dentro il gestore
+            # e il server chiudeva la connessione senza risposta (client:
+            # RemoteDisconnected). Ora torna un 400 JSON come per le POST.
+            self._json({"ok": False, "error": str(e)}, 400)
 
     # -- implementazioni delle rotte GET (una per rotta del registro) ----------
     def _api_stato(self, query):
@@ -1672,6 +1680,14 @@ def main():
 
     RUNTIME_PORT = port
     url = f"http://localhost:{port}/"
+    # All'avvio riallinea automaticamente player e HTML singoli già prodotti
+    # se il player/export è cambiato (solo la prima volta dopo un fix: poi
+    # l'impronta in .player_update.json lo fa saltare in un lampo).
+    try:
+        import rigenera_player
+        rigenera_player.ensure_updated(BASE, log=_log)
+    except Exception as e:  # noqa: BLE001
+        _log(f"○ aggiornamento automatico player non riuscito: {e}")
     print("=" * 60)
     print("  PANNELLO DI CONTROLLO — generatore lezioni")
     print(f"  URL: {url}")

@@ -43,7 +43,10 @@ body{
   transition:background-color .3s ease,color .3s ease;
 }
 .top{display:flex;align-items:center;gap:14px;margin:0 0 20px;
-  padding-bottom:16px;border-bottom:1px solid var(--hair)}
+  padding:16px 18px;border:1px solid var(--hair);border-radius:var(--r);
+  background:var(--card2);
+  background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 15%,var(--card)),var(--card) 65%);
+  box-shadow:var(--shadow)}
 .mk{flex:0 0 auto;width:40px;height:40px;border-radius:12px;background:var(--brand);
   display:grid;place-items:center;color:#fff;
   box-shadow:0 6px 18px rgba(229,86,111,.30);
@@ -99,6 +102,8 @@ a:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:4p
     --hair:#ddd; --shadow:none; --wash:transparent;
     --ok:#0b6b39; --warn:#8a5a00; --accent-text:#b02542}
   body{max-width:none;padding:0;background:#fff;background-image:none}
+  .top{background:var(--card);border:none;border-bottom:1px solid var(--hair);
+    border-radius:0;padding:0 0 14px;box-shadow:none}
   .tablewrap{overflow:visible;box-shadow:none}
   tbody tr{break-inside:avoid}
   thead th{-webkit-print-color-adjust:exact;print-color-adjust:exact}

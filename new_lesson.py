@@ -2424,6 +2424,18 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
     if not ok:
         print("⚠ La lezione è stata generata ma la validazione ha segnalato problemi.\n")
 
+    # Se esiste già un HTML unico di questa lezione (esportato con --single),
+    # tienilo aggiornato anche quando si rigenera solo la cartella.
+    if not single:
+        out_single_esistente = BASE / f"{out_dir.name.replace('_lesson', '')}_singola.html"
+        if out_single_esistente.is_file():
+            try:
+                from export_single import export_single
+                export_single(out_dir, out_path=out_single_esistente)
+                print(f"→ File unico aggiornato: {out_single_esistente}", flush=True)
+            except Exception as e:  # noqa: BLE001
+                print(f"  ⚠ File unico non aggiornato ({e})", flush=True)
+
     # modalità "file unico": esporta CSS, JS e dati in un solo HTML
     # auto-contenuto e, se richiesto, rimuove la cartella temporanea
     if single:
@@ -2719,12 +2731,14 @@ def load_lesson(lesson_dir):
 
 
 def save_lesson(out_dir, payload):
-    """Scrive lesson-data.js + bust cache (nessun LLM).
+    """Scrive lesson-data.js + riallinea player e HTML singoli (nessun LLM).
 
-    Non riscrive il player: il CSS/JS del player viene scritto da `write_player`
-    durante la build. Per le lezioni generate PRIMA di un aggiornamento di
-    `tools/player_template.py` il rimedio è il pulsante "Aggiorna il player"
-    del pannello (oppure `python rigenera_player.py`).
+    Il player viene riscritto con `write_player` a ogni salvataggio: così le
+    lezioni già prodotte e modificate dal pannello (slide, quiz, riordino…)
+    ereditano SUBITO i fix di compatibilità del player, senza aspettare il
+    pulsante "Aggiorna il player" (o l'aggiornamento automatico all'avvio).
+    Le copie HTML singole già esistenti (dentro la lezione e nella cartella
+    madre) vengono riesportate con gli stessi dati aggiornati.
 
     Scrittura atomica: se il processo muore a metà, il file precedente resta
     integro invece di essere troncato (una lezione troncata non si apre più e
@@ -2733,7 +2747,33 @@ def save_lesson(out_dir, payload):
     out = Path(out_dir)
     write_text_atomic(out / "lesson-data.js",
                       "window.LESSON_DATA = " + dumps_js(payload) + ";\n")
+    tema = "dark"
+    try:
+        m = re.search(r'data-theme="(light|dark)"',
+                      (out / "index.html").read_text(encoding="utf-8"))
+        if m:
+            tema = m.group(1)
+    except OSError:
+        pass
+    try:
+        write_player(out, str(payload.get("titolo") or "Lezione"), tema=tema)
+    except Exception:  # noqa: BLE001
+        pass
     bust_cache(out)
+    try:
+        from export_single import export_single
+        copie = [p for p in out.glob("*_singola.html") if p.is_file()]
+        stem = out.name[:-len("_lesson")] if out.name.endswith("_lesson") else out.name
+        madre = out.parent / f"{stem}_singola.html"
+        if madre.is_file():
+            copie.append(madre)
+        for single in copie:
+            try:
+                export_single(out, out_path=single)
+            except Exception:  # noqa: BLE001
+                pass
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def dumps_js(data):

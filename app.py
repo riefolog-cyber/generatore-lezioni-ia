@@ -220,6 +220,13 @@ class App:
 
 
 def main():
+    # All'avvio riallinea automaticamente player e HTML singoli già prodotti
+    # se il player/export è cambiato (fix di compatibilità compresi).
+    try:
+        import rigenera_player
+        rigenera_player.ensure_updated(BASE, log=print)
+    except Exception:  # noqa: BLE001
+        pass
     root = Tk()
     App(root)
     root.mainloop()

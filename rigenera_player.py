@@ -1,21 +1,29 @@
 # -*- coding: utf-8 -*-
 """Rigenera il PLAYER (index.html, main.css, main.js, manifest, sw.js) delle
-lezioni esistenti, senza toccare contenuti e dati (lesson-data.js).
+lezioni esistenti, senza toccare contenuti e dati (lesson-data.js), e
+riallinea gli HTML singoli già prodotti (dentro le lezioni, nella radice e
+quelli senza più la cartella `*_lesson`).
 
 Perche' serve: il player viene scritto come file statici dentro ogni cartella
 `*_lesson`, quindi NON si aggiorna da solo quando si modifica
-`tools/player_template.py`. Senza questo passaggio le lezioni continuano a
-servire il vecchio player (e' gia' successo: dopo un aggiornamento del player
-gli studenti vedevano la grafica di una versione precedente, o la pagina
- bianca se il vecchio service worker serviva file non piu' compatibili).
+`tools/player_template.py` o `tools/player_assets/`. Senza questo passaggio le
+lezioni continuano a servire il vecchio player (e' gia' successo: dopo un
+aggiornamento del player gli studenti vedevano la grafica di una versione
+precedente, o la pagina bianca se il vecchio service worker serviva file non
+piu' compatibili). Lo stesso vale per gli HTML singoli esportati prima di un
+fix (es. compatibilita' iPhone): vengono ricostruiti con il template attuale.
 
-Usato dal pannello ("Aggiorna il player di tutte le lezioni") e dalla linea di
-comando:  python rigenera_player.py
+Usato dal pannello ("Aggiorna il player di tutte le lezioni"), all'avvio
+dell'app (ensure_updated, solo se il player/export e' cambiato) e dalla linea
+di comando:  python rigenera_player.py
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import sys
+import time
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
@@ -24,6 +32,44 @@ sys.path.insert(0, str(BASE))
 
 from common import lesson_titolo, load_config, refresh_report  # noqa: E402
 from player_template import bust_cache, player_version, write_player  # noqa: E402
+
+_STAMP_NAME = ".player_update.json"
+_UPDATE_SCHEMA = 2
+
+
+def _fingerprint_aggiornamento():
+    """Impronta di player + export + questo script: cambia a ogni fix."""
+    h = hashlib.sha1()
+    h.update(str(_UPDATE_SCHEMA).encode("utf-8"))
+    for p in (Path(__file__).resolve(),
+              BASE / "tools" / "player_template.py",
+              BASE / "tools" / "export_single.py",
+              BASE / "tools" / "player_assets" / "base.css",
+              BASE / "tools" / "player_assets" / "main.js"):
+        try:
+            h.update(p.read_bytes())
+        except OSError:
+            pass
+    return h.hexdigest()[:16]
+
+
+def _stamp_letto(base):
+    try:
+        data = json.loads((base / _STAMP_NAME).read_text(encoding="utf-8"))
+        return data.get("fingerprint")
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _stamp_scritto(base, fp=None):
+    try:
+        (base / _STAMP_NAME).write_text(
+            json.dumps({"fingerprint": fp or _fingerprint_aggiornamento(),
+                        "player": player_version(),
+                        "quando": time.strftime("%Y-%m-%d %H:%M:%S")}),
+            encoding="utf-8")
+    except OSError:
+        pass
 
 
 def lezioni(base=None):
@@ -53,7 +99,9 @@ def rigenera(base=None, log=print, color=False):
 
     base = Path(base) if base else BASE
     trovate = lezioni(base)
-    if not trovate:
+    singole_radice = [p for p in sorted(base.glob("*_singola.html")) if p.is_file()]
+    if not trovate and not singole_radice:
+        _stamp_scritto(base)
         return True, "Nessuna lezione da aggiornare."
     # il tema viene dalla configurazione: era "dark" scritto a mano, quindi il
     # pulsante del pannello riportava ogni lezione al tema scuro anche con
@@ -91,10 +139,74 @@ def rigenera(base=None, log=print, color=False):
         else:
             log(_c("32", f"  + {d.name}: {dopo}"))
         fatte += 1
+    # HTML singoli: quelli dentro le cartelle lezione e quelli nella radice
+    # (prodotti con --single o esportati dal pannello). Un singolo senza la
+    # cartella corrispondente viene ricostruito dal LESSON_DATA incorporato.
+    sing_fatte = 0
+    try:
+        from export_single import export_single, rebuild_single_from_file
+    except Exception:  # noqa: BLE001
+        export_single = rebuild_single_from_file = None
+    if export_single is not None:
+        for d in trovate:
+            for single in sorted(d.glob("*_singola.html")):
+                if not single.is_file():
+                    continue
+                try:
+                    export_single(d, out_path=single)
+                    sing_fatte += 1
+                    log(_c("32", f"  + {d.name}/{single.name}: HTML singolo aggiornato"))
+                except Exception as e:  # noqa: BLE001
+                    log(_c("31", f"  - {d.name}/{single.name}: {e}"))
+                    saltate += 1
+        per_lezione = {}
+        for d in trovate:
+            stem = d.name[:-len("_lesson")] if d.name.endswith("_lesson") else d.name
+            per_lezione[stem + "_singola.html"] = d
+        for single in singole_radice:
+            try:
+                d = per_lezione.get(single.name)
+                if d is not None:
+                    export_single(d, out_path=single)
+                else:
+                    p = rebuild_single_from_file(single)
+                    if p is None:
+                        continue   # non è un HTML lezione: lascialo com'è
+                sing_fatte += 1
+                log(_c("32", f"  + {single.name}: HTML singolo aggiornato"))
+            except Exception as e:  # noqa: BLE001
+                log(_c("31", f"  - {single.name}: {e}"))
+                saltate += 1
     msg = f"Player aggiornato in {fatte} lezioni."
+    if sing_fatte:
+        msg += f" {sing_fatte} HTML singoli aggiornati."
     if saltate:
-        msg += f" {saltate} fallite."
+        msg += f" {saltate} falliti."
+    if saltate == 0:
+        _stamp_scritto(base)
     return saltate == 0, msg
+
+
+def ensure_updated(base=None, log=print):
+    """Aggiorna automaticamente player e HTML singoli se necessario.
+
+    Chiamata all'avvio di pannello/hub: se il player, il template o l'export
+    non sono cambiati dall'ultima volta (impronta in .player_update.json) non
+    fa nulla; altrimenti riallinea tutte le lezioni e gli HTML singoli già
+    prodotti, così i fix di compatibilità iPhone arrivano anche a chi non
+    rigenera a mano. Non solleva mai eccezioni: l'app deve partire comunque.
+    """
+    base = Path(base) if base else BASE
+    try:
+        if _stamp_letto(base) == _fingerprint_aggiornamento():
+            return True, "Player già aggiornato."
+        return rigenera(base, log=log)
+    except Exception as e:  # noqa: BLE001
+        try:
+            log(f"○ aggiornamento automatico player non riuscito: {e}")
+        except Exception:  # noqa: BLE001
+            pass
+        return False, str(e)
 
 
 def main():

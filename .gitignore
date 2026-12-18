@@ -21,6 +21,7 @@ __pycache__/
 _generated.json
 *_anteprima.json
 .progress.json
+.player_update.json
 job_history.json
 # testo incollato dal docente: file temporaneo, resta solo se il processo
 # e' morto prima della cancellazione

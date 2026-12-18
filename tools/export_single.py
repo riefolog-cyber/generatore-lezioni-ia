@@ -27,6 +27,7 @@ import html as _html
 import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 from common import write_text_atomic
@@ -443,6 +444,48 @@ def export_single(lesson_dir, out_path=None):
     out_path = Path(out_path)
     write_text_atomic(out_path, html)
     return out_path
+
+
+def rebuild_single_from_file(path, out_path=None):
+    """Ricostruisce un HTML singolo esistente che non ha più la cartella lezione.
+
+    I file prodotti con `--single` senza `--keep-folder` sono l'unica copia dei
+    dati: LESSON_DATA è incorporato nello script inline. Qui lo si estrae e si
+    rigenera il file con il template/player correnti (quindi eredita anche i
+    fix di compatibilità iPhone e il ripiego statico senza JavaScript).
+    Ritorna il Path aggiornato, oppure None se il file non è un HTML lezione.
+    """
+    src = Path(path)
+    try:
+        html = src.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    i = html.find("window.LESSON_DATA")
+    if i < 0:
+        return None
+    j = html.find("</script>", i)
+    if j < 0:
+        return None
+    data = _parse_lesson_data(html[i:j])
+    if not data:
+        return None
+    m = re.search(r'<html[^>]*data-theme="(light|dark)"', html)
+    tema = m.group(1) if m else "dark"
+    titolo = str(data.get("titolo") or src.stem)
+    if src.name.endswith("_singola.html"):
+        stem = src.name[:-len("_singola.html")]
+    else:
+        stem = src.stem
+    from player_template import write_player
+    with tempfile.TemporaryDirectory(prefix="lesson_single_") as td:
+        lezione = Path(td) / (stem + "_lesson")
+        lezione.mkdir()
+        write_player(lezione, titolo, tema=tema)
+        dati = (json.dumps(data, ensure_ascii=False)
+                .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
+        (lezione / "lesson-data.js").write_text(
+            "window.LESSON_DATA = " + dati + ";\n", encoding="utf-8")
+        return export_single(lezione, out_path=out_path or src)
 
 
 def main():
