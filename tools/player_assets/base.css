@@ -105,6 +105,7 @@ select { cursor: pointer; }
    con font-size sotto 16px: sui dispositivi touch i campi stanno a 16px. */
 @media (hover: none), (pointer: coarse) {
   input, select, textarea { font-size: 16px; }
+  #sinput { font-size: 16px; }   /* l'ID batte 'input': senza, iOS zooma al focus */
 }
 ::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 body::before {
@@ -122,7 +123,7 @@ body::before {
 }
 body.idle body::before { animation-play-state: paused; }
 /* Griglia di puntini: area dipinta limitata a dove la maschera lascia
-   passare qualcosa, una sola dichiarazione di maschera. */
+   passare qualcosa; prefisso -webkit per Safari iOS < 15.4. */
 body::after {
   content: ''; position: fixed; z-index: 0; pointer-events: none;
   left: 50%; top: 18%;
@@ -130,6 +131,7 @@ body::after {
   transform: translate(-50%, -50%);
   background-image: radial-gradient(var(--dot) 1px, transparent 1.5px);
   background-size: 30px 30px;
+  -webkit-mask-image: radial-gradient(1000px 640px at 50% 50%, #000 25%, transparent 78%);
   mask-image: radial-gradient(1000px 640px at 50% 50%, #000 25%, transparent 78%);
 }
 @keyframes aurora {
@@ -174,7 +176,7 @@ header h1 {
   font-size: 12px; font-weight: 650; line-height: 1; white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.hbtn { color: var(--text); cursor: pointer; font-family: inherit;
+.hbtn { position: relative; color: var(--text); cursor: pointer; font-family: inherit;
   transition: border-color var(--dur), background var(--dur), color var(--dur), box-shadow var(--dur); }
 .hbtn:hover { border-color: var(--wash2); background: var(--d0); color: var(--text);
   box-shadow: var(--shadow-1); }
@@ -686,13 +688,13 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
 button:active:not(:disabled) { transform: scale(.97); }
 
 /* ------------------------------------------------ 15 · ricerca */
-#sbox { position: fixed; z-index: 60; top: 54px; right: 14px; width: min(370px, 92vw);
+#sbox { position: fixed; z-index: 60; top: calc(54px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); width: min(370px, 92vw);
   display: none; flex-direction: column; border: 1px solid var(--hair2);
   border-radius: var(--r-lg); background: var(--d0); box-shadow: var(--shadow-2);
   overflow: hidden; }
 #sbox.open { display: flex; animation: rise .18s both; }
 #sinput { border: none; border-bottom: 1px solid var(--hair); background: var(--d-1);
-  border-radius: 0; padding: 12px 14px; font-size: 14.5px; }
+  border-radius: 0; padding: 12px 14px; font-size: 16px; } /* 16px: iOS non zooma al focus */
 #sinput:focus-visible { outline: none; border-bottom-color: var(--accent); }
 #sres { max-height: 44vh; overflow: auto; }
 #sres button { display: block; width: 100%; text-align: left; border: none; border-radius: 0;
@@ -703,7 +705,7 @@ button:active:not(:disabled) { transform: scale(.97); }
 #sres .nores { padding: 12px 14px; color: var(--ink2); font-size: 13px; }
 
 /* ------------------------------------------------ 16 · guida tastiera */
-#kbd { position: fixed; z-index: 70; inset: auto 14px 74px auto; display: none;
+#kbd { position: fixed; z-index: 70; inset: auto calc(14px + env(safe-area-inset-right)) calc(74px + env(safe-area-inset-bottom)) auto; display: none;
   flex-direction: column; gap: 7px; padding: 15px 17px; border-radius: var(--r-lg);
   border: 1px solid var(--hair2); background: var(--d0);
   box-shadow: var(--shadow-2); max-width: 320px; }
@@ -798,7 +800,7 @@ html[data-bes="1"] .opt, html[data-bes="1"] .vfbtn { padding: 14px 16px; }
   border-radius: var(--r-md); background: var(--wash); }
 
 /* ------------------------------------------------ 21 · nome studente + esame */
-#nmbox { position: fixed; z-index: 65; bottom: 80px; right: 14px; display: flex;
+#nmbox { position: fixed; z-index: 65; bottom: calc(80px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right)); display: flex;
   align-items: center; gap: 9px; padding: 12px 14px; border-radius: var(--r-lg);
   border: 1px solid var(--hair2); background: var(--d0);
   box-shadow: var(--shadow-2); max-width: min(380px, 92vw);
@@ -856,9 +858,9 @@ nav button { padding: 6px 14px; }
   -ms-overflow-style: none; touch-action: pan-x; overscroll-behavior-x: contain; }
 #dots::-webkit-scrollbar { display: none; }
 #dots button { position: relative; padding: 0; border: none; box-shadow: none;
-  flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%;
+  flex: 0 0 auto; width: 19px; height: 19px; border-radius: 50%;
   background-color: var(--line); background-clip: padding-box;
-  border: 5px solid transparent; /* area di tocco allargata, pallino invariato */
+  border: 5px solid transparent; /* 19px - 2*5 = pallino 9px: con width 9px il padding-box restava 0 */
   cursor: pointer; transition: background-color var(--dur), transform var(--dur); }
 #dots button:hover { transform: scale(1.25); background-color: var(--muted); }
 #dots button.on { background-color: var(--accent); transform: scale(1.2);
@@ -1006,7 +1008,7 @@ nav button { padding: 6px 14px; }
 }
 
 /* ------------------------------------------------ 28 · badge */
-.badge-toast { position: fixed; z-index: 95; bottom: 80px; right: 14px; display: flex; gap: 10px;
+.badge-toast { position: fixed; z-index: 95; bottom: calc(80px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right)); display: flex; gap: 10px;
   align-items: center; padding: 12px 15px; border-radius: var(--r-lg); background: var(--d0);
   border: 1px solid var(--wash2); box-shadow: var(--shadow-2); animation: rise .3s both;
   max-width: 300px; }
@@ -1020,10 +1022,10 @@ nav button { padding: 6px 14px; }
 .badge { border: 1px solid var(--wash2); background: var(--wash); border-radius: 999px;
   padding: 5px 12px; font-size: 12px; font-weight: 700; }
 .bdov { position: fixed; inset: 0; z-index: 90; background: color-mix(in srgb, #000 62%, transparent);
-  display: flex; align-items: center; justify-content: center; padding: 20px;
+  display: flex; align-items: center; justify-content: center; padding: calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
   backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
 .bdbox { background: var(--d0); border: 1px solid var(--hair2); border-radius: var(--r-xl); padding: 22px;
-  max-width: 560px; width: 100%; max-height: 86vh; overflow: auto; box-shadow: var(--shadow-2); }
+  max-width: 560px; width: 100%; max-height: 86vh; max-height: 86dvh; overflow: auto; box-shadow: var(--shadow-2); }
 .bdbox h2 { margin: 0 0 14px; font-family: var(--font-display); font-size: 19px; }
 .bdgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 10px; margin-bottom: 14px; }
@@ -1090,6 +1092,8 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
      invisibile, che non occupa spazio nel flusso. */
   #dots button { min-height: 0; min-width: 0; }
   #dots button::before { content: ''; position: absolute; inset: -11px -5px; border-radius: 50%; }
+  /* header: bersaglio di tocco alto 44px senza allargare la pillola */
+  .hbtn::before { content: ''; position: absolute; inset: -8px -3px; }
   #dots { gap: 11px; }
   .fcctrl button, .cmpmenu button, .bdbox button, .fin button,
   .actrow button, .abar { padding: 11px 18px; }
@@ -1114,7 +1118,7 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
   .hbtn .lbl { display: none; }
   .hbtn .caret { display: none; }
   #btnFullTop, #stat { display: none; }
-  #sbox { top: 50px; right: 8px; left: 8px; width: auto; }
+  #sbox { top: calc(50px + env(safe-area-inset-top)); right: 8px; left: 8px; width: auto; }
   /* nav su due righe: dots sopra, pulsanti sotto a tutta larghezza */
   nav { flex-wrap: wrap; gap: 6px; padding: 6px 14px calc(6px + env(safe-area-inset-bottom)); }
   /* dots: una riga sola e scorrevole invece di più righe di pallini
@@ -1136,10 +1140,10 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
   #map .st.now .stlab { display: block; }
   #map .stico { width: 28px; height: 28px; font-size: 13px; }
   #slide .slidenum { display: none; }
-  .badge-toast { bottom: 126px; }
+  .badge-toast { bottom: calc(126px + env(safe-area-inset-bottom)); }
   .sumcard { flex: 1 1 120px; min-width: 120px; }
   /* panoramica: tessere piu' piccole, griglia a due colonne comode col pollice */
-  #ovbox { padding: 14px; }
+  #ovbox { padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); }
   #ovgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .ovtile { min-height: 76px; }
 }
@@ -1149,8 +1153,13 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
      il bordo dello schermo */
   .sumcard { flex: 1 1 100%; min-width: 0; }
   .modnav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  #hdrop, #actdrop { right: auto; left: 0; }
   .fcard { width: calc(50% - 6px); height: 124px; }
+}
+@media (max-width: 360px) {
+  /* iPhone SE 1a gen / 5s: a 320px l'header non ci sta e il titolo collassa */
+  header { gap: 4px; padding: calc(8px + env(safe-area-inset-top)) 6px 8px; }
+  .hbtn, .hchip { padding: 0 6px; }
+  #score { display: none; }
 }
 
 /* ------------------------------------------------ 31 · stampa / PDF
@@ -1275,7 +1284,7 @@ body.actstage::before { filter: brightness(.5) saturate(.65); }
    delle schede (niente colori nuovi): in alto contrasto gli sfondi vengono
    dai token, quindi la griglia resta leggibile senza guardie dedicate. */
 #ovbox { position: fixed; inset: 0; z-index: 85; display: flex; flex-direction: column;
-  gap: 14px; padding: 22px; overflow: hidden;
+  gap: 14px; padding: calc(22px + env(safe-area-inset-top)) calc(22px + env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) calc(22px + env(safe-area-inset-left)); overflow: hidden;
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   animation: rise .18s both; }
@@ -1312,7 +1321,7 @@ body.actstage::before { filter: brightness(.5) saturate(.65); }
    Sostituisce alert/confirm di sistema all'avvio dell'esame: stesso schema
    visivo della panoramica (sfondo con blur, scheda centrata), token propri. */
 #cfbox { position: fixed; inset: 0; z-index: 86; display: flex; align-items: center;
-  justify-content: center; padding: 20px;
+  justify-content: center; padding: calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
   background: color-mix(in srgb, var(--bg) 72%, transparent);
   backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   animation: rise .18s both; }
@@ -1370,7 +1379,7 @@ html.calm header, html.calm #map, html.calm nav {
 /* ------------------------------------------------ 40 · avviso di ripresa
    Prima era un inline style scuro fisso (#1d2b45) con bottoni senza classi:
    su tema chiaro/contrasto spiccava come un corpo estraneo. Ora token. */
-.resume-bar { position: fixed; bottom: 74px; left: 0; right: 0; margin-inline: auto;
+.resume-bar { position: fixed; bottom: calc(74px + env(safe-area-inset-bottom)); left: 0; right: 0; margin-inline: auto;
   width: fit-content; max-width: calc(100vw - 24px); z-index: 60;
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
   background: var(--d0); color: var(--text); border: 1px solid var(--hair2);
@@ -1409,6 +1418,8 @@ html.calm header, html.calm #map, html.calm nav {
   #slide .quiz, #slide .scn, #slide .vf, #slide .seq, #slide .wbk, #slide .match,
   #slide .cmp, #slide .flash, #slide .classify { background: var(--d-1); }
   .fcfront { background: var(--d-1); }
+  #ovbox, #cfbox { background: var(--bg); }
+  #slide .modghost { color: rgba(228, 115, 77, .11); }
   .bdov { background: rgba(0,0,0,.62); }
   .banner { background: rgba(230,70,70,.10); border: 1px solid rgba(230,70,70,.34); }
   #stat { border: 1px solid rgba(40,180,100,.30); background: rgba(40,180,100,.10); }

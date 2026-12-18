@@ -243,10 +243,8 @@ function _tagliaOpzioni(opts, maxn) {
   const tenute = giuste.slice(0, 1).concat(altre.slice(0, Math.max(0, maxn - 1)));
   return tenute;
 }
-function setBes(on) {
-  BES = !!on;
+function _paintBes() {
   document.documentElement.dataset.bes = BES ? '1' : '';
-  try { localStorage.setItem(BES_KEY, BES ? '1' : '0'); } catch (e) {}
   const b = _safe('btnBes');
   if (b) {
     b.setAttribute('aria-pressed', BES ? 'true' : 'false');
@@ -254,26 +252,35 @@ function setBes(on) {
     const t = b.querySelector('.abtx');
     if (t) t.textContent = BES ? 'BES/DSA: attiva' : 'Modalità BES/DSA';
   }
-  // la slide corrente va ridisgnata: il numero di opzioni e' diverso
+  _nascondiCompetizione();
+}
+function setBes(on) {
+  BES = !!on;
+  try { localStorage.setItem(BES_KEY, BES ? '1' : '0'); } catch (e) {}
+  // la slide corrente va ridisegnata: il numero di opzioni e' diverso
   try { render(cur); } catch (e) {}
   // nasconde DOPO il ridisegno, non prima: `render()` chiama `paintScore()`,
   // che riaccende `score` e `streak`. Nascosti prima, tornavano visibili
   // (l'ho visto nello screenshot: il contatore rimaneva in testata).
-  _nascondiCompetizione();
+  _paintBes();
   try { paintDots(); } catch (e) {}
 }
 function _nascondiCompetizione() {
   // In BES/DSA via la serie di risposte giuste ("streak") e il contatore in
   // testata: sono cio' che lo STA (frustrazione, ansia da confronto).
-  //
+  if (!BES) return;
   ['streak', 'score'].forEach(id => {
     const n = _safe(id);
-    if (n) n.hidden = BES;
+    if (n) n.hidden = true;
   });
 }
 const _besBtn = _safe('btnBes');
 if (_besBtn) _besBtn.onclick = () => setBes(!BES);
-setBes(BES);
+// Stato iniziale SENZA render: render(cur) arriva in fondo allo script, quando
+// SCORE_REV, REDUCED_MOTION e lessonMode sono gia' inizializzate. Il vecchio
+// setBes(BES) anticipato faceva fallire il primo render con ReferenceError TDZ
+// (inghiottito dai try/catch) e costringeva a un doppio disegno.
+_paintBes();
 
 // Modalità operative: studente (predefinita) ed esame.
 let lessonMode = 'student';
@@ -1091,11 +1098,16 @@ function exportReport(kind) {
     const w = window.open('', '_blank');
     if (!w) { chipMsg('Il browser ha bloccato la finestra di stampa: consenti i popup per questa pagina.'); return; }
     try {
-    w.document.write('<html><head><title>Report - ' + escHtml(R.studente) + '</title><style>'
+    w.document.write('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">'
+      + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+      + '<title>Report - ' + escHtml(R.studente) + '</title><style>'
       + 'body{font-family:Segoe UI,sans-serif;padding:28px;color:#111}'
       + 'h1{font-size:20px}table{border-collapse:collapse;width:100%;margin-top:12px}'
       + 'td,th{border:1px solid #ccc;padding:7px 10px;font-size:13px;text-align:left}'
-      + 'th{background:#f3f3f3}</style></head><body>'
+      + 'th{background:#f3f3f3}'
+      + '.noprint button{background:#e5566f;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer}'
+      + '@media print{.noprint{display:none}}'
+      + '</style></head><body>'
       + '<h1>Report lezione - ' + escHtml(R.lezione) + '</h1>'
       + '<p><b>Studente:</b> ' + escHtml(R.studente) + ' - <b>Data:</b> ' + escHtml(R.data)
       + ' - <b>Tempo:</b> ' + escHtml(R.tempo_min) + ' min</p>'
@@ -1103,6 +1115,7 @@ function exportReport(kind) {
       + ' - <b>Errori:</b> ' + escHtml(R.errori)
       + ' - <b>Precisione:</b> ' + escHtml(R.precisione) + '</p>'
       + '<table><tr><th>Slide</th><th>Titolo</th><th>Punti</th></tr>' + rows + '</table>'
+      + '<p class="noprint"><button onclick="window.print()">Stampa / Salva come PDF</button></p>'
       + '<script>setTimeout(() => window.print(), 350)<\/script></body></html>');
     w.document.close();
     } catch (e) { chipMsg('Impossibile aprire la stampa in questo browser.'); }
@@ -1369,7 +1382,7 @@ function render(i) {
   const bPrev = _btn('btnPrev'), bNext = _btn('btnNext');
   if (bPrev) bPrev.disabled = i === 0;
   if (bNext) {
-    bNext.textContent = i === LAST ? '🏁 Fine' : 'Avanti →';
+    bNext.textContent = i === LAST ? '🏁 Vedi risultati' : 'Avanti →';
     bNext.disabled = false;
   }
   if (lessonMode === 'exam' && examOrder.length && i !== LAST) {
@@ -2051,6 +2064,9 @@ function blockFlashcards(f, idx) {
   const dotsW = el('div', 'fcdots');
   f.cards.forEach((c, k) => {
     const card = el('div', 'fcard');
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.setAttribute('aria-label', 'Flashcard ' + (k + 1) + ': ' + c.t + '. Premi per girare.');
     const inner = el('div', 'fcinner');
     const front = el('div', 'fcface fcfront');
     front.appendChild(el('span', 'fclabel', 'Termine ' + (k + 1) + '/' + f.cards.length));
@@ -2080,9 +2096,16 @@ function blockFlashcards(f, idx) {
         hint.textContent = 'clicca per girare';
       }, FLASH_VISIBLE_MS);
     };
+    card.onkeydown = e => {
+      if (e.target === card && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        card.click();
+      }
+    };
     cards.push(card);
     deck.appendChild(card);
     const d = el('span'); d.dataset.k = k; dotsW.appendChild(d);
+    d.onclick = () => { if (cards[k]) cards[k].click(); };
   });
   if (dotsW.children[0]) dotsW.children[0].classList.add('on');
   m.appendChild(deck);
@@ -2170,6 +2193,9 @@ function blockClassify(c, idx) {
   };
   const zoneEls = catNames.map((nome, ci) => {
     const z = el('div', 'clzone');
+    z.tabIndex = 0;
+    z.setAttribute('role', 'button');
+    z.setAttribute('aria-label', 'Categoria: ' + nome);
     z.appendChild(el('div', 'clzname', nome));
     const list = el('div', 'clzlist');
     z.appendChild(list);
@@ -2190,6 +2216,9 @@ function blockClassify(c, idx) {
       doneMsg();
     };
     z.onclick = () => { if (sel >= 0) { const p2 = document.querySelector('.clpill[data-i="' + sel + '"]'); sel = -1; if (p2) drop(+p2.dataset.i); } };
+    z.onkeydown = e => {
+      if (e.target === z && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); z.click(); }
+    };
     z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('over'); });
     z.addEventListener('dragleave', () => z.classList.remove('over'));
     z.addEventListener('drop', e => {
@@ -2509,15 +2538,20 @@ try {
 (function headerMenu() {
   const btn = _btn('btnMenu'), drop = _btn('hdrop');
   if (!btn || !drop) return;
-  btn.onclick = e => { e.stopPropagation(); drop.hidden = !drop.hidden; };
+  const apri = on => {
+    drop.hidden = !on;
+    btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+  };
+  btn.setAttribute('aria-expanded', drop.hidden ? 'false' : 'true');
+  btn.onclick = e => { e.stopPropagation(); apri(drop.hidden); };
   document.addEventListener('click', e => {
-    if (!drop.hidden && !drop.contains(e.target) && e.target !== btn) drop.hidden = true;
+    if (!drop.hidden && !drop.contains(e.target) && e.target !== btn) apri(false);
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !drop.hidden) drop.hidden = true;
+    if (e.key === 'Escape' && !drop.hidden) apri(false);
   });
   drop.querySelectorAll('button').forEach(b => {
-    b.addEventListener('click', () => { drop.hidden = true; });
+    b.addEventListener('click', () => apri(false));
   });
 })();
 
@@ -2573,7 +2607,7 @@ try {
       if (!n) return;
       n.setAttribute('aria-pressed', on ? 'true' : 'false');
       const lab = n.querySelector('.lbl') || n.querySelector('span:not(.ic):not(.ico)');
-      if (lab) lab.textContent = on ? 'Esci' : 'Schermo';
+      if (lab) lab.textContent = on ? 'Esci' : (n.id === 'btnFull' ? 'Schermo intero' : 'Schermo');
     });
   }
 
@@ -2913,8 +2947,12 @@ function printLesson() {
   });
   const w = window.open('', '_blank');
   if (!w) { chipMsg('Il browser ha bloccato la finestra di stampa: consenti i popup per questa pagina.'); return; }
-  const escTitle = escHtml(document.title);
-  w.document.write('<html><head><title>' + escTitle + ' — versione stampabile</title><style>'
+  // il titolo della LEZIONE, non quello della scheda: render() lo cambia in
+  // "N/M · titolo slide", quindi la versione stampabile usciva col titolo sbagliato
+  const escTitle = escHtml(data.titolo || document.title);
+  w.document.write('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<title>' + escTitle + ' — versione stampabile</title><style>'
     + 'body{font-family:Segoe UI,system-ui,sans-serif;padding:34px 30px;color:#17233b;max-width:820px;margin:auto;line-height:1.55}'
     + 'h1{font-size:24px;letter-spacing:-.02em;border-bottom:3px solid #e5566f;padding-bottom:10px}'
     + 'h2{font-size:17px;margin:20px 0 6px;border-left:4px solid #e5566f;padding-left:10px}'
@@ -2934,7 +2972,42 @@ if (_bPrnt) _bPrnt.onclick = printLesson;
 const _bPrev = _safe('btnPrev');
 if (_bPrev) _bPrev.onclick = () => (lessonMode === 'exam' ? goExam(-1) : go(cur - 1));
 const _bNext = _safe('btnNext');
-if (_bNext) _bNext.onclick = () => { if (lessonMode === 'exam' && !examDone) { if (cur === LAST) finishExam(); else goExam(1); } else if (cur < LAST) go(cur + 1); else { const f = document.querySelector('#slide .fin') || document.querySelector('.fin'); if (f) f.scrollIntoView({ behavior: REDUCED_MOTION ? 'auto' : 'smooth', block: 'start' }); } };
+// Alla fine del percorso il pulsante "Vedi risultati" deve portare al
+// riepilogo. Su iOS Safari scrollIntoView({behavior:'smooth'}) dentro un
+// contenitore overflow:auto annidato non parte: il tasto sembrava bloccato.
+// Scrolliamo direttamente #stage, con ripiego se lo scroll fluido non parte.
+function vaiAlRiepilogo() {
+  const stage = _btn('stage');
+  const box = _btn('slide');
+  let fin = document.querySelector('#slide .fin') || document.querySelector('.fin');
+  if (!fin && box && cur === LAST) {
+    try { fin = finishPanel(); if (fin) box.appendChild(fin); } catch (e) {}
+  }
+  if (!fin) return;
+  if (!stage) { try { fin.scrollIntoView(); } catch (e) {} return; }
+  const top = Math.max(0, stage.scrollTop + fin.getBoundingClientRect().top
+    - stage.getBoundingClientRect().top - 10);
+  let smooth = false;
+  if (typeof stage.scrollTo === 'function' && 'scrollBehavior' in document.documentElement.style) {
+    try {
+      stage.scrollTo({ top: top, behavior: REDUCED_MOTION ? 'auto' : 'smooth' });
+      smooth = !REDUCED_MOTION;
+    } catch (e) { smooth = false; }
+  }
+  if (!smooth) { stage.scrollTop = top; return; }
+  // Safari annidato: se dopo mezzo secondo lo scroll non e' partito, salta
+  const start = stage.scrollTop;
+  setTimeout(() => {
+    if (Math.abs(stage.scrollTop - start) < 2 && Math.abs(stage.scrollTop - top) > 2) {
+      stage.scrollTop = top;
+    }
+  }, 500);
+}
+if (_bNext) _bNext.onclick = () => {
+  if (lessonMode === 'exam' && !examDone) { if (cur === LAST) finishExam(); else goExam(1); }
+  else if (cur < LAST) go(cur + 1);
+  else vaiAlRiepilogo();
+};
 document.addEventListener('keydown', e => {
   const tag = (e.target && e.target.tagName) || '';
   const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';

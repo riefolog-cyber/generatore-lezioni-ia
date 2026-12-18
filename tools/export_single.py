@@ -99,6 +99,18 @@ border-left:3px solid var(--accent,#e5566f)}
 _FB_START = "<!-- iph-fallback:start -->"
 _FB_END = "<!-- iph-fallback:end -->"
 
+# Con JavaScript disattivato (anteprima Mail/QuickLook) i controlli del player
+# non esistono: meglio nasconderli, altrimenti restano bottoni e "1 / 0" inerti
+# sopra e sotto la copia statica. <noscript> in <head> e' valido e non tocca
+# la versione interattiva. L'id dedicato evita che un re-export lo scambi per
+# il <noscript> del corpo e lo sostituisca col ripiego.
+_IPH_NOSCRIPT_HIDE = """<noscript id="iph-noscript-hide"><style>
+#prog,#stat,#score,#streak,#rvw,#examTimer,#btnModeExam,#btnFullTop,
+#actmenu,#btnSearch,#hmenu,#pbar,#map,nav,#sbox,#nmbox,#examBanner,
+#ovbox,#cfbox,#btnCalmExit,#kbd,.resume-bar{display:none!important}
+</style></noscript>
+"""
+
 
 def _parse_lesson_data(data_js):
     """Estrae LESSON_DATA da lesson-data.js; None se assente/illegibile
@@ -125,9 +137,9 @@ def _static_fallback_html(data):
         return [x for x in (seq or []) if isinstance(x, dict)]
 
     out = ['<div class="iph-fallback" id="iph-fallback">']
-    out.append('<div class="iph-banner"><b>📱 iPhone/iPad:</b> questa e\' la versione '
+    out.append('<div class="iph-banner"><b>📱 iPhone/iPad:</b> questa è la versione '
                'senza JavaScript della lezione — l\'anteprima della mail non avvia '
-               'le attivita\' interattive. Qui sotto trovi gia\' tutte le slide: '
+               'le attività interattive. Qui sotto trovi già tutte le slide: '
                'rispondi con radio, tendine e campi di testo. Se si vede piccolo, '
                'allarga con due dita (pinch). Nel browser (Safari/Chrome) la '
                'versione interattiva parte da sola.</div>')
@@ -317,6 +329,9 @@ def inject_iphone_fallback(html_text, data):
             return tag[:sm.end(1)] + ";animation:none" + tag[sm.end(1):]
         return tag[:-1] + ' style="animation:none">'
 
+    # via l'eventuale blocco <noscript> aggiunto da un export precedente
+    html_text = re.sub(r'<noscript id="iph-noscript-hide">.*?</noscript>\s*',
+                       "", html_text, count=1, flags=re.S)
     has_noscript = re.search(r"<noscript>.*?</noscript>", html_text, re.S)
     slide = re.search(r'<div id="slide"[^>]*>', html_text)
     if not has_noscript and not slide:
@@ -347,7 +362,8 @@ def inject_iphone_fallback(html_text, data):
     out = re.sub(r'<div id="slide"[^>]*>', _no_anim, out, count=1)
     css = '<style id="iph-fallback-css">\n' + _IPH_FALLBACK_CSS + "\n</style>\n"
     if re.search(r"</head>", out, re.I):
-        out = re.sub(r"</head>", lambda m: css + m.group(0), out, count=1, flags=re.I)
+        out = re.sub(r"</head>", lambda m: css + _IPH_NOSCRIPT_HIDE + m.group(0),
+                     out, count=1, flags=re.I)
     else:
         out = css + out
     return out

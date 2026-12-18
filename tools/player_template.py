@@ -133,7 +133,7 @@ def _esc(s):
 # Da incrementare quando cambiano l'HTML qui sotto o il service worker:
 # non finiscono in _js()/_css(), ma devono invalidare le cache delle lezioni
 # già generate (il nome della cache porta l'impronta del player).
-SHELL_VERSION = "60"
+SHELL_VERSION = "61"
 
 
 def player_version():
@@ -233,9 +233,10 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
 <title>{_esc(titolo)}</title>
 <meta name="theme-color" content="{colore_tema}">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23e5566f' d='M12 1.6c.9 5.1 3.4 7.6 8.5 8.5-5.1.9-7.6 3.4-8.5 8.5-.9-5.1-3.4-7.6-8.5-8.5C9.8 3.4 11.1 6.7 12 1.6z'/></svg>">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="{_esc(titolo[:12])}">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="main.css?v=4">
 <script>window.LESSON_DIR = {json.dumps(out_dir.name)};</script>

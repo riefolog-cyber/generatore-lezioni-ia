@@ -22,7 +22,7 @@ BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE))
 
-from common import lesson_titolo, load_config, restyle_report  # noqa: E402
+from common import lesson_titolo, load_config, refresh_report  # noqa: E402
 from player_template import bust_cache, player_version, write_player  # noqa: E402
 
 
@@ -75,9 +75,10 @@ def rigenera(base=None, log=print, color=False):
             # singolo HTML). Qui si rigenera il player, non il file unico.
             bust_cache(d)
             # report.html delle lezioni vecchie reimpaginato in livrea attuale
-            # (best-effort: un report illeggibile non deve bloccare il player)
+            # (legacy o CSS precedente); best-effort: un report illeggibile
+            # non deve bloccare il player
             try:
-                restyle_report(d)
+                refresh_report(d)
             except Exception:
                 pass
         except Exception as e:  # noqa: BLE001

@@ -17,9 +17,9 @@ import tempfile
 from pathlib import Path
 
 try:  # importato come tools.common (test, pannello)
-    from .report_style import BRAND_MARK, page_head
+    from .report_style import BRAND_MARK, REPORT_CSS, page_head
 except ImportError:  # tools/ e' in sys.path: import di primo livello
-    from report_style import BRAND_MARK, page_head
+    from report_style import BRAND_MARK, REPORT_CSS, page_head
 
 BASE = Path(__file__).resolve().parent.parent
 
@@ -422,6 +422,60 @@ def restyle_report(out_dir):
         return False
     try:
         write_report(out_dir, errs, stats, extra or None)
+    except Exception:
+        return False
+    return True
+
+
+def refresh_report(out_dir):
+    """Riscrive report.html con la livrea ATTUALE conservando i dati.
+
+    Copre due casi:
+    - report in formato vecchio (HTML semplice): li reimpagina
+      `restyle_report` come prima;
+    - report GIA' in livrea ma scritti con un foglio di stile precedente
+      (stessa struttura, CSS diverso): statistiche, errori ed extra si
+      riestraggono dal documento e si riscrive con `write_report`.
+
+    Ritorna True se il file e' stato riscritto. Best-effort: su qualunque
+    dubbio lascia il file com'e'. Lo chiama rigenera_player insieme alla
+    riscrittura del player, cosi' un "Aggiorna il player" aggiorna anche i
+    report alla livrea corrente.
+    """
+    out_dir = Path(out_dir)
+    path = out_dir / "report.html"
+    try:
+        raw = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    if not raw.strip():
+        return False
+    if "tablewrap" not in raw and 'class="stato' not in raw:
+        return restyle_report(out_dir)
+    if REPORT_CSS in raw:
+        return False
+    stats = {}
+    for m in re.finditer(r"<tr><td>(.*?)</td><td><b>(.*?)</b></td></tr>", raw, re.S):
+        k = " ".join(html.unescape(m.group(1)).split())
+        v = " ".join(html.unescape(m.group(2)).split())
+        if k:
+            stats[k] = v
+    dettam = re.search(r"Dettagli\s*</h2>(.*?)<p class=\"foot\"", raw, re.S)
+    section = dettam.group(1) if dettam else ""
+    errs = []
+    ulm = re.search(r"<ul>(.*?)</ul>", section, re.S)
+    if ulm:
+        for lim in re.finditer(r"<li[^>]*>(.*?)</li>", ulm.group(1), re.S):
+            t = " ".join(html.unescape(lim.group(1)).split())
+            if t:
+                errs.append(t)
+    resto = re.sub(r"<ul>.*?</ul>", "", section, flags=re.S)
+    resto = re.sub(r"<p>\s*VALIDAZIONE OK[^<]*</p>", "", resto)
+    extra = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", resto)).split())
+    if not stats and not errs and not extra:
+        return False
+    try:
+        write_report(out_dir, errs, stats, extra[:4000] or None)
     except Exception:
         return False
     return True
