@@ -139,3 +139,16 @@ h1{font-size:26px;line-height:1.15;margin:0;letter-spacing:-.02em}
 @media (prefers-reduced-transparency:reduce){
   body{background-image:none}
 }
+
+/* ---- ripieghi per Safari iOS < 16.2 (niente color-mix) -------------------
+   Il player ha gia' i suoi (sez. 41); qui l'hub: senza, i box-shadow con
+   color-mix sparivano e i token derivati (--wash) restavano invalidi. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  :root { --wash: rgba(229, 86, 111, .12); --wash2: rgba(255, 138, 61, .12); }
+  ::selection { background: rgba(229, 86, 111, .40); }
+  .mk { box-shadow: 0 6px 18px rgba(229, 86, 111, .38); }
+  .search:focus { box-shadow: 0 0 0 4px rgba(255, 138, 61, .22); }
+  .ic { box-shadow: 0 6px 18px rgba(229, 86, 111, .34); }
+  .empty { background: rgba(10, 17, 32, .55); }
+  html[data-theme="light"] .empty { background: rgba(230, 236, 249, .55); }
+}

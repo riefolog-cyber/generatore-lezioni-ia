@@ -479,3 +479,38 @@ details summary::marker{color:var(--accent)}
 #lessons .row{transition:border-color var(--dur),transform var(--dur),box-shadow var(--dur)}
 #lessons .row:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--hair2));
   transform:translateY(-1px);box-shadow:var(--shadow-1)}
+
+/* ---- 24 · ripieghi senza color-mix (Safari iOS < 16.2 / browser vecchi) -- */
+/* Il player ha gia' i suoi (sez. 41). Qui i punti strutturali del pannello:
+   un color-mix dentro una lista di box-shadow invalida TUTTA la dichiarazione
+   (la scheda perdeva anche il filo d'accento) e la topbar di vetro restava
+   senza sfondo. I token derivati si ridichiarano pieni: su un browser che non
+   capisce color-mix la dichiarazione originale viene scartata. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  :root { --wash: rgba(229, 86, 111, .12); --wash2: rgba(255, 138, 61, .12); }
+  a { color: var(--accent); }
+  ::selection { background: rgba(229, 86, 111, .40); }
+  .mk { box-shadow: 0 6px 18px rgba(229, 86, 111, .42); filter: none; }
+  .topbar { background: var(--d0); }
+  .card { box-shadow: inset 3px 0 0 var(--accent),
+    inset 0 3px 0 rgba(255, 138, 61, .65), var(--shadow-1); }
+  .step { box-shadow: 0 4px 14px rgba(229, 86, 111, .40); }
+  button.primary { box-shadow: 0 6px 20px rgba(229, 86, 111, .36); }
+  button.ghost:hover { border-color: var(--accent); }
+  .hero { background: linear-gradient(120deg, rgba(229, 86, 111, .30),
+    rgba(255, 138, 61, .24) 70%, var(--card)); }
+  .hstat { background: rgba(238, 243, 255, .07);
+    border-color: rgba(238, 243, 255, .16); }
+  html[data-theme="light"] .hstat { background: rgba(23, 35, 59, .07);
+    border-color: rgba(23, 35, 59, .16); }
+  .qrOv, #focusOv { background: var(--d-1); }
+  .bigbtn { box-shadow: 0 8px 26px rgba(229, 86, 111, .34); }
+  #diagnostica { background: var(--d0); }
+  #stale { background: var(--card); }
+  #statusline::before, #statusline.off::before { box-shadow: none; }
+  #lessons .row:hover { border-color: var(--hair2); }
+  .gentabs [role="tab"][aria-selected="true"] {
+    box-shadow: 0 4px 14px rgba(229, 86, 111, .38); }
+  .chip.ok, .chip.no, .badge.exists, .badge.link, .badge.warn {
+    border-color: var(--hair); }
+}
