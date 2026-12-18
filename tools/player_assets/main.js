@@ -497,6 +497,9 @@ function paintDots() {
   [...dots.children].forEach((d, i) => {
     d.className = i === cur ? 'on' : (results[i] ? 'done' : '');
     d.tabIndex = i === cur ? 0 : -1;
+    // stato corrente anche per i lettori di schermo (non solo colore)
+    if (i === cur) d.setAttribute('aria-current', 'step');
+    else d.removeAttribute('aria-current');
     if (review.has(i)) d.classList.add('rv');
   });
   // la riga dei pallini e' UNA sola e scorrevole (su una lezione da 35 slide
@@ -1307,13 +1310,19 @@ function render(i) {
   if (_mn) box.appendChild(el('div', 'modghost', String(_mn.n).padStart(2, '0')));
   closeCmp();
   try { window.__attivo = null; } catch (e) {}
-  // riavvia l'animazione d'ingresso nella direzione di navigazione
-  box.style.animation = 'none';
-  void box.offsetWidth;
-  box.style.animation = '';
-  box.style.animationName = animDir === 'fwd' ? 'slideInF' : animDir === 'bwd' ? 'slideInB' : 'slideIn';
-  box.style.animationDuration = '.45s';
-  box.style.animationTimingFunction = 'cubic-bezier(.2, .7, .3, 1)';
+  // riavvia l'animazione d'ingresso nella direzione di navigazione.
+  // Con prefers-reduced-motion non c'e' nulla da animare: evitiamo il reflow
+  // forzato (void offsetWidth) a ogni cambio slide.
+  if (REDUCED_MOTION) {
+    box.style.animation = 'none';
+  } else {
+    box.style.animation = 'none';
+    void box.offsetWidth;
+    box.style.animation = '';
+    box.style.animationName = animDir === 'fwd' ? 'slideInF' : animDir === 'bwd' ? 'slideInB' : 'slideIn';
+    box.style.animationDuration = '.45s';
+    box.style.animationTimingFunction = 'cubic-bezier(.2, .7, .3, 1)';
+  }
   if (s.icon) box.appendChild(el('div', 'icon', s.icon));
   if (s.banner) box.appendChild(el('div', 'banner', s.banner));
   // bidx = indice del blocco nella slide: serve a dare a ogni attività un
@@ -1394,6 +1403,8 @@ function render(i) {
   document.title = (i + 1) + '/' + slides.length + ' · ' + (s.title || data.titolo || 'Lezione');
   const pf = _btn('pfill');
   if (pf) pf.style.transform = 'scaleX(' + ((i + 1) / slides.length) + ')';
+  const pb = _btn('pbar');
+  if (pb) pb.setAttribute('aria-valuenow', String(Math.round((i + 1) / slides.length * 100)));
   paintDots();
   savePos();
 }
@@ -1419,6 +1430,7 @@ function renderBlock(b, idx, bidx) {
     im.src = src;
     im.alt = b.img.cap || '';
     im.loading = 'lazy';
+    im.decoding = 'async';
     fig.appendChild(im);
     if (b.img.cap) fig.appendChild(el('figcaption', null, b.img.cap));
     return fig;

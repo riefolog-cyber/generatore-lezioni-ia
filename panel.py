@@ -1629,10 +1629,14 @@ class PanelHandler(_RangeHandler):
         """
         import rigenera_player
 
-        rigenera_player.rigenera(BASE, log=lambda m: _log(m))
+        # l'esito vero di rigenera (ok, messaggio): prima si rispondeva sempre
+        # "ok" anche quando qualche file era fallito
+        ok, msg = rigenera_player.rigenera(BASE, log=lambda m: _log(m))
         _invalidate_lessons_cache()
-        self._json({"ok": True,
-                    "messaggio": "Player aggiornato in tutte le lezioni."})
+        if ok:
+            self._json({"ok": True, "messaggio": msg})
+        else:
+            self._json({"ok": False, "error": msg, "messaggio": msg})
 
 # ------------------------------------------------------------------ UI
 try:

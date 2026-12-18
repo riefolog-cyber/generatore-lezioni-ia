@@ -247,7 +247,7 @@ document.addEventListener('click', e => {
   else lessonAction(name, act);
 });
 
-async function refresh() {
+async function _refreshNow() {
   if (Date.now() < serverRetryAt) return false;
   try {
     const s = await api('state');
@@ -319,6 +319,13 @@ async function refresh() {
     }
     return false;
   }
+}
+// Il polling ogni 4s non deve accavallare due refresh se il server e' lento
+// (o la rete locale e' intasata): una sola richiesta di stato per volta.
+async function refresh() {
+  if (refresh._busy) return false;
+  refresh._busy = true;
+  try { return await _refreshNow(); } finally { refresh._busy = false; }
 }
 
 let _logIniziato = false;
@@ -564,6 +571,10 @@ async function lessonAction(lesson, action) {
 }
 
 async function refreshProg() {
+  // il polling gira ogni 2s: se la risposta precedente e' ancora in volo
+  // (server occupato da una build) non si accavallano altre richieste
+  if (refreshProg._busy) return;
+  refreshProg._busy = true;
   try {
     const p = await api('progress');
     if (!p) return;
@@ -572,16 +583,23 @@ async function refreshProg() {
     // intermediate letta 3 minuti fa ("strutturazione LLM — 15%") mentre la
     // lezione era gia' finita. Il polling del progresso parte infatti solo a
     // job aperto (setInterval su `busy`), quindi finiva senza mai rifrescare.
+    let testo;
     if (!p.job_running) {
       const fase = (p.fase || '').toLowerCase();
-      t.textContent = (fase && fase !== 'inattiva')
+      testo = (fase && fase !== 'inattiva')
         ? 'Ultima generazione: ' + (p.fase || '') + ' — ' + (p.pct || 0) + '% ' + (p.extra || '')
         : '';
-      return;
+    } else {
+      testo = 'Fase: ' + (p.fase || '') + ' — ' + (p.pct || 0) + '% ' + (p.extra || '');
     }
-    t.textContent = 'Fase: ' + (p.fase || '') + ' — ' + (p.pct || 0) + '% ' + (p.extra || '');
-    $('#btnCancelJob').hidden = !(p.fase || '').toLowerCase().includes('whisper');
-  } catch (e) { /* ignora */ }
+    // scrive nel DOM solo se il testo e' cambiato: meno layout/paint inutili
+    if (t.textContent !== testo) t.textContent = testo;
+    const cj = $('#btnCancelJob');
+    if (cj) {
+      const mostra = !!p.job_running && (p.fase || '').toLowerCase().includes('whisper');
+      if (cj.hidden === mostra) cj.hidden = !mostra;
+    }
+  } catch (e) { /* ignora */ } finally { refreshProg._busy = false; }
 }
 async function clearHistory() {
   if (!await dlgConferma('Cancellare la cronologia generazioni?', 'Sì, cancella')) return;

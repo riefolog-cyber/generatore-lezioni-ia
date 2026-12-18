@@ -133,7 +133,7 @@ def _esc(s):
 # Da incrementare quando cambiano l'HTML qui sotto o il service worker:
 # non finiscono in _js()/_css(), ma devono invalidare le cache delle lezioni
 # già generate (il nome della cache porta l'impronta del player).
-SHELL_VERSION = "61"
+SHELL_VERSION = "62"
 
 
 def player_version():
@@ -292,7 +292,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
   <button id="nmok">OK</button>
 </div>
 <div id="examBanner" hidden></div>
-<div id="pbar"><div id="pfill"></div></div>
+<div id="pbar" role="progressbar" aria-label="Avanzamento lezione" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="pfill"></div></div>
 <div id="map"></div>
 <main><div id="stage"><div id="slide"><noscript><div class="noscript-msg">Per svolgere la lezione serve JavaScript: aprila in un browser moderno (Chrome, Edge, Firefox, Safari) con JavaScript attivo. Il file unico inviato per email, nell'anteprima senza JavaScript, mostra comunque tutte le slide e le attività compilabili.</div></noscript></div></div></main>
 <!-- regione live DEDICATA: prima era aria-live sul contenitore della slide,

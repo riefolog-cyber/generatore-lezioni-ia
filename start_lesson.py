@@ -283,6 +283,9 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Permissions-Policy",
                          "camera=(), microphone=(), geolocation=()")
+        # Le risorse (font, script, CSS, QR) sono tutte della stessa origine:
+        # impedisce che un altro sito le incorpori o le legga.
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         # CSP: il player e l'hub usano CSS/JS inline per scelta (un solo
         # file, nessuna richiesta extra), quindi `unsafe-inline` resta nel
         # default; il resto chiude plugin, <base> iniettati, form esterni e —
@@ -325,6 +328,7 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
             self._has_content_length = True
         if low in ("cache-control", "x-content-type-options",
                    "x-frame-options", "referrer-policy", "permissions-policy",
+                   "cross-origin-resource-policy",
                    "content-security-policy", "pragma", "expires", "connection",
                    "accept-ranges"):
             sent = getattr(self, "_hdr_sent", None)
@@ -621,6 +625,7 @@ def _hub_css():
         return "body{font-family:system-ui,sans-serif}"
 
 
+@functools.lru_cache(maxsize=8)
 def hub_csp(html_text):
     """CSP a hash per l'hub.
 
@@ -630,6 +635,8 @@ def hub_csp(html_text):
     markup iniettato non puo' eseguire script ne' stili propri. Se il
     documento non ha blocchi inline (test con HTML minimo) restano solo
     `'self'`.
+    Il risultato e' in cache (max 8): l'HTML dell'hub e' stabile per tutta la
+    sessione, quindi non si ricalcolano gli SHA-256 a ogni richiesta.
     """
     def h(testo):
         digest = hashlib.sha256(testo.encode("utf-8")).digest()
@@ -729,16 +736,19 @@ def _hub_page():
             '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>'
             '<input class="search" id="hubq" type="search" autocomplete="off" '
             'placeholder="Cerca una lezione…" aria-label="Cerca una lezione">'
+            '<span class="sr" id="hubcount" role="status" aria-live="polite"></span>'
             '</div>'
             f'<div class="grid">{items}'
             '<p class="empty" id="hubnone" role="status" hidden>Nessuna lezione trovata: prova a cancellare la ricerca.</p></div>'
             "<script>var q=document.getElementById('hubq');"
+            "var cnt=document.getElementById('hubcount');"
             "q.addEventListener('input',function(){var v=q.value.toLowerCase().trim();var vis=0;"
             "var cards=document.querySelectorAll('.grid .card');"
             "cards.forEach(function(c){var on=c.textContent.toLowerCase().indexOf(v)>-1;"
             "c.hidden=!on;if(on)vis++;});"
             "var none=document.getElementById('hubnone');"
-            "if(none)none.hidden=!(cards.length&&!vis);});</script>"
+            "if(none)none.hidden=!(cards.length&&!vis);"
+            "if(cnt)cnt.textContent=cards.length?(vis+' di '+cards.length+' lezioni'):'';});</script>"
             "<script>(function(){"
             "var b=document.getElementById('btnHubTheme');if(!b)return;"
             "var m=document.getElementById('hubtheme');"

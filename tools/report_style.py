@@ -94,6 +94,71 @@ ul{padding-left:22px}
 ::selection{background:rgba(229,86,111,.25)}
 ::selection{background:color-mix(in srgb,var(--accent) 28%,transparent)}
 a:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px}
+/* ---- restyling 67 — Luce & Vetro --------------------------------------- */
+body{
+  max-width:900px;padding:36px 24px 64px;line-height:1.6;
+  background-color:var(--d0);
+  background-image:
+    radial-gradient(820px 420px at 8% -12%,rgba(229,86,111,.12),transparent 70%),
+    radial-gradient(720px 420px at 104% 0%,rgba(255,138,61,.10),transparent 72%);
+}
+.top{
+  gap:15px;margin-bottom:24px;padding:18px 20px;border-radius:20px;
+  border-color:rgba(148,163,184,.22);
+  box-shadow:0 16px 36px rgba(28,50,95,.12),0 1px 0 rgba(255,255,255,.5) inset;
+}
+.mk{width:46px;height:46px;border-radius:14px;box-shadow:0 8px 22px rgba(229,86,111,.36)}
+.mk svg{width:26px;height:26px}
+h1{font-size:26px;letter-spacing:-.03em}
+.sub{font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;margin-top:4px}
+h2{
+  font-size:17px;margin:32px 0 12px;padding:8px 0 8px 14px;
+  border-left:4px solid var(--accent);border-radius:0 12px 12px 0;
+  letter-spacing:-.015em;
+  background:linear-gradient(90deg,rgba(229,86,111,.08),transparent 70%);
+}
+p,li{font-size:14px;line-height:1.66}
+.stato{gap:9px;padding:9px 16px;border-radius:999px;box-shadow:0 6px 18px rgba(11,107,57,.10)}
+.stato::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
+.tablewrap{
+  border:1px solid rgba(148,163,184,.24);border-radius:18px;
+  box-shadow:0 14px 34px rgba(28,50,95,.10);background:var(--card);
+}
+th,td{padding:11px 14px}
+thead th{font-size:11px;letter-spacing:.09em}
+tbody tr{transition:background .15s ease}
+.statgrid{gap:12px;margin-bottom:10px}
+.stat{
+  position:relative;overflow:hidden;padding:15px 16px;border-radius:16px;
+  border-color:rgba(148,163,184,.24);
+  box-shadow:0 10px 24px rgba(28,50,95,.08);
+}
+.stat::before{
+  content:'';position:absolute;left:0;top:0;right:0;height:3px;
+  background:var(--brand);
+}
+.stat .k{font-size:11px;letter-spacing:.09em}
+.stat b{margin-top:6px;font-size:22px;letter-spacing:-.02em}
+.note{
+  max-width:none;padding:13px 16px;border-radius:14px;line-height:1.6;
+  border:1px solid rgba(148,163,184,.24);
+  background:linear-gradient(180deg,var(--card2),var(--card));
+}
+.foot{margin-top:34px;padding-top:16px;border-top:1px solid rgba(148,163,184,.24);
+  font-size:12px;letter-spacing:.01em}
+@media (max-width:640px){
+  body{padding:26px 16px 48px}
+  .top{padding:14px 15px;border-radius:17px}
+  .mk{width:40px;height:40px;border-radius:12px}
+  h1{font-size:22px}
+  h2{font-size:16px;margin-top:26px}
+  .statgrid{grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}
+}
+@media print{
+  .top{box-shadow:none!important;background:var(--card)!important;border-color:var(--hair)!important}
+  .stat{box-shadow:none!important;border-color:#ccc!important}
+  .note{border-color:#ccc!important;background:#fff!important}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @page{margin:14mm}
 @media print{
