@@ -37,6 +37,9 @@ def server(monkeypatch):
     httpd.daemon_threads = True
     panel.RUNTIME_PORT = httpd.server_address[1]
     panel._HOSTS_CACHE.update(at=0.0, hosts=None)
+    # lo snapshot di /api/state e' in cache di modulo: senza azzerarlo, la
+    # porta della richiesta precedente usciva nei test seguenti
+    panel._STATE_CACHE.update(at=0.0, data=None)
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
     t.start()
     try:
@@ -44,6 +47,7 @@ def server(monkeypatch):
     finally:
         httpd.shutdown()
         httpd.server_close()
+        panel._STATE_CACHE.update(at=0.0, data=None)
 
 
 def _req(port, method, path, body=None, headers=None):

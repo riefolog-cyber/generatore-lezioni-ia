@@ -88,6 +88,9 @@ td b{color:var(--accent-text)}
 .foot{margin-top:28px;padding-top:14px;border-top:1px solid var(--hair);
   color:var(--ink2);font-size:13px}
 ul{padding-left:22px}
+::selection{background:rgba(229,86,111,.25)}
+::selection{background:color-mix(in srgb,var(--accent) 28%,transparent)}
+a:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @page{margin:14mm}
 @media print{

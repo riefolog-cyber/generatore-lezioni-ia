@@ -55,7 +55,7 @@ from http_safety import (  # noqa: E402
     LOOPBACK_HOSTS, host_allowed, same_origin_post, safe_request_path)
 from sources import MAX_BUILD_LINKS, SUPPORTED_EXT, is_url, split_links  # noqa: E402
 from start_lesson import (  # noqa: E402
-    _player_file_allowed, _RangeHandler, _hub_page, find_port,
+    _player_file_allowed, _RangeHandler, _hub_page, find_port, hub_csp,
     list_lesson_dirs, list_lessons)
 
 CONFIG = load_config()
@@ -1353,11 +1353,14 @@ class PanelHandler(_RangeHandler):
         if _loopback(self):
             # il pannello ha <style>/<script> inline: la sua CSP cita l'hash
             # esatto dei due blocchi (niente 'unsafe-inline', vedi
-            # panel_ui.PANEL_CSP). L'hub per la classe resta sulla CSP default.
+            # panel_ui.PANEL_CSP). L'hub per la classe usa hub_csp (hash dei
+            # suoi script inline: tema e ricerca).
             self._csp_override = PANEL_CSP
             body = PANEL_HTML.encode("utf-8")
         else:
-            body = _hub_page_cached().encode("utf-8")
+            hub = _hub_page_cached()
+            self._csp_override = hub_csp(hub)
+            body = hub.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")

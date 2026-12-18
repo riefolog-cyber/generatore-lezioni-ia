@@ -4,8 +4,10 @@ Uso:
   python start_lesson.py [cartella_lezione]
   python start_lesson.py --list   (elenca le lezioni *_lesson)
 """
+import base64
 import functools
 import gzip
+import hashlib
 import html
 import http.server
 import io
@@ -619,6 +621,32 @@ def _hub_css():
         return "body{font-family:system-ui,sans-serif}"
 
 
+def hub_csp(html_text):
+    """CSP a hash per l'hub.
+
+    Come il pannello, l'indice e' un documento unico con <script> e <style>
+    inline (tema, ricerca, pulsante tema). La CSP cita l'hash sha256 esatto di
+    quei blocchi invece di concedere `'unsafe-inline'` a tutta la pagina: un
+    markup iniettato non puo' eseguire script ne' stili propri. Se il
+    documento non ha blocchi inline (test con HTML minimo) restano solo
+    `'self'`.
+    """
+    def h(testo):
+        digest = hashlib.sha256(testo.encode("utf-8")).digest()
+        return "'sha256-" + base64.b64encode(digest).decode("ascii") + "'"
+
+    scripts = [h(m.group(1)) for m in
+               re.finditer(r"<script>(.*?)</script>", html_text, re.S)]
+    styles = [h(m.group(1)) for m in
+              re.finditer(r"<style>(.*?)</style>", html_text, re.S)]
+    sc = "script-src 'self'" + (" " + " ".join(scripts) if scripts else "")
+    st = "style-src 'self'" + (" " + " ".join(styles) if styles else "")
+    return ("default-src 'self'; " + sc + "; " + st + "; "
+            "img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; "
+            "font-src 'self'; object-src 'none'; base-uri 'none'; "
+            "form-action 'self'; frame-ancestors 'none'")
+
+
 def _titolo_lezione(p):
     """Titolo leggibile per l'hub (unico punto: common.lesson_titolo, prima
     duplicato qui e in rigenera_player.py con esiti diversi sugli slug)."""
@@ -747,6 +775,9 @@ class _HubBaseHandler(_QuietHandler):
 
     def _write_hub(self):
         body = self.hub_html.encode("utf-8")
+        # CSP a hash: l'indice ha script e stile inline, l'hash esatto evita
+        # di concedere 'unsafe-inline' a tutta la pagina
+        self._csp_override = hub_csp(self.hub_html)
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))

@@ -206,7 +206,7 @@ function lessonRow(l) {
     return `<div class="row" data-lesson-search="${escAttr(((l.title || '') + ' ' + l.name).toLowerCase())}">
       <span class="name">${esc(l.title)}<div class="meta">⚠ generazione interrotta: nessun contenuto salvato.
         Rigenera il materiale dalla sezione 1 o 2.</div></span>
-      <span class="badge">incompleta</span>
+      <span class="badge warn">incompleta</span>
       <button class="mini ghost" data-act="delete" data-name="${escAttr(l.name)}" title="Elimina lezione" aria-label="Elimina lezione">🗑</button>
     </div>`;
   }
