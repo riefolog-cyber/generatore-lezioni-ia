@@ -1449,3 +1449,16 @@ html.calm header, html.calm #map, html.calm nav {
   .clzone.done { background: rgba(40,180,100,.09); }
   #examBanner { background: rgba(230,170,40,.12); border: 1px solid rgba(230,170,40,.45); }
 }
+
+/* ------------------------------------------------ 42 · niente :focus-visible
+   Safari iOS < 15.4 non conosce :focus-visible: l'anello di tastiera (sez. 30)
+   non si applica e chi naviga con Tab su un iPad vecchio perde il punto.
+   @supports selector() decide: dove :focus-visible manca si usa :focus
+   semplice (anello visibile anche col mouse, meglio di niente). */
+@supports not selector(:focus-visible) {
+  a:focus, button:focus, input:focus, select:focus, textarea:focus,
+  [tabindex]:focus, summary:focus {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+}

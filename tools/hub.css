@@ -152,3 +152,11 @@ h1{font-size:26px;line-height:1.15;margin:0;letter-spacing:-.02em}
   .empty { background: rgba(10, 17, 32, .55); }
   html[data-theme="light"] .empty { background: rgba(230, 236, 249, .55); }
 }
+
+/* :focus-visible manca su Safari < 15.4: anello su :focus semplice */
+@supports not selector(:focus-visible) {
+  .card:focus, .search:focus, .empty .op:focus, .themebtn:focus {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+  }
+}

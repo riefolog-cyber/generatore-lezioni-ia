@@ -58,9 +58,10 @@ il **pannello di controllo** (pagina grafica), con cui puoi:
    modello Whisper, IP e PIN docente. Su schermo largo il pannello si dispone
    a **due colonne**: percorso di generazione a sinistra, lezioni/registro/
    condivisione a destra (sotto i 1180 px resta la colonna singola);
-7. in **Manutenzione**, «Aggiorna il player» per riscrivere grafica e script
-   delle lezioni già generate (serve dopo un aggiornamento del player: senza,
-   le lezioni continuano a servire la versione precedente);
+7. in **Manutenzione**, «Aggiorna il player» per riscrivere subito grafica e
+   script delle lezioni e degli HTML singoli già generati: all'avvio di
+   pannello, hub e GUI il riallineamento parte da solo quando player o export
+   sono cambiati (il pulsante serve per forzarlo senza riavviare);
 8. **modificare** le slide dopo la generazione (titolo, spiegazione, quiz);
 9. seguire il **log** in tempo reale (errori anche in panel_errors.log): il
    log si accumula per intero durante la generazione e, se sei risalito a
@@ -226,15 +227,17 @@ config.json          SOLO locale (non va su GitHub: puo' contenere chiave
                      LLM e PIN). Per crearla: copia config.example.json
                      e modifica la copia. Campi: llm_url, llm_model,
                      llm_api_key (opzionale), theme,
-                     num_moduli_min/max, porta, cache_max_mb,
+                     num_moduli_min/max, porta,
                      profilo_durata/livello/obiettivo,
                      llm_modo (due_fasi|unica),
                      llm_modelli_fallback, llm_max_tokens, llm_timeout,
                      llm_deadline, llm_parallel, llm_cache_attivita
 rigenera_player.py   riscrive il player (grafica e script) delle lezioni già
-                     generate, senza toccare i contenuti. Serve dopo un
-                     aggiornamento del player: nel pannello c'è il pulsante
-                     «Aggiorna il player», altrimenti da riga di comando.
+                     generate e riallinea gli HTML singoli (anche quelli
+                     rimasti senza cartella), senza toccare i contenuti.
+                     All'avvio di pannello/hub/GUI parte da solo se player o
+                     export sono cambiati (impronta in .player_update.json);
+                     a mano: pulsante «Aggiorna il player» o riga di comando.
 requirements.txt     python-docx (documenti .docx)
 requirements.lock    versioni esatte testate (pip install -r requirements.lock)
 requirements-extra.txt  pypdf (.pdf) e YouTube (trascrizioni video)

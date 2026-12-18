@@ -514,3 +514,16 @@ details summary::marker{color:var(--accent)}
   .chip.ok, .chip.no, .badge.exists, .badge.link, .badge.warn {
     border-color: var(--hair); }
 }
+
+/* :focus-visible non esiste su Safari < 15.4 / iPad vecchi: i campi hanno
+   outline:none su :focus, quindi senza questo blocco la tastiera perdeva
+   il punto. Anello su :focus semplice solo dove :focus-visible manca. */
+@supports not selector(:focus-visible) {
+  a:focus, button:focus, input:focus, select:focus, textarea:focus,
+  [tabindex]:focus, summary:focus {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+    border-radius: var(--r-sm);
+  }
+  #lanQr:focus, #focusQr:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
+}
