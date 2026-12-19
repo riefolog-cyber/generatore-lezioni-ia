@@ -146,8 +146,8 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
 - **Modalità ripasso**: dal pannello finale il pulsante "🎯 Ripassa le slide
   segnalate" ripercorre solo i segnalibri; a fine percorso suggerisce di
   riprovarci tra 3 giorni (ripetizione dilazionata).
-- **Accessibilità**: pulsante ♿ con ingrandimento testo (4 livelli) e tema
-  ad alto contrasto (Ctrl+Alt+T), feedback announced via aria-live,
+- **Accessibilità**: pulsante ♿ con ingrandimento testo (4 livelli, anche col
+  tasto **Z**) e tema ad alto contrasto (Ctrl+Alt+T), feedback announced via aria-live,
   navigazione da tastiera che ignora i campi di testo. Anche i controlli
   nativi del browser (barre di scorrimento, menu dei campi) seguono il tema
   chiaro/scuro scelto per la lezione.
@@ -185,6 +185,9 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
   in classe resta leggera e identica alla versione interattiva. I campi sui
   dispositivi touch usano 16px, così Safari non ingrandisce la pagina al focus.
   Dopo un aggiornamento del player, riesporta il file unico per rigenerarlo.
+  Player e hub rispettano le aree sicure del notch (`safe-area-inset`), i
+  prefissi `-webkit-` e i ripieghi per Safari iOS < 16.2 (`color-mix`) e < 15.4
+  (`:focus-visible`); `tests/test_iphone_compat.py` controlla che restino così.
 - **Progressi salvati sul dispositivo**: rispondendo, il player conserva
   posizione, risposte, nome, punteggio ed eventuale esame in corso; chiudendo
   e riaprendo la lezione nel browser si riprende da dove si era (con il
@@ -300,7 +303,10 @@ tools/               common, report_style (livrea dei report),
   lezione cancella solo le proprie cache vecchie: aprire la lezione B non
   elimina più quella offline della lezione A. Se il browser usa comunque
   un `index.html` vecchio, il player mostra un messaggio con il pulsante
-  "Ricarica la pagina" invece di restare bianco.
+  "Ricarica la pagina" invece di restare bianco. Il foglio dell'hub resta in
+  memoria finché il file non cambia (mtime). Nel pannello il progresso si
+  interroga ogni 8 s a job fermo (subito quando un job finisce), «Svuota coda»
+  riporta l'esito nel log e il tasto `/` porta alla ricerca delle lezioni.
 - `check_env.py` distingue i blocchi veri (Python/python-docx) dagli avvisi:
   una dipendenza facoltativa mancante (pypdf, Whisper) NON impedisce di
   generare: `avvia.py` prosegue e segnala.
@@ -330,6 +336,13 @@ tools/               common, report_style (livrea dei report),
 - **Badge collezionabili**: 10 badge sbloccati in base a come giochi (serie,
   precisione, velocità, esplorazione) con toast di sblocco e armadietto nel
   menu ☰; persistiti per lezione nel browser.
+- **Restyling 69 — Faro**: trave di luce diagonale e fascio d'accento breve su
+  player, pannello, hub e report; angoli più netti, reset di stampa e nessuna
+  animazione nuova. Rimossi i token CSS rimasti senza uso. La stampa del player
+  carica le immagini in modo pigro (`loading="lazy"`, `decoding="async"`),
+  l'hub si svuota con Esc e il PIN docente va in pausa dopo 5 tentativi
+  sbagliati. `tests/test_contrasto.py` controlla il contrasto dei testi nei temi
+  chiaro e scuro.
 - **Sicurezza del pannello e delle lezioni**: le API sono raggiungibili solo
   da localhost (le vecchie eccezioni per la classifica e per il timer di classe
   non esistono più:
@@ -350,7 +363,8 @@ tools/               common, report_style (livrea dei report),
   impostazioni. Con PIN vuoto l'unica protezione è il controllo di loopback.
   Tutte le risposte (pannello, lezioni, hub) portano anche
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
-  `X-Frame-Options: DENY`, `Permissions-Policy` (niente camera/microfono/
+  `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin`,
+  `Permissions-Policy` (niente camera/microfono/
   posizione) e una `Content-Security-Policy` che consente solo risorse locali
   (più `data:` per le immagini incorporate e `'unsafe-inline'` per gli script
   e gli stili che il player e il pannello costruiscono in pagina): niente

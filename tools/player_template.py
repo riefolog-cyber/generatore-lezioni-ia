@@ -133,7 +133,7 @@ def _esc(s):
 # Da incrementare quando cambiano l'HTML qui sotto o il service worker:
 # non finiscono in _js()/_css(), ma devono invalidare le cache delle lezioni
 # già generate (il nome della cache porta l'impronta del player).
-SHELL_VERSION = "62"
+SHELL_VERSION = "64"
 
 
 def player_version():
@@ -260,7 +260,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
         <span class="abic">♿</span><span class="abtx">Modalità BES/DSA</span></button>
       <div id="accMenu">
         <div class="accLab">Accessibilità</div>
-        <button id="btnZoom" class="abar" title="Dimensione del testo (F)">A</button>
+        <button id="btnZoom" class="abar" title="Dimensione del testo (Z)">A</button>
         <button id="btnContrast" class="abar" title="Alto contrasto (Ctrl+Alt+T)">◐</button>
       </div>
     </div>
@@ -327,6 +327,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
   <div class="krow"><span class="kkey">←</span><span>slide precedente</span></div>
   <div class="krow"><span class="kkey">S</span><span>segna “da rivedere”</span></div>
   <div class="krow"><span class="kkey">F</span><span>cerca nella lezione</span></div>
+  <div class="krow"><span class="kkey">Z</span><span>testo più grande / normale</span></div>
   <div class="krow"><span class="kkey">O</span><span>panoramica di tutte le slide</span></div>
   <div class="krow"><span class="kkey">N</span><span>prossima attività non svolta</span></div>
   <div class="krow"><span class="kkey">C</span><span>concentrazione (Esc per uscire)</span></div>

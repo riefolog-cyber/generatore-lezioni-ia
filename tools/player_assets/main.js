@@ -2473,12 +2473,17 @@ function applyFs(n) {
   if (btnZoom) btnZoom.textContent = ['A', 'A+', 'A++', 'A+++'][n] || 'A';
 }
 let zoomLock = false;
-if (btnZoom) btnZoom.onclick = () => {
+// Un solo punto per il ciclo di ingrandimento: lo usano il bottone A del menu
+// Attività e la scorciatoia Z (prima il titolo del bottone citava F, che apre
+// invece la ricerca).
+function cycleZoom() {
   if (zoomLock) return;
   zoomLock = true;
   applyFs((fsLvl + 1) % 4);
+  chipMsg('Testo: ' + ['normale', 'grande', 'più grande', 'massimo'][fsLvl]);
   setTimeout(() => { zoomLock = false; }, 250);
-};
+}
+if (btnZoom) btnZoom.onclick = cycleZoom;
 applyFs(fsLvl);
 function applyContrast(on) {
   if (on) document.documentElement.dataset.contrast = '1';
@@ -2952,7 +2957,7 @@ function printLesson() {
       else if (b.workbook) body += '<p><b>Quaderno:</b></p><ul>' + (b.workbook || []).map(w =>
         '<li>' + esc(w.q || '') + ' <i>(parole chiave: ' + esc(w.k || '') + ')</i></li>').join('') + '</ul>';
       else if (b.img && /^data:image\//i.test(b.img.src || ''))
-        body += '<p><img alt="" style="max-width:100%" src="' + esc(b.img.src) + '"></p>';
+        body += '<p><img alt="" loading="lazy" decoding="async" style="max-width:100%" src="' + esc(b.img.src) + '"></p>';
     });
     if (s.narration) body += '<p><i>Spiegazione:</i> ' + esc(s.narration) + '</p>';
     body += '</div>';
@@ -3055,6 +3060,11 @@ document.addEventListener('keydown', e => {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     const bs = _btnSearch;
     if (bs && bs.onclick) bs.onclick();
+  }
+  else if ((e.key === 'z' || e.key === 'Z') && !inField && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    // Z: stesso ciclo del bottone A (normale → grande → più grande → massimo)
+    e.preventDefault();
+    cycleZoom();
   }
   else if (e.key === 's' || e.key === 'S') {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;

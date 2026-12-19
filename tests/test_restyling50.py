@@ -21,7 +21,7 @@ def test_banner_ripresa_usa_i_token():
     assert "#1d2b45" not in PLAYER_JS
     assert "daCapo.className = 'btn primary'" in PLAYER_JS
     assert ".resume-bar" in PLAYER_CSS
-    assert "var(--d0)" in PLAYER_CSS.split(".resume-bar")[1].split("}")[0]
+    assert "background:var(--d0)" in PLAYER_CSS.split(".resume-bar{")[1].split("}")[0]
 
 
 def test_scroll_rispetta_reduced_motion():

@@ -110,5 +110,5 @@ def test_micro_interazioni():
     bcss = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
     assert "#lessons .row:hover{" in pccs and "translateY(-1px)" in pccs
     assert "transform var(--dur)" in bcss
-    assert "transform: translateY(-1px)" in bcss  # .ovtile:hover
+    assert "transform:translateY(-2px)" in bcss  # .ovtile:hover (layer 67)
     assert ".fcard:hover .fcinner" in bcss

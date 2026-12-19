@@ -176,6 +176,57 @@ def _rate_ok(ip):
         return True
 
 
+# PIN docente: dopo PIN_MAX_FAILS tentativi sbagliati lo stesso indirizzo
+# resta fermo per PIN_LOCK_SECS secondi. Senza, un ciclo locale poteva
+# provare tutti i PIN a quattro cifre finche' non trovava quello giusto.
+_PIN_FAILS = {}
+_PIN_LOCK = threading.Lock()
+PIN_MAX_FAILS = 5
+PIN_LOCK_SECS = 60
+
+
+def _pin_ip(handler):
+    """Indirizzo del client; vuoto se l'handler e' un finto usato dai test."""
+    addr = getattr(handler, "client_address", None)
+    return addr[0] if addr else ""
+
+
+def _pin_attesa(ip):
+    """Secondi di pausa rimasti per questo indirizzo (0 = libero)."""
+    now = time.time()
+    with _PIN_LOCK:
+        rec = _PIN_FAILS.get(ip)
+        if not rec:
+            return 0
+        _n, until = rec
+        if until > now:
+            return int(until - now) + 1
+        if until:
+            _PIN_FAILS.pop(ip, None)
+        return 0
+
+
+def _pin_registra(ip, ok):
+    """Registra un tentativo: un PIN giusto azzera i fallimenti."""
+    now = time.time()
+    with _PIN_LOCK:
+        if ok:
+            _PIN_FAILS.pop(ip, None)
+            return
+        n, until = _PIN_FAILS.get(ip, (0, 0.0))
+        if until and now >= until:
+            n, until = 0, 0.0
+        n += 1
+        if n >= PIN_MAX_FAILS:
+            _PIN_FAILS[ip] = (0, now + PIN_LOCK_SECS)
+        else:
+            _PIN_FAILS[ip] = (n, 0.0)
+        if len(_PIN_FAILS) > 64:
+            for k, (_nn, uu) in list(_PIN_FAILS.items()):
+                if not uu or uu < now:
+                    _PIN_FAILS.pop(k, None)
+
+
 def _history_append(kind, source, ok, secs):
     """Read-modify-write sotto lock + scrittura atomica.
 
@@ -798,8 +849,13 @@ class PanelHandler(_RangeHandler):
         expected = str(CONFIG.get("pin_docente") or "").strip()
         if not expected:
             return True
-        return hmac.compare_digest(
+        ip = _pin_ip(self)
+        if _pin_attesa(ip):
+            return False
+        ok = hmac.compare_digest(
             expected, str(self.headers.get("X-Teacher-Pin") or "").strip())
+        _pin_registra(ip, ok)
+        return ok
 
     def _genera_e_verifica(self, src, force, bozza, single, profilo,
                            text=None, title=None, topic=None):
@@ -837,7 +893,10 @@ class PanelHandler(_RangeHandler):
     def _require_teacher(self):
         if self._teacher_allowed():
             return True
-        self._json({"ok": False, "error": "PIN docente non valido."}, 403)
+        if _pin_attesa(_pin_ip(self)):
+            self._json({"ok": False, "error": "Troppi tentativi PIN: riprova tra poco."}, 429)
+        else:
+            self._json({"ok": False, "error": "PIN docente non valido."}, 403)
         return False
 
     def _json(self, data, status=200):
@@ -1472,6 +1531,9 @@ class PanelHandler(_RangeHandler):
         # (impostazioni -> "PIN docente"), viene richiesto per TUTTE, non solo
         # per due endpoint. Con PIN vuoto l'unica protezione resta il loopback,
         # quindi l'installazione predefinita non cambia comportamento.
+        if _pin_attesa(_pin_ip(self)):
+            self._reject(429, "Troppi tentativi PIN: riprova tra poco.")
+            return
         if not self._teacher_allowed():
             self._reject(403, "PIN docente non valido.")
             return

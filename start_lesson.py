@@ -286,6 +286,9 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         # Le risorse (font, script, CSS, QR) sono tutte della stessa origine:
         # impedisce che un altro sito le incorpori o le legga.
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        # Isolamento dell'opener: una pagina di un altro sito non puo'
+        # tenere un riferimento a pannello o lezioni e pilotarlo via opener.
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         # CSP: il player e l'hub usano CSS/JS inline per scelta (un solo
         # file, nessuna richiesta extra), quindi `unsafe-inline` resta nel
         # default; il resto chiude plugin, <base> iniettati, form esterni e —
@@ -328,7 +331,7 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
             self._has_content_length = True
         if low in ("cache-control", "x-content-type-options",
                    "x-frame-options", "referrer-policy", "permissions-policy",
-                   "cross-origin-resource-policy",
+                   "cross-origin-resource-policy", "cross-origin-opener-policy",
                    "content-security-policy", "pragma", "expires", "connection",
                    "accept-ranges"):
             sent = getattr(self, "_hdr_sent", None)
@@ -611,15 +614,26 @@ def _error_page(code, reason):
             "</p></div></body></html>")
 
 
+# Il foglio dell'hub si legge una volta e resta in memoria finche' il file
+# non cambia (mtime).
+_HUB_CSS_CACHE = {"mtime": None, "css": ""}
+
+
 def _hub_css():
     """Stili della pagina indice.
 
     Erano ~15 regole CSS dentro una stringa Python: non formattate, non
     ispezionabili, e un errore di sintassi non poteva essere rilevato da
-    nessuno. Ora stanno in `tools/hub.css`.
+    nessuno. Ora stanno in `tools/hub.css`. Il testo resta in memoria finche'
+    il file non cambia (mtime): niente letture ripetute per ogni pagina.
     """
     try:
-        return _HUB_CSS_FILE.read_text(encoding="utf-8")
+        mtime = _HUB_CSS_FILE.stat().st_mtime_ns
+        if _HUB_CSS_CACHE["mtime"] == mtime:
+            return _HUB_CSS_CACHE["css"]
+        testo = _HUB_CSS_FILE.read_text(encoding="utf-8")
+        _HUB_CSS_CACHE.update(mtime=mtime, css=testo)
+        return testo
     except OSError:
         # senza il file la pagina resta usabile, solo senza stile
         return "body{font-family:system-ui,sans-serif}"
@@ -691,7 +705,7 @@ def _hub_page():
         iniziale = next((c.upper() for c in nome if c.isalnum()), "L")
         meta = f'<span class="meta">Aggiornata il {quando}</span>' if quando else ""
         parti.append(
-            f'<a class="card"{titolo} href="/{html.escape(l.name)}/index.html">'
+            f'<a class="card"{titolo} href="/{urllib.parse.quote(l.name)}/index.html">'
             f'<span class="ic" aria-hidden="true">{html.escape(iniziale)}</span>'
             f'<span class="body"><span class="nm">{html.escape(nome)}</span>{meta}</span>'
             f'<span class="op" aria-hidden="true">Apri →</span></a>')
@@ -748,7 +762,9 @@ def _hub_page():
             "c.hidden=!on;if(on)vis++;});"
             "var none=document.getElementById('hubnone');"
             "if(none)none.hidden=!(cards.length&&!vis);"
-            "if(cnt)cnt.textContent=cards.length?(vis+' di '+cards.length+' lezioni'):'';});</script>"
+            "if(cnt)cnt.textContent=cards.length?(vis+' di '+cards.length+' lezioni'):'';});"
+            "q.addEventListener('keydown',function(e){if(e.key==='Escape'&&q.value){"
+            "q.value='';q.dispatchEvent(new Event('input'));}});</script>"
             "<script>(function(){"
             "var b=document.getElementById('btnHubTheme');if(!b)return;"
             "var m=document.getElementById('hubtheme');"

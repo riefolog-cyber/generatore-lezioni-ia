@@ -198,8 +198,9 @@ def test_le_barre_in_fondo_occupano_poco_altezza():
     css = (ASSETS / "base.css").read_text(encoding="utf-8")
     assert "#audioBar" not in css and "#btnPlay" not in css, (
         "la barra audio e' tornata: la lezione non ha piu' voce")
-    nav = css.split("nav */")[1].split("@media")[0]
-    assert "padding: 6px 14px;" in nav, "i bottoni Avanti/Indietro sono troppo alti"
+    # i bottoni Avanti/Indietro prendono la forma unica dei comandi (layer 67)
+    comandi = css.split(".btn, nav button, .abar{")[1].split("}")[0]
+    assert "padding:9px 15px" in comandi, "i bottoni Avanti/Indietro sono troppo alti"
     coarse = css.split("@media (pointer: coarse)")[1].split("@media")[0]
     assert "min-height: 44px;" in coarse, (
         "l'area di tocco da 44px sui tattili non si puo' perdere")

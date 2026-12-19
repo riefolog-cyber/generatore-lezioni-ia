@@ -37,9 +37,9 @@ def test_campi_touch_a_16px():
 def test_tema_chiaro_ha_ripieghi_senza_color_mix():
     css = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
     assert "@supports not (color: color-mix(in srgb, red 50%, blue))" in css
-    blocco = css.split('@supports not (color: color-mix', 1)[1].split("}", 1)[0]
+    blocco = css.split('@supports not (color: color-mix(in srgb, red 50%, blue))', 1)[1]
     assert '[data-theme="light"]' in blocco
-    assert "--d-1: #e7ecf5" in css
+    assert "--d-1: #e7ecf5" in blocco
 
 
 def test_ripieghi_color_mix_per_stati_e_titoli():
@@ -48,8 +48,8 @@ def test_ripieghi_color_mix_per_stati_e_titoli():
     sfondi/bordi. Il blocco @supports finale deve coprirli."""
     css = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
     parti = css.split('@supports not (color: color-mix(in srgb, red 50%, blue))')
-    assert len(parti) >= 3, "atteso anche il blocco componenti (sez. 41)"
-    blocco = parti[2]
+    assert len(parti) == 2, "un solo blocco @supports finale, senza copie superate"
+    blocco = parti[1]
     assert "#slide h1, header h1, #slide h2" in blocco
     assert "-webkit-text-fill-color: var(--text)" in blocco
     assert ".opt.correct { background: rgba(40,180,100,.12); }" in blocco

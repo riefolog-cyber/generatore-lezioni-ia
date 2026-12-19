@@ -407,7 +407,7 @@ async function pollLog() {
       busy = false;
       document.querySelectorAll('button').forEach(b => b.disabled = false);
       if (s.error) addLog(['✗ ' + s.error], true);
-      refreshProg();   // stato finale della fase, non quello lasciato a meta'
+      refreshProg(true);   // stato finale della fase, non quello lasciato a meta'
       refresh();
       return;
     }
@@ -435,7 +435,13 @@ async function startJob(path, payload) {
 
 
 $('#btnCancelQ').onclick = async () => {
-  await pfetch('/api/cancel_queue', { method: 'POST' });
+  // l'esito (o l'errore) finisce nel log: prima un rifiuto del server
+  // restava muto e la coda sembrava svuotata lo stesso
+  try {
+    const j = await api('cancel_queue', { method: 'POST' });
+    addLog(['— coda svuotata (' + (j.removed || 0) + ' richieste)'], true);
+    refresh();
+  } catch (e) { addLog(['✗ ' + e.message], true); }
 };
 $('#btnCancelJob').onclick = async () => {
   if (!await dlgConferma('Annullare la trascrizione audio attuale?', 'Sì, annulla')) return;
@@ -570,14 +576,19 @@ async function lessonAction(lesson, action) {
   } catch (e) { await dlgMsg(e.message); }
 }
 
-async function refreshProg() {
+let _progNext = 0;
+async function refreshProg(force) {
   // il polling gira ogni 2s: se la risposta precedente e' ancora in volo
   // (server occupato da una build) non si accavallano altre richieste
   if (refreshProg._busy) return;
+  // a job fermo il progresso cambia di rado: si interroga ogni 8 s invece
+  // di 2 (force = true lo rilegge subito, es. alla fine di un job)
+  if (!force && !busy && Date.now() < _progNext) return;
   refreshProg._busy = true;
   try {
     const p = await api('progress');
     if (!p) return;
+    _progNext = p.job_running ? 0 : Date.now() + 8000;
     const t = $('#progTxt');
     // nessun job in corso: la riga NON deve restare ferma sulla fase
     // intermediate letta 3 minuti fa ("strutturazione LLM — 15%") mentre la
@@ -744,9 +755,25 @@ document.addEventListener('keydown', e => {
     $('#qrOvClose').focus();
     return;
   }
+  const modale = ['#qrOv', '#focusOv', '#dlgOv'].some(s => {
+    const n = $(s); return n && !n.hidden;
+  });
   if (e.key === 'Escape') {
     if (!$('#qrOv').hidden) { closeQrFullscreen(); return; }
-    if ($('#focusOv') && !$('#focusOv').hidden) closeFocusPicker();
+    if ($('#focusOv') && !$('#focusOv').hidden) { closeFocusPicker(); return; }
+    // Esc nella ricerca lezioni la svuota
+    if (!modale && e.target && e.target.id === 'lessonSearch' && e.target.value) {
+      e.target.value = '';
+      filterLessons();
+    }
+    return;
+  }
+  // "/" come nella ricerca del player: porta il cursore nella ricerca lezioni
+  const t = (e.target && e.target.tagName) || '';
+  if (e.key === '/' && !modale && t !== 'INPUT' && t !== 'TEXTAREA' && t !== 'SELECT'
+      && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const s = $('#lessonSearch');
+    if (s) { e.preventDefault(); s.focus(); s.select(); }
   }
 });
 $('#btnLan').onclick = loadLan;
@@ -1186,5 +1213,5 @@ setInterval(() => { if (!busy && visibile()) refresh(); }, 4000);
 // tornando in primo piano l'elenco va ricaricato subito: con la scheda
 // nascosta i timer sono throttlati e la lista potrebbe essere vecchia
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { refresh(); refreshProg(); }
+  if (!document.hidden) { refresh(); refreshProg(true); }
 });

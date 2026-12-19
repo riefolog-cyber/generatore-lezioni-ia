@@ -93,4 +93,4 @@ def test_noscript_nel_player(tmp_path):
 
 def test_risultati_ricerca_con_accento():
     css = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
-    assert "#sres button:hover" in css and "border-left-color: var(--accent)" in css
+    assert "#sres button:hover" in css and "border-left-color:var(--accent)" in css

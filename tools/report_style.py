@@ -174,6 +174,81 @@ tbody tr{transition:background .15s ease}
   thead th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   a{color:inherit;text-decoration:underline}
 }
+
+/* ---- restyling 68 — Orizzonte ------------------------------------------ */
+/* Fascia del marchio in cima alla testata, sfondo a due luci, pallino di
+   stato. Riusa i token e le superfici del livello 67. */
+body{
+  padding:38px 26px 68px;
+  background-color:var(--d0);
+  background-image:
+    linear-gradient(180deg,var(--card2) 0,var(--d0) 300px),
+    radial-gradient(840px 440px at 8% -12%,rgba(229,86,111,.12),transparent 70%),
+    radial-gradient(740px 440px at 104% 0%,rgba(255,138,61,.10),transparent 72%);
+}
+.top{
+  position:relative;overflow:hidden;
+  padding:20px 22px;border-radius:24px;border-color:rgba(148,163,184,.24);
+  box-shadow:0 20px 46px rgba(28,50,95,.14),inset 0 1px 0 rgba(255,255,255,.5);
+}
+.top::before{
+  content:'';position:absolute;left:0;top:0;right:0;height:4px;
+  background:var(--brand);
+}
+.stato::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
+@media (max-width:640px){
+  body{padding:26px 15px 50px}
+  .top{padding:16px;border-radius:19px}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  .top{
+    overflow:visible;padding:0 0 14px;border-radius:0;border:none;
+    border-bottom:1px solid var(--hair);
+    box-shadow:none!important;background:var(--card)!important;
+  }
+  .top::before{display:none}
+}
+
+/* ---- restyling 69 — Faro ----------------------------------------------- */
+/* Trave diagonale, fascia del marchio piu' netta, titoli con filo corto.
+   Stesso foglio chiaro/scuro, con reset di stampa in coda. */
+body{
+  padding:34px 26px 64px;
+  background-color:var(--d0);
+  background-image:
+    linear-gradient(118deg,transparent 0 55%,rgba(28,50,95,.025) 55% 55.4%,transparent 55.4%),
+    linear-gradient(180deg,var(--card2) 0,var(--d0) 280px),
+    radial-gradient(760px 420px at 10% -10%,rgba(229,86,111,.10),transparent 70%),
+    radial-gradient(680px 400px at 104% 0,rgba(255,138,61,.10),transparent 72%);
+}
+.top{
+  padding:18px 20px;border-radius:20px;
+  box-shadow:0 16px 38px rgba(28,50,95,.13),inset 0 1px 0 rgba(255,255,255,.5);
+}
+.top::before{right:auto;width:124px;border-radius:0 0 4px 0}
+.stato{gap:9px}
+h2{
+  margin:26px 0 9px;padding:5px 0 5px 12px;
+  border-left-width:3px;border-radius:0 8px 8px 0;
+}
+.note{border-radius:12px}
+.stat{border-radius:14px}
+@media (max-width:640px){
+  body{padding:24px 15px 48px}
+  .top{padding:15px;border-radius:17px}
+  h2{margin-top:24px}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  .top{
+    padding:0 0 14px;border-radius:0;border:none;
+    border-bottom:1px solid var(--hair);
+    box-shadow:none!important;background:var(--card)!important;
+  }
+  .top::before{display:none}
+  h2{margin:20px 0 8px;padding:4px 0 4px 10px;border-radius:0;background:none!important}
+}
 """
 
 BRAND_MARK = (

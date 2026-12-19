@@ -125,6 +125,29 @@ def test_pin_presente_protegge_tutte_le_mutazioni(server, monkeypatch):
     assert status == 200
 
 
+def test_pin_troppi_tentativi_blocca(server, monkeypatch):
+    """Dopo troppi PIN sbagliati la pausa ferma anche il PIN giusto."""
+    import panel
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": "1234"})
+    monkeypatch.setattr(panel, "_PIN_FAILS", {})
+    monkeypatch.setattr(panel, "PIN_MAX_FAILS", 3)
+    monkeypatch.setattr(panel, "PIN_LOCK_SECS", 60)
+    monkeypatch.setattr(panel, "_history_clear", lambda: None)
+    wrong = {"X-Teacher-Pin": "0000"}
+    for _ in range(3):
+        status, _ = _req(server, "POST", "/api/clear_history", body=b"", headers=wrong)
+        assert status == 403
+    status, body = _req(server, "POST", "/api/clear_history", body=b"",
+                        headers={"X-Teacher-Pin": "1234"})
+    assert status == 429
+    assert b"Troppi tentativi" in body
+    # scaduta la pausa, il PIN giusto torna accettato
+    panel._PIN_FAILS.clear()
+    status, _ = _req(server, "POST", "/api/clear_history", body=b"",
+                     headers={"X-Teacher-Pin": "1234"})
+    assert status == 200
+
+
 def test_pin_vuoto_non_blocca_il_pannello(server, monkeypatch):
     """Installazione predefinita (pin_docente = ""): comportamento invariato,
     l'unica barriera resta il loopback."""
