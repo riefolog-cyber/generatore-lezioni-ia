@@ -252,9 +252,14 @@ _HISTORY_LOCK = threading.Lock()
 
 
 def _history_clear():
-    """Svuota la cronologia generazioni (pulsante nel pannello)."""
+    """Svuota la cronologia generazioni (pulsante nel pannello).
+
+    Sotto lo stesso lock di _history_append: un append in corso non deve
+    riscrivere la riga appena cancellata (l'ultimo che scrive vince).
+    """
     try:
-        write_text_atomic(HISTORY_FILE, "[]")
+        with _HISTORY_LOCK:
+            write_text_atomic(HISTORY_FILE, "[]")
     except OSError:
         pass
 

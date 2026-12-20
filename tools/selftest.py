@@ -203,7 +203,9 @@ def check_http(L, data, errs):
 
 
 def check_render(L, n_slides, errs):
-    if not Path(CHROME).exists():
+    # CHROME puo' essere None (nessun browser trovato): Path(None) sollevava
+    # TypeError e il selftest esplodeva invece di avvisare.
+    if not CHROME or not Path(CHROME).exists():
         errs.append("(avviso) Chrome non trovato: salto il test di rendering")
         return
     prof = tempfile.mkdtemp(prefix="selftest_chr_")
