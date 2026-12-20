@@ -84,7 +84,7 @@ def test_token_css_tutti_usati():
 
 
 def test_shell_version_e_stampa_immagini():
-    assert 'SHELL_VERSION = "64"' in TEMPLATE
+    assert 'SHELL_VERSION = "65"' in TEMPLATE
     assert ('<img alt="" loading="lazy" decoding="async" '
             'style="max-width:100%"') in PLAYER_JS
 

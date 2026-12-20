@@ -133,7 +133,7 @@ def _esc(s):
 # Da incrementare quando cambiano l'HTML qui sotto o il service worker:
 # non finiscono in _js()/_css(), ma devono invalidare le cache delle lezioni
 # già generate (il nome della cache porta l'impronta del player).
-SHELL_VERSION = "64"
+SHELL_VERSION = "65"
 
 
 def player_version():
@@ -249,7 +249,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
   <span id="stat" class="hchip" hidden>✓</span>
   <span id="score" class="hchip" hidden>⭐ 0/0</span>
   <span id="streak" class="hchip streak" hidden>🔥</span>
-  <span id="rvw" class="hchip" hidden>🔖</span>
+  <span id="rvw" class="hchip" role="status" aria-live="polite" hidden>🔖</span>
   <span id="examTimer" class="hchip" hidden><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2h6"/><path d="M12 2v3"/><circle cx="12" cy="14" r="8"/><path d="M12 10v4l2.5 2.5"/></svg></span><span id="examTimerVal">--:--</span></span>
   <button id="btnModeExam" class="hbtn" title="Modalità esame: domande casuali e timer"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2h6"/><path d="M12 2v3"/><circle cx="12" cy="14" r="8"/><path d="M12 10v4l2.5 2.5"/></svg></span><span class="lbl">Esame</span></button>
   <button id="btnFullTop" class="hbtn" title="Schermo intero (F11)" aria-pressed="false"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></span><span class="lbl">Schermo</span></button>

@@ -949,7 +949,9 @@ class PanelHandler(_RangeHandler):
         self._json({"ok": False, "error": reason}, status)
 
     def _origin_ok(self):
-        return same_origin_post(self.headers, _allowed_hosts())
+        # oltre all'host si verifica la PORTA: un'altra porta di localhost e'
+        # un'origine diversa e non deve passare come same-origin
+        return same_origin_post(self.headers, _allowed_hosts(), RUNTIME_PORT)
 
     def _read_json_body(self):
         length = self._content_length()
