@@ -3042,6 +3042,15 @@ document.addEventListener('keydown', e => {
     else if (e.key === 'ArrowLeft' && !inField && cur > FOCUS_STOP) {
       go(cur - 1); e.preventDefault();
     }
+    else if ((e.key === 'z' || e.key === 'Z') && !inField
+             && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // gli strumenti di accessibilità restano attivi anche nel percorso
+      // focus: prima Z e alto contrasto erano ignorati qui
+      e.preventDefault(); cycleZoom();
+    }
+    else if (e.ctrlKey && e.altKey && (e.key === 't' || e.key === 'T')) {
+      e.preventDefault(); toggleContrast();
+    }
     return;
   }
   if (e.key === 'ArrowRight' && !inField) { go(cur + 1); e.preventDefault(); }

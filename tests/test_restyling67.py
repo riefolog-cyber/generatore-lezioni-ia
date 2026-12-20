@@ -66,7 +66,7 @@ def test_hub_csp_in_cache():
 
 
 def test_polling_pannello_senza_sovrapposizioni():
-    assert "if (refreshProg._busy) return;" in PANEL_JS
+    assert "if (refreshProg._busy) { if (force) refreshProg._again = true; return; }" in PANEL_JS
     assert "if (refresh._busy) return false;" in PANEL_JS
     assert "async function _refreshNow()" in PANEL_JS
     assert "try { return await _refreshNow(); } finally { refresh._busy = false; }" in PANEL_JS

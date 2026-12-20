@@ -107,8 +107,8 @@ def test_pannello_scorciatoia_ricerca_e_polling_adattivo():
     assert "if (!force && !busy && Date.now() < _progNext) return;" in PANEL_JS
     assert "_progNext = p.job_running ? 0 : Date.now() + 8000;" in PANEL_JS
     assert "refreshProg(true);   // stato finale della fase" in PANEL_JS
-    # il contratto storico del polling resta
-    assert "if (refreshProg._busy) return;" in PANEL_JS
+    # il contratto storico del polling resta (la richiesta forzata non si perde)
+    assert "if (refreshProg._busy) { if (force) refreshProg._again = true; return; }" in PANEL_JS
     assert "if (visibile()) refreshProg();" in PANEL_JS
 
 

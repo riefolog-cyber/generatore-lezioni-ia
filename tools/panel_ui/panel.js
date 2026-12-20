@@ -579,8 +579,11 @@ async function lessonAction(lesson, action) {
 let _progNext = 0;
 async function refreshProg(force) {
   // il polling gira ogni 2s: se la risposta precedente e' ancora in volo
-  // (server occupato da una build) non si accavallano altre richieste
-  if (refreshProg._busy) return;
+  // (server occupato da una build) non si accavallano altre richieste; una
+  // richiesta FORZATA (fine job, ritorno in primo piano) pero' non deve
+  // andare persa: si segna e parte appena la precedente si chiude, cosi' lo
+  // stato finale non aspetta fino a 8 s.
+  if (refreshProg._busy) { if (force) refreshProg._again = true; return; }
   // a job fermo il progresso cambia di rado: si interroga ogni 8 s invece
   // di 2 (force = true lo rilegge subito, es. alla fine di un job)
   if (!force && !busy && Date.now() < _progNext) return;
@@ -610,7 +613,10 @@ async function refreshProg(force) {
       const mostra = !!p.job_running && (p.fase || '').toLowerCase().includes('whisper');
       if (cj.hidden === mostra) cj.hidden = !mostra;
     }
-  } catch (e) { /* ignora */ } finally { refreshProg._busy = false; }
+  } catch (e) { /* ignora */ } finally {
+    refreshProg._busy = false;
+    if (refreshProg._again) { refreshProg._again = false; refreshProg(true); }
+  }
 }
 async function clearHistory() {
   if (!await dlgConferma('Cancellare la cronologia generazioni?', 'Sì, cancella')) return;
