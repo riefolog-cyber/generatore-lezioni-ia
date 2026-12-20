@@ -110,6 +110,15 @@ class App:
         """Inserimento sicuro: sempre sul thread principale."""
         def _p():
             self.out.insert(END, text)
+            # tetto al log: una generazione lunga stampa centinaia di righe e
+            # il widget non veniva mai potato (memoria e ridisegno crescevano
+            # per tutta la sessione). Oltre 4000 righe si tengono le ultime 3000.
+            try:
+                righe = int(str(self.out.index("end-1c")).split(".")[0])
+                if righe > 4000:
+                    self.out.delete("1.0", f"{righe - 3000}.0")
+            except Exception:  # noqa: BLE001 - doppioni finti usati dai test
+                pass
             self.out.see(END)
         self.root.after(0, _p)
 
