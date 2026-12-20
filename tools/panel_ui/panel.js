@@ -31,6 +31,7 @@ let busy = false;
 let serverRetryAt = 0;
 let serverRetryStep = 0;
 let _stateSig = '';
+let _autoUpdChiuso = false;   // avviso di aggiornamento all'avvio chiuso con un clic
 // Chiudere la scheda a meta' generazione uccide il job in corso (il worker
 // vive nel processo del pannello): almeno il browser chiede conferma.
 window.addEventListener('beforeunload', e => {
@@ -266,6 +267,17 @@ async function _refreshNow() {
     _stateSig = sig;
     const stale = $('#stale');
     if (stale) stale.hidden = !s.pipeline_stantia;
+    // avviso di riallineamento automatico fatto all'avvio (chiuso con un clic)
+    const au = $('#autoupd');
+    if (au) {
+      if (s.auto_update && !_autoUpdChiuso) {
+        const txt = '✔ ' + s.auto_update + ' — clic per chiudere';
+        if (au.textContent !== txt) au.textContent = txt;
+        au.hidden = false;
+      } else {
+        au.hidden = true;
+      }
+    }
     // server raggiunto: via lo stato "offline" dalla pillola di stato
     $('#statusline').classList.remove('off');
     $('#statusline').innerHTML =
@@ -1204,6 +1216,8 @@ const _edAdd = $('#edAdd'); if (_edAdd) _edAdd.onclick = addEditor;
 const _edDel = $('#edDel'); if (_edDel) _edDel.onclick = delEditor;
 const _btnRp = $('#btnRefreshPlayer'); if (_btnRp) _btnRp.onclick = refreshPlayer;
 const _btnCh = $('#btnClearHist'); if (_btnCh) _btnCh.onclick = clearHistory;
+const _auEl = $('#autoupd');
+if (_auEl) _auEl.onclick = () => { _autoUpdChiuso = true; _auEl.hidden = true; };
 const _btnLd = $('#btnLogsDl');
 if (_btnLd) _btnLd.onclick = () => { location.href = '/api/logs_download'; };
 document.querySelector('#btnTheme').onclick = () =>

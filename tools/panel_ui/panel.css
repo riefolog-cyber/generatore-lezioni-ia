@@ -839,3 +839,17 @@ body .upzone{border-radius:19px;padding:24px 18px}
   .wrap .topbar,body .card,.hero{border-radius:0}
   .wrap .topbar{box-shadow:none!important;background:#fff!important;border-color:#ddd!important}
 }
+
+/* ---- 27 · avviso di aggiornamento automatico all'avvio (giro 73) ---------- */
+/* quando il pannello parte e riallinea player/HTML singoli (nuovo fix), lo
+   dice in cima; clic per chiudere (lo stato lo espone in `auto_update`).
+   Solo token, niente color-mix: la coda dei fogli resta compatibile con
+   Safari < 16.2 (guardia in test_restyling69). */
+#autoupd{
+  margin:10px 0;padding:10px 14px;border-radius:var(--r-sm);
+  font-size:13.5px;font-weight:600;cursor:pointer;
+  border:1px solid var(--ok);background:var(--card);color:var(--ok);
+  transition:filter var(--dur);
+}
+#autoupd:hover{filter:brightness(1.06)}
+@media print{ #autoupd{display:none!important} }

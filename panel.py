@@ -654,6 +654,32 @@ def _lesson_details(name):
 
 _STATE_CACHE = {"at": 0.0, "data": None}
 _STATE_TTL = 15.0
+# Messaggio dell'eventuale riallineamento automatico di player/HTML singoli
+# fatto all'avvio: lo stato lo espone e il pannello lo mostra in cima.
+_AUTO_UPDATE_NOTE = ""
+
+
+def aggiorna_all_avvio(base=None, log=None):
+    """All'avvio: riallinea player e HTML singoli se sono cambiati.
+
+    Ritorna il messaggio da mostrare in cima al pannello se c'e' stato un
+    riallineamento VERO (non "gia' aggiornato" ne' "nessuna lezione"), altrimenti
+    stringa vuota. Non solleva mai: l'app deve partire comunque.
+    """
+    base = Path(base) if base else BASE
+    log = log or _log
+    try:
+        import rigenera_player
+        ok, msg = rigenera_player.ensure_updated(base, log=log)
+    except Exception as e:  # noqa: BLE001
+        try:
+            log(f"○ aggiornamento automatico player non riuscito: {e}")
+        except Exception:  # noqa: BLE001
+            pass
+        return ""
+    if ok and msg not in ("Player già aggiornato.", "Nessuna lezione da aggiornare."):
+        return msg
+    return ""
 
 
 def _state():
@@ -684,6 +710,7 @@ def _state():
         "lan_warning": lan_warning(),
         "max_upload_mb": MAX_UPLOAD_MB,
         "pipeline_stantia": _pipeline_mtime() != _PIPELINE_MTIME_START,
+        "auto_update": _AUTO_UPDATE_NOTE or None,
         "config": {k: CONFIG.get(k) for k in
                    ("theme", "llm_model", "num_moduli_min", "num_moduli_max",
                     "profilo_durata", "profilo_livello", "profilo_obiettivo",
@@ -1752,12 +1779,11 @@ def main():
     url = f"http://localhost:{port}/"
     # All'avvio riallinea automaticamente player e HTML singoli già prodotti
     # se il player/export è cambiato (solo la prima volta dopo un fix: poi
-    # l'impronta in .player_update.json lo fa saltare in un lampo).
-    try:
-        import rigenera_player
-        rigenera_player.ensure_updated(BASE, log=_log)
-    except Exception as e:  # noqa: BLE001
-        _log(f"○ aggiornamento automatico player non riuscito: {e}")
+    # l'impronta in .player_update.json lo fa saltare in un lampo). Se il
+    # riallineamento avviene davvero, lo stato lo espone e il pannello lo
+    # mostra in cima (banner #autoupd).
+    global _AUTO_UPDATE_NOTE
+    _AUTO_UPDATE_NOTE = aggiorna_all_avvio(BASE)
     print("=" * 60)
     print("  PANNELLO DI CONTROLLO — generatore lezioni")
     print(f"  URL: {url}")
