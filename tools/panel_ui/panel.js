@@ -674,6 +674,15 @@ if (_topicTa) {
   });
 }
 _topicCount();
+// Ctrl+Invio nel campo dei link genera subito, come nel campo argomento
+const _urlTa = $('#url');
+if (_urlTa) _urlTa.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    const b = $('#btnUrl');
+    if (b) b.click();
+  }
+});
 document.querySelectorAll('.topic-chip').forEach(c => c.addEventListener('click', () => {
   const ta = $('#topicText');
   if (!ta) return;
