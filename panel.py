@@ -1721,10 +1721,12 @@ def main():
 
     # dipendenze base: auto-install se mancanti (come AVVIA.bat)
     def have(m):
+        # find_spec e NON __import__: verificare la presenza non deve eseguire
+        # la libreria (python-docx pesa ~0,4 s al primo import e ritardava
+        # l'apertura del pannello). Stesso ragionamento di _deps().
         try:
-            __import__(m)
-            return True
-        except Exception:
+            return importlib.util.find_spec(m) is not None
+        except (ImportError, ValueError):
             return False
 
     if not have("docx"):
@@ -1770,10 +1772,13 @@ def main():
         ip = lan_ip()
         if ip:
             print(f"  Lezioni per tablet/telefono sulla stessa rete: http://{ip}:{port}/")
-    try:
-        webbrowser.open(url)
-    except Exception:
-        pass
+    # LEZIONI_NO_BROWSER=1 salta l'apertura del browser (avvio automatico,
+    # servizi, test): il server parte comunque e stampa gli URL.
+    if os.environ.get("LEZIONI_NO_BROWSER") != "1":
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
     handler = functools.partial(PanelHandler, directory=str(BASE))
     httpd = http.server.ThreadingHTTPServer((host, port), handler)
     # 9router in secondo piano: se il pannello parte e il router LLM locale

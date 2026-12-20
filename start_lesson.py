@@ -923,10 +923,13 @@ def serve(lesson_dir=None, port=None):
             _ip = None
         if _ip and not _ip.startswith("127."):
             print(f"  Da tablet/telefono sulla stessa rete Wi-Fi: http://{_ip}:{port}/")
-    try:
-        webbrowser.open(url)
-    except Exception:
-        pass
+    # LEZIONI_NO_BROWSER=1 salta l'apertura del browser (avvio automatico,
+    # servizi, test): il server parte comunque.
+    if os.environ.get("LEZIONI_NO_BROWSER") != "1":
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

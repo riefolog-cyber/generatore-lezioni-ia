@@ -16,10 +16,12 @@ sys.path.insert(0, str(BASE))
 
 
 def have(module):
+    """La libreria e' installata? find_spec non la esegue (importare
+    python-docx per il solo controllo pesava ~0,4 s all'avvio)."""
     try:
-        __import__(module)
-        return True
-    except Exception:
+        import importlib.util
+        return importlib.util.find_spec(module) is not None
+    except (ImportError, ValueError):
         return False
 
 

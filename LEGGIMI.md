@@ -224,7 +224,9 @@ start_lesson.py      server locale con porta libera (8341-8350);
                      del player (non report.html, le copie *_singola.html
                      interne o gli elenchi di cartelle); per condividerla
                      sulla rete di classe va avviato con LEZIONI_LAN=1
-                     (altrimenti ascolta solo su 127.0.0.1)
+                     (altrimenti ascolta solo su 127.0.0.1). Con
+                     LEZIONI_NO_BROWSER=1 non apre il browser all'avvio
+                     (vale anche per il pannello: servizi, avvio automatico)
 check_env.py         controllo ambiente
 config.json          SOLO locale (non va su GitHub: puo' contenere chiave
                      LLM e PIN). Per crearla: copia config.example.json
