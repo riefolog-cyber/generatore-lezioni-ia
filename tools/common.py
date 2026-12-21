@@ -124,11 +124,15 @@ def load_config():
     global _CFG_CACHE
     p = BASE / "config.json"
     try:
-        mtime = p.stat().st_mtime
+        # nanosecondi: due salvataggi nello stesso secondo (impostazioni del
+        # pannello) non devono leggere la configurazione vecchia dalla cache
+        mtime = p.stat().st_mtime_ns
     except OSError:
-        mtime = 0.0
+        mtime = 0
     if _CFG_CACHE is not None and _CFG_CACHE[1] == mtime:
-        return _CFG_CACHE[0]
+        # copia: chi chiama puo' modificare il proprio dizionario senza
+        # sporcare la cache condivisa
+        return dict(_CFG_CACHE[0])
 
     cfg = dict(DEFAULT_CONFIG)
     if p.exists():
@@ -164,7 +168,7 @@ def load_config():
     cfg["profilo_durata"], cfg["profilo_livello"], cfg["profilo_obiettivo"] = \
         prof["durata"], prof["livello"], prof["obiettivo"]
     _CFG_CACHE = (cfg, mtime, p)
-    return cfg
+    return dict(cfg)
 
 
 def setup_logging(name="lezioni", max_bytes=2 * 1024 * 1024, backup=3):

@@ -608,10 +608,10 @@ def _error_page(code, reason):
             f"<title>{titolo} · Lezioni</title><style>"
             + _hub_css()
             + "</style></head><body>"
-            '<div class="grid"><p class="empty">'
+            '<main class="grid"><p class="empty">'
             f"<b>{titolo}</b><br>La pagina richiesta non è disponibile.<br>"
             '<a class="op" href="/">Torna all\'elenco delle lezioni →</a>'
-            "</p></div></body></html>")
+            "</p></main></body></html>")
 
 
 # Il foglio dell'hub si legge una volta e resta in memoria finche' il file
@@ -749,11 +749,12 @@ def _hub_page():
             'stroke-width="2" stroke-linecap="round" aria-hidden="true">'
             '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>'
             '<input class="search" id="hubq" type="search" autocomplete="off" '
-            'placeholder="Cerca una lezione…" aria-label="Cerca una lezione">'
+            'placeholder="Cerca una lezione…" aria-label="Cerca una lezione" '
+            'aria-keyshortcuts="/" title="Premi / per cercare">'
             '<span class="sr" id="hubcount" role="status" aria-live="polite"></span>'
             '</div>'
-            f'<div class="grid">{items}'
-            '<p class="empty" id="hubnone" role="status" hidden>Nessuna lezione trovata: prova a cancellare la ricerca.</p></div>'
+            f'<main class="grid">{items}'
+            '<p class="empty" id="hubnone" role="status" hidden>Nessuna lezione trovata: prova a cancellare la ricerca.</p></main>'
             "<script>var q=document.getElementById('hubq');"
             "var cnt=document.getElementById('hubcount');"
             "q.addEventListener('input',function(){var v=q.value.toLowerCase().trim();var vis=0;"
@@ -764,7 +765,10 @@ def _hub_page():
             "if(none)none.hidden=!(cards.length&&!vis);"
             "if(cnt)cnt.textContent=cards.length?(vis+' di '+cards.length+' lezioni'):'';});"
             "q.addEventListener('keydown',function(e){if(e.key==='Escape'&&q.value){"
-            "q.value='';q.dispatchEvent(new Event('input'));}});</script>"
+            "q.value='';q.dispatchEvent(new Event('input'));}});"
+            "document.addEventListener('keydown',function(e){"
+            "if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&document.activeElement!==q){"
+            "e.preventDefault();q.focus();}});</script>"
             "<script>(function(){"
             "var b=document.getElementById('btnHubTheme');if(!b)return;"
             "var m=document.getElementById('hubtheme');"
@@ -804,12 +808,26 @@ class _HubBaseHandler(_QuietHandler):
         # CSP a hash: l'indice ha script e stile inline, l'hash esatto evita
         # di concedere 'unsafe-inline' a tutta la pagina
         self._csp_override = hub_csp(self.hub_html)
+        # il foglio dell'hub e' inline nel documento: compresso quando il
+        # client accetta gzip (stesso risparmio dei file statici)
+        try:
+            accetta_gzip = "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+        except Exception:  # noqa: BLE001
+            accetta_gzip = False
+        compresso = gzip.compress(body, 6, mtime=0) if accetta_gzip else None
+        if compresso is not None and len(compresso) < len(body):
+            payload = compresso
+        else:
+            payload, compresso = body, None
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Vary", "Accept-Encoding")
+        if compresso is not None:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(body)
+            self.wfile.write(payload)
 
     def do_GET(self):
         if not _lesson_host_ok(self):

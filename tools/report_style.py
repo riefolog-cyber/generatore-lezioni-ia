@@ -249,6 +249,68 @@ h2{
   .top::before{display:none}
   h2{margin:20px 0 8px;padding:4px 0 4px 10px;border-radius:0;background:none!important}
 }
+
+/* ---- restyling 77 — Inchiostro ----------------------------------------- */
+/* Stessa identità editoriale di player, pannello e hub: titoli con grazie,
+   carta piatta, filetti d'accento. Nessun token nuovo. */
+body{
+  padding:32px 24px 62px;
+  background-color:var(--d0);
+  background-image:linear-gradient(180deg,var(--card2) 0,var(--d0) 260px);
+}
+.top{
+  padding:18px 20px;border-radius:12px;border:1px solid var(--hair);
+  border-bottom:2px solid var(--accent);
+  background:var(--card);box-shadow:none;
+}
+.top::before{display:none}
+h1{font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;font-size:27px;letter-spacing:0}
+h2{
+  margin:30px 0 10px;padding:0 0 6px;border-left:0;border-bottom:1px solid var(--hair);
+  border-radius:0;font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;
+  font-size:21px;letter-spacing:0;background:none;
+}
+thead th{
+  background:var(--card2);color:var(--ink2);
+  border-bottom:2px solid var(--accent);letter-spacing:.12em;font-weight:800;
+}
+.tablewrap{border-radius:10px;border:1px solid var(--hair);box-shadow:none}
+.stat{
+  border-radius:8px;border:1px solid var(--hair);border-top:2px solid var(--accent);
+  background:var(--card);box-shadow:none;
+}
+.stat::before{display:none}
+.stat b{font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;font-size:23px;letter-spacing:0}
+.note{
+  border-radius:8px;border:1px solid var(--hair);border-left:3px solid var(--accent);
+  background:var(--card2);box-shadow:none;
+}
+.stato{border-radius:8px;box-shadow:none}
+.foot{margin-top:32px;border-top:1px solid var(--hair)}
+@media (max-width:640px){
+  body{padding:24px 15px 46px}
+  .top{padding:15px;border-radius:10px}
+  h2{font-size:19px;margin-top:26px}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  .top{
+    padding:0 0 12px;border-radius:0;border:none;border-bottom:2px solid var(--accent);
+    box-shadow:none!important;background:var(--card)!important;
+  }
+  .top::before{display:none}
+  h2{margin:20px 0 8px;padding:0 0 4px;border-radius:0;border-left:0;border-bottom:1px solid var(--hair);background:none!important}
+  thead th{background:var(--card2)!important;color:var(--ink)!important;border-bottom:2px solid var(--accent)!important}
+  .stat,.note,.tablewrap{border-radius:0;box-shadow:none!important}
+}
+
+/* ---- restyling 78 — Inchiostro, finiture ------------------------------- */
+li::marker{color:var(--accent)}
+h2 + p{margin-top:0}
+.foot a{color:var(--accent-text)}
+@media print{
+  li::marker{color:#111}
+}
 """
 
 BRAND_MARK = (

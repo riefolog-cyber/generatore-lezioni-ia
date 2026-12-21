@@ -27,6 +27,7 @@ Uso:  python panel.py        (avvia il pannello e apre il browser)
       python panel.py --port 9000
 """
 import functools
+import gzip
 import hmac
 import http.server
 import importlib.util
@@ -993,7 +994,10 @@ class PanelHandler(_RangeHandler):
             self.close_connection = True
             raise ValueError("Corpo troppo grande")
         raw = self.rfile.read(length) if length else b"{}"
-        return json.loads(raw.decode("utf-8") or "{}")
+        data = json.loads(raw.decode("utf-8") or "{}")
+        if not isinstance(data, dict):
+            raise ValueError("Corpo JSON non valido.")
+        return data
 
     def _qr(self, query):
         """QR locale: funziona anche senza internet, a differenza dei servizi esterni."""
@@ -1462,15 +1466,31 @@ class PanelHandler(_RangeHandler):
             hub = _hub_page_cached()
             self._csp_override = hub_csp(hub)
             body = hub.encode("utf-8")
+        # Il documento del pannello (CSS e JS inline, ~150 KB) viaggia
+        # compresso quando il browser lo accetta: primo caricamento molto più
+        # rapido. I file statici hanno gia' la loro compressione in cache
+        # (_QuietHandler.send_head).
+        try:
+            accetta_gzip = "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+        except Exception:  # noqa: BLE001 - handler finto dei test
+            accetta_gzip = False
+        compresso = gzip.compress(body, 6, mtime=0) if accetta_gzip else None
+        if compresso is not None and len(compresso) < len(body):
+            payload = compresso
+        else:
+            payload, compresso = body, None
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
         self.send_header("Pragma", "no-cache")
         self.send_header("Expires", "0")
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Vary", "Accept-Encoding")
+        if compresso is not None:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         if not head:
-            self.wfile.write(body)
+            self.wfile.write(payload)
         return True
 
     def do_GET(self):

@@ -345,6 +345,26 @@ tools/               common, report_style (livrea dei report),
   l'hub si svuota con Esc e il PIN docente va in pausa dopo 5 tentativi
   sbagliati. `tests/test_contrasto.py` controlla il contrasto dei testi nei temi
   chiaro e scuro.
+- **Restyling 77 — Inchiostro**: nuova identità editoriale su player, pannello,
+  hub e report: titoli con grazie, superfici di carta piatte, filetti
+  d'accento al posto dei bagliori, angoli compatti. Nessuna animazione o
+  `color-mix` nuovo (compatibilità iPhone invariata). Performance: via il
+  filtro di sfondo sfocato dalle testate di player, pannello e hub e la
+  griglia di puntini fissa del player; il documento del pannello e l'indice
+  dell'hub viaggiano compressi (gzip) quando il browser li accetta. L'hub
+  rimette le aree sicure del notch nei padding del corpo. La configurazione
+  in cache si invalida sui nanosecondi e restituisce una copia; una POST con
+  JSON che non è un oggetto risponde 400 con un messaggio chiaro.
+  `tests/test_restyling77.py` controlla il layer e queste correzioni.
+- **Restyling 78 — Inchiostro, finiture**: anche attività, opzioni,
+  flashcard, mappa e controlli del player diventano piatti (filetto d'accento
+  a sinistra sulle attività, niente bagliori); tessere e frecce squadrate nel
+  pannello e nell'hub, elenchi del report con pallini d'accento. Performance:
+  tolte le animazioni infinite rimaste (icona della slide, medaglia del
+  riepilogo, pulsante di stato del pannello che ridisegnava l'ombra a ogni
+  frame). Accessibilità: terra principale (`role="main"`) su pannello e hub e
+  tasto `/` che porta alla ricerca dell'hub. `tests/test_restyling78.py`
+  controlla il layer e queste correzioni.
 - **Sicurezza del pannello e delle lezioni**: le API sono raggiungibili solo
   da localhost (le vecchie eccezioni per la classifica e per il timer di classe
   non esistono più:
