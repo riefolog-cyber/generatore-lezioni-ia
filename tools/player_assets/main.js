@@ -2846,7 +2846,7 @@ if (_btnCalmExit) _btnCalmExit.onclick = () => vaiConcentrazione(false);
     if (!t) return;
     const dx = t.clientX - x0, dy = t.clientY - y0;
     if (Date.now() - t0 > 450 || Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
-    if (dx < 0) { if (cur < LAST) go(cur + 1); }
+    if (dx < 0) { vaiAvanti(); }
     else if (!FOCUS || cur > FOCUS_STOP) go(cur - 1);
   }, { passive: true });
 })();
@@ -2992,10 +2992,22 @@ if (_bPrnt) _bPrnt.onclick = printLesson;
 const _bPrev = _safe('btnPrev');
 if (_bPrev) _bPrev.onclick = () => (lessonMode === 'exam' ? goExam(-1) : go(cur - 1));
 const _bNext = _safe('btnNext');
+// Vero se `el` si vede già dentro `box` (o nella finestra, se box manca).
+function _inVista(el, box) {
+  if (!el || !el.getBoundingClientRect) return false;
+  const r = el.getBoundingClientRect();
+  const b = box && box.getBoundingClientRect ? box.getBoundingClientRect() : null;
+  const alto = b ? Math.max(b.top, 0) : 0;
+  const basso = b ? Math.min(b.bottom, window.innerHeight || b.bottom)
+    : (window.innerHeight || document.documentElement.clientHeight || 0);
+  return r.top >= alto - 2 && r.top <= basso - 40;
+}
 // Alla fine del percorso il pulsante "Vedi risultati" deve portare al
-// riepilogo. Su iOS Safari scrollIntoView({behavior:'smooth'}) dentro un
-// contenitore overflow:auto annidato non parte: il tasto sembrava bloccato.
-// Scrolliamo direttamente #stage, con ripiego se lo scroll fluido non parte.
+// riepilogo. Su iPhone si scorre la PAGINA (il layer mobile 48 toglie lo
+// scorrimento interno di #stage, che Safari iOS si fermava prima del
+// riepilogo); sul desktop resta #stage. Si sceglie il contenitore che scorre
+// davvero e sul tattile si salta subito, perché Safari iOS ignora o ferma a
+// metà lo scorrimento fluido su un contenitore annidato.
 function vaiAlRiepilogo() {
   const stage = _btn('stage');
   const box = _btn('slide');
@@ -3004,30 +3016,58 @@ function vaiAlRiepilogo() {
     try { fin = finishPanel(); if (fin) box.appendChild(fin); } catch (e) {}
   }
   if (!fin) return;
-  if (!stage) { try { fin.scrollIntoView(); } catch (e) {} return; }
-  const top = Math.max(0, stage.scrollTop + fin.getBoundingClientRect().top
-    - stage.getBoundingClientRect().top - 10);
+  const usaStage = !!(stage && stage.scrollHeight > stage.clientHeight + 4);
+  const scroller = document.scrollingElement || document.documentElement;
+  const top = usaStage
+    ? Math.max(0, stage.scrollTop + fin.getBoundingClientRect().top
+        - stage.getBoundingClientRect().top - 10)
+    : Math.max(0, (window.pageYOffset || scroller.scrollTop || 0)
+        + fin.getBoundingClientRect().top - 10);
+  const tattile = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   let smooth = false;
-  if (typeof stage.scrollTo === 'function' && 'scrollBehavior' in document.documentElement.style) {
+  if (!tattile && !REDUCED_MOTION && 'scrollBehavior' in document.documentElement.style) {
     try {
-      stage.scrollTo({ top: top, behavior: REDUCED_MOTION ? 'auto' : 'smooth' });
-      smooth = !REDUCED_MOTION;
+      if (usaStage && typeof stage.scrollTo === 'function') {
+        stage.scrollTo({ top: top, behavior: REDUCED_MOTION ? 'auto' : 'smooth' });
+        smooth = true;
+      } else if (!usaStage && typeof window.scrollTo === 'function') {
+        window.scrollTo({ top: top, behavior: 'smooth' });
+        smooth = true;
+      }
     } catch (e) { smooth = false; }
   }
-  if (!smooth) { stage.scrollTop = top; return; }
-  // Safari annidato: se dopo mezzo secondo lo scroll non e' partito, salta
-  const start = stage.scrollTop;
+  if (!smooth) {
+    if (usaStage) stage.scrollTop = top;
+    else window.scrollTo(0, top);
+  }
+  // Rete di sicurezza: se dopo mezzo secondo il riepilogo non si vede ancora
+  // (e l'utente non ha toccato nulla), salto diretto con scrollIntoView,
+  // senza scorrimento fluido (quello sì parte su iOS).
+  let toccato = false;
+  const segna = () => { toccato = true; };
+  document.addEventListener('touchstart', segna, { passive: true, once: true });
+  document.addEventListener('wheel', segna, { passive: true, once: true });
   setTimeout(() => {
-    if (Math.abs(stage.scrollTop - start) < 2 && Math.abs(stage.scrollTop - top) > 2) {
-      stage.scrollTop = top;
+    if (toccato || _inVista(fin, usaStage ? stage : null)) return;
+    try {
+      // scrollIntoView eredita scroll-behavior:smooth dal CSS: forziamo un
+      // salto netto, affidabile anche sotto tempo virtuale di Chrome/iOS.
+      const _sb = document.documentElement.style.scrollBehavior;
+      document.documentElement.style.scrollBehavior = 'auto';
+      fin.scrollIntoView();
+      document.documentElement.style.scrollBehavior = _sb;
+    } catch (e) {
+      if (usaStage) stage.scrollTop = top;
+      else window.scrollTo(0, top);
     }
   }, 500);
 }
-if (_bNext) _bNext.onclick = () => {
+function vaiAvanti() {
   if (lessonMode === 'exam' && !examDone) { if (cur === LAST) finishExam(); else goExam(1); }
   else if (cur < LAST) go(cur + 1);
   else vaiAlRiepilogo();
-};
+}
+if (_bNext) _bNext.onclick = vaiAvanti;
 document.addEventListener('keydown', e => {
   const tag = (e.target && e.target.tagName) || '';
   const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';

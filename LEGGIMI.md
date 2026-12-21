@@ -375,6 +375,17 @@ tools/               common, report_style (livrea dei report),
   il server; rimossa la guardia morta `pin_classe` dal registro delle rotte.
   Nell'hub il tasto Invio apre la prima lezione visibile. Test:
   `tests/test_restyling79.py`.
+- **Restyling 81 — Penna**: rifinitura tipografica su tutto il player:
+  selezione d'accento, contorno di focus visibile, numeri tabulari per
+  punteggi e contatori, scorrimento fluido che rispetta la preferenza di
+  riduzione del movimento. Nessuna animazione nuova (compatibilità iPhone
+  invariata). Test: `tests/test_restyling81.py`.
+- **Fix iPhone — fine lezione**: su iPhone, arrivati all'ultima slide,
+  "Vedi risultati" poteva non portare al riepilogo. Sul telefono ora scorre
+  la pagina intera (la barra di navigazione resta in fondo) e il pulsante
+  sceglie il contenitore che scorre davvero, con salto diretto e una rete di
+  sicurezza; anche lo swipe a sinistra sull'ultima slide apre il riepilogo.
+  Test: `tests/test_restyling80.py` (prova anche in Chrome mobile).
 - **Sicurezza del pannello e delle lezioni**: le API sono raggiungibili solo
   da localhost (le vecchie eccezioni per la classifica e per il timer di classe
   non esistono più:

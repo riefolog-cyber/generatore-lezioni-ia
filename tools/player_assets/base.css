@@ -2071,3 +2071,35 @@ nav{
   #slide .quiz, #slide .scn, #slide .vf, #slide .seq, #slide .wbk, #slide .match,
   #slide .cmp, #slide .flash, #slide .classify{border-left:0}
 }
+
+/* ------------------------------------------------ 48 · iPhone fine lezione
+   Su telefono lo scorrimento passa dalla pagina intera, non più dal riquadro
+   interno #stage: con il layout a riquadro fisso (flex + height:100%) Safari
+   iOS si fermava prima del riepilogo finale e "Vedi risultati" sembrava non
+   fare nulla. Qui il corpo cresce con la slide (height:auto), #stage non
+   ritaglia più nulla e la barra di navigazione resta in fondo con sticky.
+   Il desktop con il suo scorrimento interno resta invariato. */
+@media (max-width:760px), (hover:none) and (pointer:coarse){
+  html{height:auto}
+  body{height:auto;overflow-x:hidden;overflow-x:clip}
+  main{display:block;flex:1 0 auto;min-height:0}
+  #stage{display:block;overflow:visible;padding:14px 22px 20px}
+  #stage #slide{margin:0 auto}
+  nav{position:sticky;bottom:0;z-index:10}
+}
+@media print{
+  #stage{display:block;overflow:visible;padding:0}
+  nav{position:static}
+}
+
+/* ------------------------------------------------ 81 · Penna
+   Rifinitura tipografica: selezione d'accento, contorno di focus visibile,
+   numeri tabulari per punteggi e contatori, scorrimento fluido rispettoso
+   della preferenza di riduzione del movimento. Nessuna animazione nuova. */
+::selection{background:rgba(229,86,111,.24)}
+:focus-visible{outline:2px solid var(--accent,#e5566f);outline-offset:2px}
+.num,.dot,#dots button{font-variant-numeric:tabular-nums}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{html{scroll-behavior:auto}*
+{box-shadow:none !important}}
