@@ -481,7 +481,10 @@ class _RangeHandler(_QuietHandler):
                 # aspettando dati che non arriveranno
                 self.send_error(416, "File vuoto")
                 return
-            m = re.fullmatch(r"bytes=(\d*)-(\d*)", rng.strip())
+            # al massimo 15 cifre: un numero enorme (o 5000 cifre, che int()
+            # rifiuta) non deve far esplodere la richiesta; il Range non
+            # valido ricade sul file intero come prima
+            m = re.fullmatch(r"bytes=(\d{0,15})-(\d{0,15})", rng.strip())
             if not m:
                 return super().do_GET()
             primo, secondo = m.group(1), m.group(2)
@@ -668,6 +671,21 @@ def hub_csp(html_text):
             "form-action 'self'; frame-ancestors 'none'")
 
 
+@functools.lru_cache(maxsize=8)
+def _hub_payload(html_text):
+    """(corpo, gzip, csp) dell'indice: calcolati una volta per documento.
+
+    Fino al giro 78 l'HTML dell'hub veniva ricompresso (e la CSP ricalcolata)
+    a ogni caricamento della pagina. Il documento e' stabile per tutta la
+    sessione, quindi il risultato resta in cache; la chiave e' il testo
+    stesso, che cambia se l'hub cambia.
+    """
+    body = html_text.encode("utf-8")
+    compresso = gzip.compress(body, 6, mtime=0)
+    gz = compresso if len(compresso) < len(body) else None
+    return body, gz, hub_csp(html_text)
+
+
 def _titolo_lezione(p):
     """Titolo leggibile per l'hub (unico punto: common.lesson_titolo, prima
     duplicato qui e in rigenera_player.py con esiti diversi sugli slug)."""
@@ -765,7 +783,9 @@ def _hub_page():
             "if(none)none.hidden=!(cards.length&&!vis);"
             "if(cnt)cnt.textContent=cards.length?(vis+' di '+cards.length+' lezioni'):'';});"
             "q.addEventListener('keydown',function(e){if(e.key==='Escape'&&q.value){"
-            "q.value='';q.dispatchEvent(new Event('input'));}});"
+            "q.value='';q.dispatchEvent(new Event('input'));}"
+            "if(e.key==='Enter'){var v2=document.querySelector('.grid .card:not([hidden])');"
+            "if(v2){e.preventDefault();v2.click();}}});"
             "document.addEventListener('keydown',function(e){"
             "if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&document.activeElement!==q){"
             "e.preventDefault();q.focus();}});</script>"
@@ -804,18 +824,17 @@ class _HubBaseHandler(_QuietHandler):
             return False
 
     def _write_hub(self):
-        body = self.hub_html.encode("utf-8")
+        # corpo, gzip e CSP arrivano dalla cache per documento (_hub_payload):
+        # l'hub non viene ricompresso a ogni caricamento
+        body, compresso, csp = _hub_payload(self.hub_html)
         # CSP a hash: l'indice ha script e stile inline, l'hash esatto evita
         # di concedere 'unsafe-inline' a tutta la pagina
-        self._csp_override = hub_csp(self.hub_html)
-        # il foglio dell'hub e' inline nel documento: compresso quando il
-        # client accetta gzip (stesso risparmio dei file statici)
+        self._csp_override = csp
         try:
             accetta_gzip = "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
         except Exception:  # noqa: BLE001
             accetta_gzip = False
-        compresso = gzip.compress(body, 6, mtime=0) if accetta_gzip else None
-        if compresso is not None and len(compresso) < len(body):
+        if accetta_gzip and compresso is not None:
             payload = compresso
         else:
             payload, compresso = body, None

@@ -365,6 +365,16 @@ tools/               common, report_style (livrea dei report),
   frame). Accessibilità: terra principale (`role="main"`) su pannello e hub e
   tasto `/` che porta alla ricerca dell'hub. `tests/test_restyling78.py`
   controlla il layer e queste correzioni.
+- **Restyling 79 — Inchiostro sulle ultime superfici**: stessa livrea
+  editoriale (titoli con grazie, bottoni piatti d'accento, angoli compatti)
+  anche nelle stampe del player (report studente e versione stampabile),
+  nel ripiego iPhone degli HTML singoli, nelle pagine di errore di player e
+  ZIP e nella GUI classica tkinter ("Genera" è il bottone d'accento).
+  Performance: documento del pannello e indice dell'hub compressi una volta
+  sola e riusati dalla cache; un Range HTTP con cifre enormi non blocca più
+  il server; rimossa la guardia morta `pin_classe` dal registro delle rotte.
+  Nell'hub il tasto Invio apre la prima lezione visibile. Test:
+  `tests/test_restyling79.py`.
 - **Sicurezza del pannello e delle lezioni**: le API sono raggiungibili solo
   da localhost (le vecchie eccezioni per la classifica e per il timer di classe
   non esistono più:

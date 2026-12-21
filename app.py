@@ -21,6 +21,31 @@ from tkinter import filedialog, messagebox
 
 BASE = Path(__file__).resolve().parent
 
+# livrea Inchiostro (giro 79): stessi colori del pannello web, senza ombre
+# ne' angoli tondi; i bottoni sono piatti e "Genera" e' quello d'accento.
+BG = "#0d1628"
+CARD = "#131e33"
+HAIR = "#25355a"
+INK = "#eef3ff"
+INK2 = "#9db0d0"
+ACCENT = "#e5566f"
+ACCENT_INK = "#fff7f4"
+LOG_BG = "#0a1120"
+FONT_UI = ("Segoe UI", 10)
+FONT_HEAD = ("Segoe UI", 10, "bold")
+FONT_DISPLAY = ("Georgia", 15, "bold")
+_LB = dict(bg=BG, fg=INK, selectbackground=ACCENT, selectforeground=ACCENT_INK,
+           highlightthickness=1, highlightbackground=HAIR, highlightcolor=ACCENT,
+           relief="flat", bd=0, activestyle="none")
+_BTN = dict(bg=CARD, fg=INK, activebackground="#1d2d4d", activeforeground=INK,
+            relief="flat", bd=0, highlightthickness=0, padx=10, pady=6,
+            cursor="hand2", font=FONT_UI)
+_BTN_ACCENT = dict(_BTN, bg=ACCENT, activebackground="#c9455e",
+                   fg=ACCENT_INK, activeforeground=ACCENT_INK)
+_ENTRY = dict(bg=CARD, fg=INK, insertbackground=INK, relief="flat", bd=0,
+              highlightthickness=1, highlightbackground=HAIR,
+              highlightcolor=ACCENT, font=FONT_UI)
+
 
 def docx_files():
     return sorted(p.name for p in BASE.glob("*.docx"))
@@ -59,27 +84,44 @@ class App:
         ):
             root.option_add(_opt, _val)
 
-        Label(root, text="1. Documento Word (.docx)").pack(anchor="w", padx=8)
-        self.lb_docx = Listbox(root, selectmode=SINGLE, height=4)
-        self.lb_docx.pack(fill="x", padx=8)
+        head = tk.Frame(root, bg=BG)
+        head.pack(fill="x", padx=10, pady=(10, 6))
+        Label(head, text="Generatore lezioni", font=FONT_DISPLAY, bg=BG,
+              fg=INK).pack(anchor="w")
+        Label(head, text="GUI classica · il pannello web (python panel.py) ha più funzioni",
+              font=FONT_UI, bg=BG, fg=INK2).pack(anchor="w")
 
-        Label(root, text="2. Lezioni generate (*_lesson)").pack(anchor="w", padx=8)
-        self.lb_lessons = Listbox(root, selectmode=SINGLE, height=4)
-        self.lb_lessons.pack(fill="x", padx=8)
+        Label(root, text="1. Documento Word (.docx)", font=FONT_HEAD, bg=BG,
+              fg=INK2).pack(anchor="w", padx=10, pady=(4, 2))
+        self.lb_docx = Listbox(root, selectmode=SINGLE, height=4, **_LB)
+        self.lb_docx.pack(fill="x", padx=10)
 
-        Label(root, text="3. Oppure genera da un link (sito web o video YouTube)").pack(anchor="w", padx=8)
-        url_row = tk.Frame(root)
-        url_row.pack(fill="x", padx=8)
+        Label(root, text="2. Lezioni generate (*_lesson)", font=FONT_HEAD, bg=BG,
+              fg=INK2).pack(anchor="w", padx=10, pady=(8, 2))
+        self.lb_lessons = Listbox(root, selectmode=SINGLE, height=4, **_LB)
+        self.lb_lessons.pack(fill="x", padx=10)
+
+        Label(root, text="3. Oppure genera da un link (sito web o video YouTube)",
+              font=FONT_HEAD, bg=BG, fg=INK2).pack(anchor="w", padx=10, pady=(8, 2))
+        url_row = tk.Frame(root, bg=BG)
+        url_row.pack(fill="x", padx=10)
         self.url_var = tk.StringVar()
-        tk.Entry(url_row, textvariable=self.url_var).pack(side="left", fill="x", expand=True, padx=(0, 4))
-        tk.Button(url_row, text="Genera da link", command=self.do_build_url).pack(side="left")
+        tk.Entry(url_row, textvariable=self.url_var, **_ENTRY).pack(
+            side="left", fill="x", expand=True, padx=(0, 4), ipady=4)
+        tk.Button(url_row, text="Genera da link", command=self.do_build_url,
+                  **_BTN).pack(side="left")
 
         self.force = BooleanVar(value=False)
         Checkbutton(root, text="Rigenera anche se esiste già (--force)",
-                    variable=self.force).pack(anchor="w", padx=8)
+                    variable=self.force, bg=BG, fg=INK, activebackground=BG,
+                    activeforeground=INK, selectcolor=CARD,
+                    highlightthickness=0).pack(anchor="w", padx=8, pady=(4, 0))
 
-        self.out = Text(root, height=16, state="normal")
-        self.out.pack(fill="both", expand=True, padx=8, pady=8)
+        self.out = Text(root, height=16, state="normal", bg=LOG_BG, fg="#d7e0f1",
+                        insertbackground=INK, relief="flat", bd=0,
+                        highlightthickness=1, highlightbackground=HAIR,
+                        padx=10, pady=8)
+        self.out.pack(fill="both", expand=True, padx=10, pady=(4, 10))
 
         self._build_bar()
 
@@ -90,8 +132,8 @@ class App:
 
     # ------------------------------------------------------------ UI
     def _build_bar(self):
-        bar = tk.Frame(self.root)
-        bar.pack(fill="x", padx=8)
+        bar = tk.Frame(self.root, bg=BG)
+        bar.pack(fill="x", padx=10)
         entries = [
             ("Verifica ambiente", "check", self.do_check),
             ("Anteprima", "preview", self.do_preview),
@@ -102,8 +144,9 @@ class App:
             ("Aggiorna", "refresh", self.do_refresh),
         ]
         for txt, key, fn in entries:
-            b = Button(bar, text=txt, command=fn)
-            b.pack(side="left", padx=2, pady=4)
+            b = Button(bar, text=txt, command=fn,
+                       **(_BTN_ACCENT if key == "build" else _BTN))
+            b.pack(side="left", padx=(0, 4), pady=4)
             self.actions[key] = b
 
     def put(self, text):

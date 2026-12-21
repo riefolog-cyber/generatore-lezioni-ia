@@ -5,10 +5,10 @@ const $ = s => document.querySelector(s);
 // mancano: senza guardie il player resta una pagina bianca con pochi tasti.
 const _btn = id => document.getElementById(id);
 if (!_btn('slide') || !_btn('dots')) {
-  document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif">'
-    + '<h2>⚠ Pagina non aggiornata</h2><p>Il browser ha caricato una vecchia '
-    + 'versione dalla cache.</p>'
-    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;cursor:pointer">'
+  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui,sans-serif;color:#eef3ff;background:#0d1628;min-height:100vh;box-sizing:border-box">'
+    + '<h2 style="font-family:Georgia,serif;border-bottom:2px solid #e5566f;padding-bottom:10px">⚠ Pagina non aggiornata</h2>'
+    + '<p>Il browser ha caricato una vecchia versione dalla cache.</p>'
+    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer;background:#e5566f;color:#fff;border:0;border-radius:8px">'
     + '🔄 Ricarica la pagina</button></div>';
   throw new Error('index.html obsoleto: ricaricare la pagina');
 }
@@ -20,10 +20,10 @@ function _safe(id) {
 const data = window.LESSON_DATA || { titolo: 'Lezione', slides: [] };
 const slides = data.slides;
 if (!slides.length) {
-  document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif">'
-    + '<h2>⚠ Dati della lezione non trovati</h2><p>Il file lesson-data.js è '
-    + 'assente o non valido: rigenera la lezione.</p>'
-    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;cursor:pointer">'
+  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui,sans-serif;color:#eef3ff;background:#0d1628;min-height:100vh;box-sizing:border-box">'
+    + '<h2 style="font-family:Georgia,serif;border-bottom:2px solid #e5566f;padding-bottom:10px">⚠ Dati della lezione non trovati</h2>'
+    + '<p>Il file lesson-data.js è assente o non valido: rigenera la lezione.</p>'
+    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer;background:#e5566f;color:#fff;border:0;border-radius:8px">'
     + '🔄 Ricarica la pagina</button></div>';
   throw new Error('lesson-data.js vuoto o non valido');
 }
@@ -1104,11 +1104,13 @@ function exportReport(kind) {
     w.document.write('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">'
       + '<meta name="viewport" content="width=device-width, initial-scale=1">'
       + '<title>Report - ' + escHtml(R.studente) + '</title><style>'
-      + 'body{font-family:Segoe UI,sans-serif;padding:28px;color:#111}'
-      + 'h1{font-size:20px}table{border-collapse:collapse;width:100%;margin-top:12px}'
-      + 'td,th{border:1px solid #ccc;padding:7px 10px;font-size:13px;text-align:left}'
-      + 'th{background:#f3f3f3}'
-      + '.noprint button{background:#e5566f;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer}'
+      + 'body{font-family:"Segoe UI",system-ui,sans-serif;padding:28px;color:#17233b}'
+      + 'h1{font-family:Georgia,serif;font-size:24px;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid #e5566f}'
+      + 'table{border-collapse:collapse;width:100%;margin-top:12px}'
+      + 'td,th{border:1px solid #d7d7de;padding:7px 10px;font-size:13px;text-align:left}'
+      + 'th{background:#faf1f3;color:#7d2233;border-bottom:2px solid #e5566f}'
+      + 'tbody tr:nth-child(even){background:#fbf8f9}'
+      + '.noprint button{background:#e5566f;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:none}'
       + '@media print{.noprint{display:none}}'
       + '</style></head><body>'
       + '<h1>Report lezione - ' + escHtml(R.lezione) + '</h1>'
@@ -2970,14 +2972,15 @@ function printLesson() {
   w.document.write('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width, initial-scale=1">'
     + '<title>' + escTitle + ' — versione stampabile</title><style>'
-    + 'body{font-family:Segoe UI,system-ui,sans-serif;padding:34px 30px;color:#17233b;max-width:820px;margin:auto;line-height:1.55}'
-    + 'h1{font-size:24px;letter-spacing:-.02em;border-bottom:3px solid #e5566f;padding-bottom:10px}'
-    + 'h2{font-size:17px;margin:20px 0 6px;border-left:4px solid #e5566f;padding-left:10px}'
-    + 'h3{font-size:15px}h4{font-size:14px}.sl{page-break-inside:avoid;margin-bottom:12px}'
-    + '.call{display:inline-block;font-size:11px;color:#c22e4a;font-weight:700;text-transform:uppercase;letter-spacing:.08em;border:1px solid #f3b8c4;background:#fdf0f3;border-radius:999px;padding:3px 10px;margin-bottom:6px}'
+    + 'body{font-family:"Segoe UI",system-ui,sans-serif;padding:34px 30px;color:#17233b;max-width:820px;margin:auto;line-height:1.55}'
+    + 'h1,h2,h3,h4{font-family:Georgia,"Times New Roman",serif;font-weight:700}'
+    + 'h1{font-size:28px;letter-spacing:0;border-bottom:2px solid #e5566f;padding-bottom:10px}'
+    + 'h2{font-size:18px;margin:22px 0 6px;border-left:3px solid #e5566f;padding-left:10px}'
+    + 'h3{font-size:16px}h4{font-size:15px}.sl{page-break-inside:avoid;margin-bottom:12px}'
+    + '.call{display:inline-block;font-size:11px;color:#c22e4a;font-weight:700;text-transform:uppercase;letter-spacing:.08em;border:1px solid #f3b8c4;background:#fdf0f3;border-radius:4px;padding:3px 9px;margin-bottom:6px}'
     + 'blockquote{border-left:3px solid #e5566f;margin:8px 0;padding:6px 14px;color:#3c4a66;font-style:italic;background:#fdf6f2}'
-    + 'td,th,li,p{font-size:13.5px;line-height:1.55}img{max-width:100%;border-radius:10px}'
-    + '.noprint button{background:linear-gradient(135deg,#e5566f,#ff8a3d);color:#fff;border:none;border-radius:10px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer}'
+    + 'td,th,li,p{font-size:13.5px;line-height:1.55}img{max-width:100%;border-radius:6px}'
+    + '.noprint button{background:#e5566f;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:none}'
     + '@media print{.noprint{display:none}body{padding:0}}'
     + '</style></head><body><h1>' + escTitle + '</h1>' + body
     + '<p class="noprint"><button onclick="window.print()">Stampa / Salva come PDF</button></p>'

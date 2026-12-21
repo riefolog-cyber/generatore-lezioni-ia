@@ -19,8 +19,8 @@ Le guardie non sono un dettaglio estetico, sono il contratto di sicurezza:
 
   - `localhost`     l'endpoint è riservato a chi è già sul PC del docente.
                     E' il default di quasi tutte le API.
-  - `pin_classe` / `pubblica` esistono solo come valori riconosciuti dal
-    registro: nessuna rotta attuale li usa (classifica e timer rimossi).
+  - `pubblica` esiste solo come valore riconosciuto dal registro: nessuna
+    rotta attuale lo usa (classifica e timer rimossi).
 
 La tabella è l'unica fonte di verità: `panel.py` la interroga e, se un path
 risulta sconosciuto, il test `test_panel_routes.py` lo segnala.
@@ -29,7 +29,6 @@ from __future__ import annotations
 
 # ------------------------------------------------------------------ guardie
 LOCALHOST = "localhost"      # solo dal PC del docente (loopback)
-PIN_CLASSE = "pin_classe"    # anche dalla rete, ma solo con PIN docente
 PUBBLICA = "pubblica"        # raggiungibile da chiunque sulla rete
 
 
@@ -119,5 +118,5 @@ def declared(method):
     return set(GET_ROUTES if method == "GET" else POST_ROUTES)
 
 
-__all__ = ["Route", "GET_ROUTES", "POST_ROUTES", "LOCALHOST", "PIN_CLASSE",
+__all__ = ["Route", "GET_ROUTES", "POST_ROUTES", "LOCALHOST",
            "PUBBLICA", "lookup", "declared"]

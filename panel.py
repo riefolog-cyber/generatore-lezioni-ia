@@ -770,6 +770,19 @@ def _host_ok(handler):
 
 
 # ------------------------------------------------------------------ handler
+@functools.lru_cache(maxsize=8)
+def _gz_doc(body):
+    """Byte gzip di un documento HTML, riusati finche' il testo non cambia.
+
+    Il documento del pannello e' identico a ogni caricamento: ricomprimerlo
+    a ogni richiesta (120 KB di HTML, CSS e JS) era lavoro ripetuto a vuoto.
+    La chiave e' il contenuto, quindi HTML/CSS/JS cambiati non riusano byte
+    vecchi. Ritorna None se il gzip non conviene (testo gia' piccolo).
+    """
+    compresso = gzip.compress(body, 6, mtime=0)
+    return compresso if len(compresso) < len(body) else None
+
+
 class PanelHandler(_RangeHandler):
     """Serve: pannello + API (solo localhost) + lezioni (tutti, whitelist)."""
 
@@ -1474,11 +1487,8 @@ class PanelHandler(_RangeHandler):
             accetta_gzip = "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
         except Exception:  # noqa: BLE001 - handler finto dei test
             accetta_gzip = False
-        compresso = gzip.compress(body, 6, mtime=0) if accetta_gzip else None
-        if compresso is not None and len(compresso) < len(body):
-            payload = compresso
-        else:
-            payload, compresso = body, None
+        compresso = _gz_doc(body) if accetta_gzip else None
+        payload = compresso if compresso is not None else body
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
