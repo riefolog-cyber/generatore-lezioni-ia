@@ -324,10 +324,26 @@ def _invalidate_lessons_cache():
         _LESSON_INFO_CACHE.clear()
 
 
+_FLOG_MAX_BYTES = 1 * 1024 * 1024
+
+
 def _flog(txt):
-    """Log persistente su file (diagnosi errori API anche dopo il riavvio)."""
+    """Log persistente su file (diagnosi errori API anche dopo il riavvio).
+
+    Rotazione semplice: se il file supera il tetto, si tiene solo la coda,
+    così non cresce senza limite su installazioni di lunga durata.
+    """
+    path = BASE / "panel_errors.log"
     try:
-        with open(BASE / "panel_errors.log", "a", encoding="utf-8") as f:
+        if path.exists():
+            try:
+                if path.stat().st_size > _FLOG_MAX_BYTES:
+                    data = path.read_text(encoding="utf-8", errors="replace")
+                    tail = "\n".join(data.splitlines()[-1000:]) + "\n"
+                    path.write_text(tail, encoding="utf-8")
+            except OSError:
+                pass
+        with open(path, "a", encoding="utf-8") as f:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S") + " | " + str(txt).rstrip() + "\n")
     except OSError as e:
         # se disco pieno, almeno log su stderr
@@ -523,14 +539,14 @@ def _lesson_for(filename):
 # I materiali generabili sono SOLO quelli caricati dal pannello in questa
 # sessione (drag&drop / Sfoglia). I file già presenti su disco non compaiono.
 UPLOADED = {}
+_UPLOADS_LOCK = threading.Lock()
 
 
 def _materials():
+    with _UPLOADS_LOCK:
+        names = sorted(list(UPLOADED.keys()))
     out = []
-    # snapshot della lista: `_register_upload` e `_resolve_source` inseriscono
-    # in UPLOADED da altri thread mentre iteriamo (prima: RuntimeError
-    # "dictionary changed size during iteration")
-    for name in sorted(list(UPLOADED.keys())):
+    for name in names:
         p = BASE / name
         try:
             st = p.stat()          # una sola stat(), non due
@@ -546,7 +562,8 @@ def _materials():
 
 
 def _register_upload(name):
-    UPLOADED[Path(name).name] = {"t": time.time()}
+    with _UPLOADS_LOCK:
+        UPLOADED[Path(name).name] = {"t": time.time()}
 
 
 def _deps():
@@ -617,6 +634,7 @@ def _single_files():
 
 
 _LESSON_INFO_CACHE = {}   # name -> (mtime_max, info)
+_LESSON_INFO_CACHE_LOCK = threading.Lock()
 
 
 def _tree_mtime(d):
@@ -657,9 +675,10 @@ def _lesson_details(name):
     """
     d = BASE / name
     stamp = _tree_mtime(d)
-    hit = _LESSON_INFO_CACHE.get(name)
-    if hit and hit[0] == stamp:
-        return hit[1]
+    with _LESSON_INFO_CACHE_LOCK:
+        hit = _LESSON_INFO_CACHE.get(name)
+        if hit and hit[0] == stamp:
+            return hit[1]
     try:
         from tools.lesson_admin import lesson_info
         info = lesson_info(BASE, name)
@@ -667,7 +686,8 @@ def _lesson_details(name):
         info = {"name": name, "title": name.replace("_lesson", ""),
                 "size": 0, "duration": 0, "modified": 0,
                 "incompleta": not (d / "lesson-data.js").is_file()}
-    _LESSON_INFO_CACHE[name] = (stamp, info)
+    with _LESSON_INFO_CACHE_LOCK:
+        _LESSON_INFO_CACHE[name] = (stamp, info)
     return info
 
 
@@ -1116,7 +1136,8 @@ class PanelHandler(_RangeHandler):
         p = (BASE / name).resolve()
         if p.parent != BASE or not p.is_file() or p.suffix.lower() not in SUPPORTED_EXT:
             raise ValueError(f"Materiale non valido: {src}")
-        UPLOADED.setdefault(name, {"t": time.time()})
+        with _UPLOADS_LOCK:
+            UPLOADED.setdefault(name, {"t": time.time()})
         return str(p)
 
     def _parse_build(self):

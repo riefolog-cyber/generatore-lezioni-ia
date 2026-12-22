@@ -401,6 +401,11 @@ tools/               common, report_style (livrea dei report),
   Anche `avvia_qui.py` dello ZIP rifiuta le POST (405) e non elenca le
   cartelle. Follow-up: "Copia link" avvisa se il link è localhost (vale solo
   su quel PC). Test: `tests/test_restyling84.py`.
+- **Restyling 85 — Review**: `UPLOADED` e la cache delle info lezioni del
+  pannello sono protetti da lock (una sola scrittura/lettura alla volta);
+  `_resolve_source` registra il materiale sotto lock. `panel_errors.log`
+  ruota quando supera 1 MB (si tiene la coda). Test:
+  `tests/test_restyling85.py`.
 - **Fix iPhone — fine lezione**: su iPhone, arrivati all'ultima slide,
   "Vedi risultati" poteva non portare al riepilogo. Sul telefono ora scorre
   la pagina intera (la barra di navigazione resta in fondo) e il pulsante
