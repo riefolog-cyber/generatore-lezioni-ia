@@ -452,3 +452,12 @@ h1{font-family:var(--font-display);font-size:29px;letter-spacing:0}
 @media print{
   .grid .card::after{display:none!important}
 }
+
+/* ---- restyling 82 — Carta ---------------------------------------------- */
+html{font-kerning:normal;text-rendering:optimizeLegibility}
+@media (prefers-contrast:more){
+  .grid .card{border-color:var(--ink2)}
+}
+@media print{
+  a{color:inherit!important;text-decoration:underline}
+}

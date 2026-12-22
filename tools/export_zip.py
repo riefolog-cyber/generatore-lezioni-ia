@@ -193,7 +193,9 @@ def export(lesson_name=None):
     with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
         top = lesson_name
         for f in sorted(src.rglob('*')):
-            if f.is_file():
+            # un collegamento simbolico dentro la lezione non deve portare
+            # nello ZIP file esterni alla cartella
+            if f.is_file() and not f.is_symlink():
                 z.write(f, f'{top}/{f.relative_to(src).as_posix()}')
         # launcher autocontenuti dentro la stessa cartella lezione
         z.writestr(f'{top}/avvia_qui.py', AVVIA_PY)

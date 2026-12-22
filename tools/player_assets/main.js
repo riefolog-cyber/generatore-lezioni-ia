@@ -2574,6 +2574,18 @@ try {
   });
 })();
 
+// Torna alla pagina iniziale (hub delle lezioni o pannello) quando la lezione
+// è servita via HTTP dentro una sottocartella. Nel file singolo e nello ZIP
+// (index.html nella radice) il pulsante resta nascosto.
+(function homeLink() {
+  const b = _btn('btnHome');
+  if (!b) return;
+  if (!/^https?:$/.test(location.protocol)) return;
+  if (location.pathname.split('/').filter(Boolean).length < 2) return;
+  b.hidden = false;
+  b.onclick = () => { location.href = '/'; };
+})();
+
 // ------------------------------------------------- schermo intero
 // Sul telefono la lezione si legge meglio a tutto schermo: via i bordi del
 // browser e lo schermo diventa tutto attivita'.

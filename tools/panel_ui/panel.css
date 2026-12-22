@@ -987,3 +987,12 @@ details.adv{border-radius:10px;background:var(--card2)}
     border-color:#ddd!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
   }
 }
+
+/* ---- 30 · restyling 82 — Carta ----------------------------------------- */
+html{font-kerning:normal;text-rendering:optimizeLegibility;scrollbar-width:thin;scrollbar-color:var(--hair2) transparent}
+@media (prefers-contrast:more){
+  body .card,#lessons .row,#materials .row,#singles .row,#archived .row,.bigbtn{border-color:var(--ink2)}
+}
+@media print{
+  a{color:inherit!important;text-decoration:underline}
+}

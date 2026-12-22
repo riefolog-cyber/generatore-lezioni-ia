@@ -2103,3 +2103,19 @@ html{scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @media print{html{scroll-behavior:auto}*
 {box-shadow:none !important}}
+
+/* ------------------------------------------------ 82 · Carta
+   Finitura di carta: crenatura tipografica, comandi tattili piu' comodi,
+   bordi rinforzati per chi chiede piu' contrasto e collegamenti leggibili
+   in stampa. Nessun token nuovo e nessuna animazione nuova. */
+html{font-kerning:normal;text-rendering:optimizeLegibility}
+#slide a,.sumcard a{text-underline-offset:2px}
+@media (pointer:coarse){
+  nav button,#btnCalmExit{min-height:44px}
+}
+@media (prefers-contrast:more){
+  .opt,.vfcard,.seqchip,.wbkitem,.clzone,.fcface,.sumcard{border-color:var(--ink2)}
+}
+@media print{
+  #slide a,.sumcard a{color:inherit!important;text-decoration:underline}
+}

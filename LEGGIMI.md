@@ -380,6 +380,14 @@ tools/               common, report_style (livrea dei report),
   punteggi e contatori, scorrimento fluido che rispetta la preferenza di
   riduzione del movimento. Nessuna animazione nuova (compatibilità iPhone
   invariata). Test: `tests/test_restyling81.py`.
+- **Restyling 82 — Carta**: crenatura tipografica e comandi tattili più
+  comodi sul player, bordi rinforzati quando il sistema chiede più contrasto,
+  collegamenti leggibili in stampa su player, pannello, hub e report. Review:
+  l'hub legge una sola volta la data di ogni lezione; i collegamenti
+  simbolici non fanno più uscire dalla cartella servita né finiscono nello
+  ZIP. Follow-up: dalla lezione servita via HTTP il menu offre "Pagina
+  iniziale" per tornare all'elenco delle lezioni o al pannello. Test:
+  `tests/test_restyling82.py`.
 - **Fix iPhone — fine lezione**: su iPhone, arrivati all'ultima slide,
   "Vedi risultati" poteva non portare al riepilogo. Sul telefono ora scorre
   la pagina intera (la barra di navigazione resta in fondo) e il pulsante

@@ -37,6 +37,7 @@ import os
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import threading
@@ -626,7 +627,7 @@ def _tree_mtime(d):
                         st = e.stat(follow_symlinks=False)
                         if st.st_mtime > mx:
                             mx = st.st_mtime
-                        if e.is_dir(follow_symlinks=False):
+                        if stat.S_ISDIR(st.st_mode):
                             stack.append(e.path)
                     except OSError:
                         pass

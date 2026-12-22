@@ -443,6 +443,24 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
             path = os.path.join(path, "index.html")
         return path if os.path.isfile(path) else None
 
+    def translate_path(self, path):
+        """Blocca anche l'uscita dalla radice tramite collegamenti simbolici.
+
+        SimpleHTTPRequestHandler normalizza '..' ma segue i link: un file
+        "assets/x.mp3" che punta fuori dalla cartella verrebbe servito.
+        Un percorso che risolve fuori dalla radice diventa un file
+        inesistente (404).
+        """
+        p = super().translate_path(path)
+        try:
+            radice = os.path.normcase(os.path.realpath(self.directory))
+            reale = os.path.normcase(os.path.realpath(p))
+        except OSError:
+            return p
+        if reale != radice and not reale.startswith(os.path.join(radice, "")):
+            return os.path.join(self.directory, "__fuori_radice__")
+        return p
+
 
 class _RangeHandler(_QuietHandler):
     """Serve i file MP3 con supporto Range (richieste parziali): senza, alcuni
@@ -703,11 +721,16 @@ def _hub_page():
     # le piu' recenti in cima: chi apre l'hub in classe cerca l'ultima lezione,
     # non una in ordine alfabetico. L'ordinamento e' solo di presentazione:
     # list_lessons()/list_lesson_dirs() restano stabili per API e pannello.
+    recenti = {}
     def _recente(p):
+        if p in recenti:
+            return recenti[p]
         try:
-            return (p / "index.html").stat().st_mtime
+            ts = (p / "index.html").stat().st_mtime
         except OSError:
-            return 0
+            ts = 0
+        recenti[p] = ts
+        return ts
     lessons.sort(key=_recente, reverse=True)
     parti = []
     for l in lessons:

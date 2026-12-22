@@ -311,6 +311,15 @@ h2 + p{margin-top:0}
 @media print{
   li::marker{color:#111}
 }
+
+/* ---- restyling 82 — Carta ----------------------------------------------- */
+html{font-kerning:normal;text-rendering:optimizeLegibility}
+@media (prefers-contrast:more){
+  .stat,.note,.tablewrap{border-color:var(--ink2)}
+}
+@media print{
+  a{color:inherit!important;text-decoration:underline}
+}
 """
 
 BRAND_MARK = (
