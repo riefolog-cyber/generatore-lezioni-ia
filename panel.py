@@ -1375,6 +1375,7 @@ class PanelHandler(_RangeHandler):
                         break
                 slides.append({"index": i, "title": s.get("title", ""),
                                "narration": s.get("narration", ""),
+                               "note": s.get("note", ""),
                                "duration": s.get("duration", 0),
                                "quiz": q})
             self._json({"lesson": lesson.name, "titolo": payload.get("titolo"),
@@ -1406,6 +1407,8 @@ class PanelHandler(_RangeHandler):
             if "narration" in clean and clean["narration"] != s.get("narration"):
                 s["narration"] = clean["narration"]
                 narration_changed = True
+            if "note" in clean:
+                s["note"] = clean["note"]
             if "quiz" in clean:
                 for b in s.get("blocks", []):
                     if "quiz" in b:

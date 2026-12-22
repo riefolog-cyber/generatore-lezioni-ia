@@ -406,6 +406,14 @@ tools/               common, report_style (livrea dei report),
   `_resolve_source` registra il materiale sotto lock. `panel_errors.log`
   ruota quando supera 1 MB (si tiene la coda). Test:
   `tests/test_restyling85.py`.
+- **Restyling 86 — Review**: i globali di `sources.py` (`_OCR_LINGUE`,
+  `_WHISPER_MODEL`/`_WHISPER_BACKEND`, `_TRANSCRIBE_PROGRESS`) sono protetti
+  da lock: una sola esecuzione di Tesseract alla volta e niente scritture
+  sovrapposte da job paralleli. Test: `tests/test_restyling86.py`.
+- **Follow-up — Note docente per slide**: nel pannello, nell'editor delle
+  slide, c'è ora un campo "Note private del docente" (max 2000 caratteri)
+  salvato nella lezione (campo `note` in `lesson-data.js`) e non mostrato
+  agli studenti. Validato in `new_lesson.validate_slide_edit`.
 - **Fix iPhone — fine lezione**: su iPhone, arrivati all'ultima slide,
   "Vedi risultati" poteva non portare al riepilogo. Sul telefono ora scorre
   la pagina intera (la barra di navigazione resta in fondo) e il pulsante

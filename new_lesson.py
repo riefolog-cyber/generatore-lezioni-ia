@@ -2790,8 +2790,8 @@ def dumps_js(data):
 
 
 def validate_slide_edit(index, patch):
-    """Valida una patch {title?, narration?, quiz?} per la slide index.
-    Ritorna dict pulito {title?, narration?, quiz?} o solleva ValueError."""
+    """Valida una patch {title?, narration?, quiz?, note?} per la slide index.
+    Ritorna dict pulito {title?, narration?, quiz?, note?} o solleva ValueError."""
     clean = {}
     if "title" in patch:
         t = str(patch["title"] or "").strip()[:200]
@@ -2805,6 +2805,12 @@ def validate_slide_edit(index, patch):
         if len(n) > 3000:
             raise ValueError("Narrazione troppo lunga (max 3000 caratteri)")
         clean["narration"] = n
+    if "note" in patch:
+        # note private del docente: non mostrate agli studenti, solo nel pannello
+        nt = str(patch["note"] or "").strip()
+        if len(nt) > 2000:
+            raise ValueError("Nota troppo lunga (max 2000 caratteri)")
+        clean["note"] = nt
     if "quiz" in patch:
         q = patch["quiz"]
         if q is None:

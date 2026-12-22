@@ -40,6 +40,7 @@ _WHISPER_MODELS_LOCK = threading.Lock()
 _WHISPER_CACHE_DIR = Path(__file__).resolve().parent.parent / ".whisper_cache"
 _TRANSCRIBE_CANCEL = threading.Event()
 _TRANSCRIBE_PROGRESS = None
+_TRANSCRIBE_PROGRESS_LOCK = threading.Lock()
 
 # Messaggio unico quando nessun backend di trascrizione e disponibile: su x64 si
 # risolve con faster-whisper, su ARM serve whisper.cpp (vedi tools/whisper_cpp.py).
@@ -60,7 +61,8 @@ def begin_transcription():
 
 def set_transcription_progress(callback):
     global _TRANSCRIBE_PROGRESS
-    _TRANSCRIBE_PROGRESS = callback
+    with _TRANSCRIBE_PROGRESS_LOCK:
+        _TRANSCRIBE_PROGRESS = callback
 
 
 def cancel_transcription():
@@ -282,14 +284,14 @@ def _load_whisper_model(name, duration=0.0):
             cpu_threads=max(1, min(8, os.cpu_count() or 1)))
         with _WHISPER_MODELS_LOCK:
             _WHISPER_MODELS[name] = (model, "faster-whisper")
-        _WHISPER_MODEL, _WHISPER_BACKEND = model, "faster-whisper"
+            _WHISPER_MODEL, _WHISPER_BACKEND = model, "faster-whisper"
         return model
     if importlib.util.find_spec("whisper") is not None:
         import whisper
         model = whisper.load_model(name)
         with _WHISPER_MODELS_LOCK:
             _WHISPER_MODELS[name] = (model, "whisper")
-        _WHISPER_MODEL, _WHISPER_BACKEND = model, "whisper"
+            _WHISPER_MODEL, _WHISPER_BACKEND = model, "whisper"
         return model
     # Windows ARM: whisper.cpp, binario nativo (NEON, build anche per Adreno).
     try:
@@ -303,7 +305,7 @@ def _load_whisper_model(name, duration=0.0):
         cancel=_TRANSCRIBE_CANCEL, duration=duration)
     with _WHISPER_MODELS_LOCK:
         _WHISPER_MODELS[name] = (model, "whisper-cpp")
-    _WHISPER_MODEL, _WHISPER_BACKEND = model, "whisper-cpp"
+        _WHISPER_MODEL, _WHISPER_BACKEND = model, "whisper-cpp"
     return model
 
 
@@ -844,19 +846,21 @@ def _scegli_lingue_ocr(disponibili):
 
 
 _OCR_LINGUE = None
+_OCR_LINGUE_LOCK = threading.Lock()
 
 
 def _ocr_lingue(exe):
     global _OCR_LINGUE
-    if _OCR_LINGUE is None:
-        try:
-            out = subprocess.run([exe, "--list-langs"], capture_output=True,
-                                 text=True, timeout=20)
-            disp = [ln.strip() for ln in out.stdout.splitlines()[1:] if ln.strip()]
-        except Exception:
-            disp = []
-        _OCR_LINGUE = _scegli_lingue_ocr(disp)
-    return _OCR_LINGUE
+    with _OCR_LINGUE_LOCK:
+        if _OCR_LINGUE is None:
+            try:
+                out = subprocess.run([exe, "--list-langs"], capture_output=True,
+                                     text=True, timeout=20)
+                disp = [ln.strip() for ln in out.stdout.splitlines()[1:] if ln.strip()]
+            except Exception:
+                disp = []
+            _OCR_LINGUE = _scegli_lingue_ocr(disp)
+        return _OCR_LINGUE
 
 
 def _ocr_immagine(p):

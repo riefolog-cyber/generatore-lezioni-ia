@@ -1149,6 +1149,7 @@ function renderEditor() {
     `<option value="${i}"${i === ED.idx ? ' selected' : ''}>${i + 1}. ${esc((x.title || '').slice(0, 50))}</option>`).join('');
   $('#edTitle').value = s.title || '';
   $('#edNarr').value = s.narration || '';
+  const _edNote = $('#edNote'); if (_edNote) _edNote.value = s.note || '';
   const q = s.quiz || {};
   $('#edQuizQ').value = q.q || q.domanda || '';
   const opts = q.opts || q.opzioni || [];
@@ -1174,6 +1175,7 @@ async function saveEditor() {
   }
   const body = { lesson: ED.lesson, index: ED.idx,
     patch: { title: $('#edTitle').value, narration: $('#edNarr').value,
+             note: ($('#edNote') ? $('#edNote').value : ''),
              ...(quiz ? { quiz } : {}) } };
   msg.textContent = 'Salvataggio…'; msg.hidden = false; msg.className = 'upmsg';
   try {
