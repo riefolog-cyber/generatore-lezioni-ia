@@ -36,7 +36,8 @@ import webbrowser
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-_IT = {403: "Accesso negato", 404: "Pagina non trovata"}
+_IT = {403: "Accesso negato", 404: "Pagina non trovata",
+       405: "Metodo non consentito"}
 
 
 def _porta_libera():
@@ -87,6 +88,18 @@ class _Silenzioso(http.server.SimpleHTTPRequestHandler):
             self.send_error(403, "Host non consentito.")
             return
         super().do_HEAD()
+
+    def do_POST(self):
+        # sola lettura, come il server delle lezioni: non leggere un corpo che
+        # non serve e chiudere la connessione
+        self.close_connection = True
+        self.send_error(405, "Metodo non consentito")
+
+    def list_directory(self, path):
+        # niente elenchi di cartelle: le sottocartelle della lezione non
+        # devono mostrare l'albero dei file
+        self.send_error(404, "Pagina non trovata")
+        return None
 
     def send_error(self, code, message=None, explain=None):
         # pagina in livrea anche qui: mai la pagina di fabbrica in inglese

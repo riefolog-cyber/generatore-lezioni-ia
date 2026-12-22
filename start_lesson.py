@@ -638,6 +638,7 @@ def _error_page(code, reason):
 # Il foglio dell'hub si legge una volta e resta in memoria finche' il file
 # non cambia (mtime).
 _HUB_CSS_CACHE = {"mtime": None, "css": ""}
+_HUB_CSS_LOCK = threading.Lock()
 
 
 def _hub_css():
@@ -652,9 +653,12 @@ def _hub_css():
         mtime = _HUB_CSS_FILE.stat().st_mtime_ns
         if _HUB_CSS_CACHE["mtime"] == mtime:
             return _HUB_CSS_CACHE["css"]
-        testo = _HUB_CSS_FILE.read_text(encoding="utf-8")
-        _HUB_CSS_CACHE.update(mtime=mtime, css=testo)
-        return testo
+        with _HUB_CSS_LOCK:
+            if _HUB_CSS_CACHE["mtime"] == mtime:
+                return _HUB_CSS_CACHE["css"]
+            testo = _HUB_CSS_FILE.read_text(encoding="utf-8")
+            _HUB_CSS_CACHE.update(mtime=mtime, css=testo)
+            return testo
     except OSError:
         # senza il file la pagina resta usabile, solo senza stile
         return "body{font-family:system-ui,sans-serif}"
@@ -746,7 +750,7 @@ def _hub_page():
         iniziale = next((c.upper() for c in nome if c.isalnum()), "L")
         meta = f'<span class="meta">Aggiornata il {quando}</span>' if quando else ""
         parti.append(
-            f'<a class="card"{titolo} href="/{urllib.parse.quote(l.name)}/index.html">'
+            f'<a class="card"{titolo} href="/{urllib.parse.quote(l.name, safe="")}/index.html">'
             f'<span class="ic" aria-hidden="true">{html.escape(iniziale)}</span>'
             f'<span class="body"><span class="nm">{html.escape(nome)}</span>{meta}</span>'
             f'<span class="op" aria-hidden="true">Apri →</span></a>')

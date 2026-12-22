@@ -441,12 +441,19 @@ def lan_ip():
     now = time.time()
     if _LAN_CACHE["ip"] is not None and now - _LAN_CACHE["at"] < 30.0:
         return _LAN_CACHE["ip"]
-    ip = _lan_ip_uncached()
-    _LAN_CACHE.update(at=now, ip=ip, warn=_lan_warning_uncached())
-    return ip
+    # Più thread HTTP possono chiedere l'IP nello stesso momento: il lock
+    # evita getaddrinfo e socket doppi e cache scritte a metà.
+    with _LAN_LOCK:
+        now = time.time()
+        if _LAN_CACHE["ip"] is not None and now - _LAN_CACHE["at"] < 30.0:
+            return _LAN_CACHE["ip"]
+        ip = _lan_ip_uncached()
+        _LAN_CACHE.update(at=now, ip=ip, warn=_lan_warning_uncached())
+        return ip
 
 
 _LAN_CACHE = {"at": 0.0, "ip": None, "warn": None}
+_LAN_LOCK = threading.Lock()
 
 
 def _lan_ip_uncached():
@@ -750,6 +757,7 @@ def _loopback(handler):
 # arriva davvero dal loopback.
 _HOSTS_CACHE = {"at": 0.0, "hosts": None}
 _HOSTS_TTL = 30.0
+_HOSTS_LOCK = threading.Lock()
 
 
 def _allowed_hosts():
@@ -759,20 +767,27 @@ def _allowed_hosts():
     cached = _HOSTS_CACHE["hosts"]
     if cached is not None and now - _HOSTS_CACHE["at"] < _HOSTS_TTL:
         return cached
-    hosts = {"localhost", "127.0.0.1", "::1", "[::1]"}
-    try:
-        fisso = str(CONFIG.get("lan_ip_fisso") or "").strip()
-        if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", fisso):
-            hosts.add(fisso)
-    except Exception:
-        pass
-    for ip in _local_ips():
-        hosts.add(ip)
-    # snapshot iniziale sempre incluso: se la rete salta, gli host già noti
-    # restano ammessi e il docente non rimane fuori dal pannello
-    hosts |= (cached or set())
-    _HOSTS_CACHE.update(at=now, hosts=hosts)
-    return hosts
+    # Una sola ricostruzione alla volta: _local_ips() fa getaddrinfo e socket
+    # (fino a 3 s) e più richieste concorrenti la rifacevano in parallelo.
+    with _HOSTS_LOCK:
+        now = time.time()
+        cached = _HOSTS_CACHE["hosts"]
+        if cached is not None and now - _HOSTS_CACHE["at"] < _HOSTS_TTL:
+            return cached
+        hosts = {"localhost", "127.0.0.1", "::1", "[::1]"}
+        try:
+            fisso = str(CONFIG.get("lan_ip_fisso") or "").strip()
+            if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", fisso):
+                hosts.add(fisso)
+        except Exception:
+            pass
+        for ip in _local_ips():
+            hosts.add(ip)
+        # snapshot iniziale sempre incluso: se la rete salta, gli host già noti
+        # restano ammessi e il docente non rimane fuori dal pannello
+        hosts |= (cached or set())
+        _HOSTS_CACHE.update(at=now, hosts=hosts)
+        return hosts
 
 
 def _host_ok(handler):
@@ -1049,8 +1064,10 @@ class PanelHandler(_RangeHandler):
     def _logs_download(self):
         """Un unico ZIP con i log utili per assistenza, senza dati degli alunni."""
         buf = io.BytesIO()
+        with LOG_LOCK:
+            righe = list(LOG)[-500:]
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr("log-pannello.txt", "\n".join(list(LOG)[-500:]).encode("utf-8"))
+            z.writestr("log-pannello.txt", "\n".join(righe).encode("utf-8"))
             for name in ("generazione.log", "panel_errors.log"):
                 p = BASE / name
                 if p.is_file():
@@ -1283,7 +1300,8 @@ class PanelHandler(_RangeHandler):
             data = json.loads((BASE / ".progress.json").read_text(encoding="utf-8"))
         except Exception:
             data = {"fase": "inattiva", "pct": 0}
-        data["job_running"] = JOB["running"]
+        with _JOBS.lock:
+            data["job_running"] = bool(JOB["running"])
         return self._json(data)
 
     def _history(self):
@@ -1442,12 +1460,18 @@ class PanelHandler(_RangeHandler):
         if len(files) > UPLOAD_FILES_PER_REQUEST:
             raise ValueError(f"Carica al massimo {UPLOAD_FILES_PER_REQUEST} file per volta.")
         saved = []
+        sostituiti = False
+        copie = False
         for raw_name, data in files:
-            saved.append(self._save_uploaded_file(raw_name, data))
+            nome, replaced, copied = self._save_uploaded_file(raw_name, data)
+            saved.append(nome)
+            sostituiti = sostituiti or replaced
+            copie = copie or copied
         total = sum((BASE / name).stat().st_size for name in saved)
+        # i flag vengono da save_upload: prima "replaced" era vero per
+        # qualunque upload di un solo file, anche quando nasceva una copia
         self._json({"ok": True, "names": saved, "name": saved[0],
-                    "size": total, "replaced": len(saved) == 1,
-                    "copy": len(saved) != 1})
+                    "size": total, "replaced": sostituiti, "copy": copie})
 
     def _save_uploaded_file(self, raw_name, data):
         from tools.uploads import UploadTooBig, save_upload
@@ -1461,7 +1485,7 @@ class PanelHandler(_RangeHandler):
         _log(f"✔ materiale caricato dal pannello: {final_name}"
              + (" (sostituito)" if replaced else "")
              + (" (salvato come copia)" if copied else ""))
-        return final_name
+        return final_name, replaced, copied
 
     # -- GET ------------------------------------------------------------------
     def _serve_root(self, head=False):
@@ -1724,7 +1748,9 @@ class PanelHandler(_RangeHandler):
         self._json({"ok": True, "removed": n})
 
     def _post_cancel_job(self, parsed):
-        if not JOB["running"]:
+        with _JOBS.lock:
+            in_corso = bool(JOB["running"])
+        if not in_corso:
             self._json({"ok": False, "error": "Nessun lavoro in corso."}, 409)
             return
         from sources import cancel_transcription

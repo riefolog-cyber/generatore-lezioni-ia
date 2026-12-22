@@ -394,6 +394,13 @@ tools/               common, report_style (livrea dei report),
   nello ZIP controlla l'header Host e manda CSP e intestazioni di isolamento.
   Follow-up: dalla lezione servita via HTTP il menu ha "Copia link". Test:
   `tests/test_restyling83.py`.
+- **Restyling 84 — Review**: cache degli host e dell'IP LAN del pannello sotto
+  lock (una sola ricostruzione alla volta); stato del job e log letti sotto
+  lock; l'upload riporta i veri flag "sostituito"/"copia"; il foglio CSS
+  dell'hub è protetto da un lock e il nome lezione è quotato in modo stretto.
+  Anche `avvia_qui.py` dello ZIP rifiuta le POST (405) e non elenca le
+  cartelle. Follow-up: "Copia link" avvisa se il link è localhost (vale solo
+  su quel PC). Test: `tests/test_restyling84.py`.
 - **Fix iPhone — fine lezione**: su iPhone, arrivati all'ultima slide,
   "Vedi risultati" poteva non portare al riepilogo. Sul telefono ora scorre
   la pagina intera (la barra di navigazione resta in fondo) e il pulsante

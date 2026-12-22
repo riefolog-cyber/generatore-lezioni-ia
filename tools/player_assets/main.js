@@ -2595,7 +2595,14 @@ try {
   b.hidden = false;
   b.onclick = () => {
     const link = location.href.split('#')[0];
-    const fatto = () => chipMsg('Link copiato negli appunti.');
+    const fatto = () => {
+      // da localhost il link copiato funziona solo su questo PC: avvisa chi
+      // vuole condividerlo con gli studenti
+      const host = location.hostname;
+      if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') {
+        chipMsg('Link copiato: vale solo su questo PC. Per la classe usa l’indirizzo di rete del pannello.');
+      } else chipMsg('Link copiato negli appunti.');
+    };
     const fallback = () => {
       try {
         const ta = document.createElement('textarea');
