@@ -472,6 +472,36 @@ function profilo() {
            accessibilita: acc ? acc.value : 'standard' };
 }
 
+// Il profilo scelto (durata, livello, obiettivo) resta al ricaricamento:
+// prima il docente lo rimetteva a mano a ogni apertura del pannello. Stessa
+// chiave condivisa fra schede, valori validati contro le option presenti.
+const PROF_KEY = 'panel-profilo';
+function _caricaProfilo() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PROF_KEY) || 'null') || {};
+    ['profDurata', 'profLivello', 'profObiettivo'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el || !p[id]) return;
+      if (Array.prototype.some.call(el.options, o => o.value === p[id])) el.value = p[id];
+    });
+  } catch (e) {}
+}
+function _salvaProfilo() {
+  try {
+    const p = profilo();
+    localStorage.setItem(PROF_KEY, JSON.stringify({
+      profDurata: p.durata, profLivello: p.livello, profObiettivo: p.obiettivo }));
+  } catch (e) {}
+}
+_caricaProfilo();
+['profDurata', 'profLivello', 'profObiettivo'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', _salvaProfilo);
+});
+window.addEventListener('storage', e => {
+  if (e.key === PROF_KEY) _caricaProfilo();
+});
+
 async function gen(name) {
   if (/\.(mp3|m4a|wav)$/i.test(name) && !$('#whisperAudio').checked) {
     upMsg('Per generare da audio devi spuntare «Trascrizione audio con Whisper».', false);
@@ -680,6 +710,15 @@ if (_urlTa) _urlTa.addEventListener('keydown', e => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
     const b = $('#btnUrl');
+    if (b) b.click();
+  }
+});
+// Ctrl+Invio anche nel testo incollato: stesso gesto degli altri campi
+const _txtTa = $('#txtBody');
+if (_txtTa) _txtTa.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    const b = $('#btnText');
     if (b) b.click();
   }
 });

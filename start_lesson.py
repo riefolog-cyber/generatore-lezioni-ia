@@ -136,10 +136,14 @@ def _lesson_host_ok(handler):
         return True
     if os.environ.get("LEZIONI_LAN") != "1":
         return False
-    host, _porta = split_host_port(testata)
+    host, porta = split_host_port(testata)
     try:
         ipaddress.ip_address(host)
     except ValueError:
+        return False
+    # Anche in LAN la porta deve essere quella del server: un IP letterale
+    # con una porta diversa non è questa istanza (stessa regola dei locali).
+    if _LISTEN_PORT is not None and porta and porta != str(_LISTEN_PORT):
         return False
     return True
 
@@ -722,6 +726,15 @@ def _hub_page():
     """Pagina indice che elenca tutte le lezioni disponibili (solo quelle,
     nient'altro del progetto è esposto)."""
     lessons = list_lessons()
+    # La lezione scelta per la classe resta evidenziata nell'elenco: le
+    # altre restano apribili, ma il docente (e lo studente in LAN) vede
+    # subito qual è quella condivisa.
+    condivisa = ""
+    try:
+        from shared_lesson import get_shared
+        condivisa = get_shared(BASE)
+    except Exception:
+        condivisa = ""
     # le piu' recenti in cima: chi apre l'hub in classe cerca l'ultima lezione,
     # non una in ordine alfabetico. L'ordinamento e' solo di presentazione:
     # list_lessons()/list_lesson_dirs() restano stabili per API e pannello.
@@ -749,10 +762,12 @@ def _hub_page():
         nome = _titolo_lezione(l)
         iniziale = next((c.upper() for c in nome if c.isalnum()), "L")
         meta = f'<span class="meta">Aggiornata il {quando}</span>' if quando else ""
+        in_classe = ('<span class="clstag">In classe</span>'
+                     if condivisa and l.name == condivisa else "")
         parti.append(
             f'<a class="card"{titolo} href="/{urllib.parse.quote(l.name, safe="")}/index.html">'
             f'<span class="ic" aria-hidden="true">{html.escape(iniziale)}</span>'
-            f'<span class="body"><span class="nm">{html.escape(nome)}</span>{meta}</span>'
+            f'<span class="body"><span class="nm">{html.escape(nome)}</span>{in_classe}{meta}</span>'
             f'<span class="op" aria-hidden="true">Apri →</span></a>')
     items = "".join(parti)
     sottotitolo = (f"{len(lessons)} lezioni · scegli la lezione da aprire"

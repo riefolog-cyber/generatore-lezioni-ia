@@ -71,7 +71,7 @@ LOCAL = LOCALHOST
 GET_ROUTES = {
     "/api/state": Route("stato", LOCAL, "stato del lavoro in corso"),
     "/api/log": Route("log", LOCAL, "log in tempo reale"),
-    "/api/build": Route("build", LOCAL, "genera da file/link"),
+    "/api/build": Route("build", LOCAL, "genera da file/link", rate_limit=True),
     "/api/export_single": Route("export_single", LOCAL, "esporta file HTML unico"),
     "/api/progress": Route("progresso", LOCAL, "avanzamento"),
     "/api/history": Route("history", LOCAL, "cronologia generazioni"),

@@ -113,14 +113,22 @@ def _clamp_int(value, default, lo, hi):
     return max(lo, min(hi, v))
 
 
-_CFG_CACHE = None  # (cfg, mtime, path) — ricalcolata solo se il file cambia
+_CFG_CACHE = None  # (cfg, mtime, path, env) — ricalcolata se file o ambiente cambiano
+_ENV_OVERRIDES = (
+    ("LLM_URL", "llm_url"), ("LLM_MODEL", "llm_model"),
+    ("LLM_API_KEY", "llm_api_key"), ("THEME", "theme"), ("PORTA", "porta"),
+)
 
 
 def load_config():
     """Legge config.json. Il risultato è messo in cache per mtime del file:
     è chiamata 13+ volte per build e ogni chiamata rileggeva e riparsava il
     JSON. La semantica "leggi a caldo" resta: se il file cambia, la cache
-    viene invalidata al chiamante successivo."""
+    viene invalidata al chiamante successivo.
+
+    La chiave della cache include anche gli override d'ambiente: prima, una
+    variabile impostata (o tolta) dopo la prima lettura restituiva il valore
+    vecchio finché il file su disco non veniva toccato."""
     global _CFG_CACHE
     p = BASE / "config.json"
     try:
@@ -129,7 +137,9 @@ def load_config():
         mtime = p.stat().st_mtime_ns
     except OSError:
         mtime = 0
-    if _CFG_CACHE is not None and _CFG_CACHE[1] == mtime:
+    env_key = tuple(os.environ.get(env_key) or "" for env_key, _ in _ENV_OVERRIDES)
+    if (_CFG_CACHE is not None and _CFG_CACHE[1] == mtime
+            and _CFG_CACHE[3] == env_key):
         # copia: chi chiama puo' modificare il proprio dizionario senza
         # sporcare la cache condivisa
         return dict(_CFG_CACHE[0])
@@ -143,10 +153,7 @@ def load_config():
         except Exception as exc:  # config corrotto: si prosegue coi default, ma si dice
             print(f"⚠ config.json non leggibile ({exc}): uso i valori predefiniti")
     # Override da variabili d'ambiente (Docker/CI senza toccare config.json)
-    for env_key, cfg_key in (
-        ("LLM_URL", "llm_url"), ("LLM_MODEL", "llm_model"),
-        ("LLM_API_KEY", "llm_api_key"), ("THEME", "theme"), ("PORTA", "porta"),
-    ):
+    for env_key, cfg_key in _ENV_OVERRIDES:
         if os.environ.get(env_key):
             cfg[cfg_key] = os.environ[env_key]
     # Validazione + clamp: mai crash per un valore errato in config.json
@@ -167,7 +174,7 @@ def load_config():
     prof = normalize_profilo(cfg)
     cfg["profilo_durata"], cfg["profilo_livello"], cfg["profilo_obiettivo"] = \
         prof["durata"], prof["livello"], prof["obiettivo"]
-    _CFG_CACHE = (cfg, mtime, p)
+    _CFG_CACHE = (cfg, mtime, p, env_key)
     return dict(cfg)
 
 

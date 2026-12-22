@@ -337,6 +337,76 @@ html{font-kerning:normal;text-rendering:optimizeLegibility}
 @media print{
   a{color:inherit!important;text-decoration:underline}
 }
+
+/* ---- restyling 88 — Quarzo ----------------------------------------------- */
+/* Report in linea con player, pannello e hub: carta piena, filetto
+   d'accento, tabelle leggibili, nessuna ombra profonda. Riusa i token
+   esistenti e resta su carta bianca in stampa. */
+body{
+  padding:34px 24px 66px;line-height:1.62;
+  background-color:var(--d0);
+  background-image:
+    radial-gradient(820px 420px at 8% -12%,rgba(229,86,111,.12),transparent 70%),
+    radial-gradient(700px 400px at 104% 0,rgba(255,138,61,.10),transparent 72%),
+    linear-gradient(180deg,var(--card2) 0,var(--d0) 300px);
+}
+.top{
+  padding:20px 22px;border-radius:18px;border:1px solid var(--hair);
+  border-bottom:2px solid var(--accent);background:var(--card);box-shadow:none;
+}
+.top::before{display:none}
+.mk{width:44px;height:44px;border-radius:12px;background:var(--brand);box-shadow:none}
+h1{font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;font-size:27px;letter-spacing:0}
+h2{
+  margin:30px 0 10px;padding:0 0 6px;border-left:0;border-bottom:1px solid var(--hair);
+  border-radius:0;background:none;
+  font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;
+  font-size:21px;letter-spacing:0;
+}
+.tablewrap{border:1px solid var(--hair);border-radius:14px;box-shadow:none}
+th,td{padding:11px 14px}
+thead th{
+  background:var(--card2);color:var(--ink);border-bottom:2px solid var(--accent);
+  letter-spacing:.10em;font-size:11px;
+}
+tbody tr:hover{background:var(--card2)}
+.statgrid{gap:12px;margin-bottom:10px}
+.stat{
+  border-radius:14px;border:1px solid var(--hair);border-top:3px solid var(--accent);
+  background:var(--card);box-shadow:none;padding:15px 16px;
+}
+.stat::before{display:none}
+.stat b{
+  font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;
+  font-size:23px;letter-spacing:0;
+}
+.stato{border-radius:999px;box-shadow:none}
+.note{
+  max-width:none;padding:13px 16px;border-radius:12px;
+  border:1px solid var(--hair);border-left:3px solid var(--accent);
+  background:var(--card2);box-shadow:none;
+}
+.foot{margin-top:32px;border-top:1px solid var(--hair)}
+@media (max-width:640px){
+  body{padding:24px 15px 48px}
+  .top{padding:16px;border-radius:14px}
+  h1{font-size:23px}
+  h2{font-size:19px;margin-top:26px}
+}
+@media (prefers-contrast:more){
+  .stat,.note,.tablewrap,.top{border-color:var(--ink2)}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  .top{
+    padding:0 0 12px;border-radius:0;border:none;border-bottom:2px solid var(--accent);
+    box-shadow:none!important;background:var(--card)!important;
+  }
+  .top::before{display:none}
+  h2{margin:20px 0 8px;padding:0 0 4px;border-radius:0;border-left:0;border-bottom:1px solid var(--hair);background:none!important}
+  thead th{background:var(--card2)!important;color:var(--ink)!important;border-bottom:2px solid var(--accent)!important}
+  .stat,.note,.tablewrap{border-radius:0;box-shadow:none!important}
+}
 """
 
 BRAND_MARK = (

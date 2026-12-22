@@ -421,8 +421,11 @@ def export_single(lesson_dir, out_path=None):
         data_inline = data_js
     # un testo della lezione (docx/LLM) con la sequenza </script> chiuderebbe
     # lo script inline e spezzerebbe il file: in JSON <\/script> vale
-    # "</script>", il valore non cambia (sul .js esterno non serve, qui si')
-    data_inline = data_inline.replace("</script>", "<\\/script>")
+    # "</script>", il valore non cambia (sul .js esterno non serve, qui si').
+    # Stessa cosa per U+2028/U+2029: in JS sono terminatori di riga, e
+    # json.dumps(ensure_ascii=False) li lascia letterali (dumps_js li escapa).
+    data_inline = (data_inline.replace("</script>", "<\\/script>")
+                   .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
 
     # 3. script inline (lesson-data.js poi main.js)
     def _script_repl(m):

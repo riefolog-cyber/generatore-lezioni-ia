@@ -114,7 +114,10 @@ def _check_public_url(url):
             ip = ipaddress.ip_address(info[4][0])
         except ValueError:
             raise ValueError(f"Indirizzo non valido: {info[4][0]}")
-        if (ip.is_private or ip.is_loopback or ip.is_link_local
+        # is_global copre anche i casi che l'elenco esplicito perdeva
+        # (shared 100.64/10, site-local IPv6, riservati nuovi): un indirizzo
+        # raggiungibile solo dentro la rete locale non deve mai essere letto.
+        if (not ip.is_global or ip.is_private or ip.is_loopback or ip.is_link_local
                 or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
             raise ValueError(f"Indirizzo non pubblico ({ip}): download rifiutato")
     return url

@@ -325,32 +325,37 @@ def _invalidate_lessons_cache():
 
 
 _FLOG_MAX_BYTES = 1 * 1024 * 1024
+_FLOG_LOCK = threading.Lock()
 
 
 def _flog(txt):
     """Log persistente su file (diagnosi errori API anche dopo il riavvio).
 
     Rotazione semplice: se il file supera il tetto, si tiene solo la coda,
-    così non cresce senza limite su installazioni di lunga durata.
+    così non cresce senza limite su installazioni di lunga durata. Il lock
+    serializza scrittura e rotazione: due errori concorrenti potevano
+    troncare il file mentre l'altro ci scriveva sopra, e il nuovo file
+    nasceva da uno read_text parziale.
     """
     path = BASE / "panel_errors.log"
-    try:
-        if path.exists():
-            try:
-                if path.stat().st_size > _FLOG_MAX_BYTES:
-                    data = path.read_text(encoding="utf-8", errors="replace")
-                    tail = "\n".join(data.splitlines()[-1000:]) + "\n"
-                    path.write_text(tail, encoding="utf-8")
-            except OSError:
-                pass
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(time.strftime("%Y-%m-%d %H:%M:%S") + " | " + str(txt).rstrip() + "\n")
-    except OSError as e:
-        # se disco pieno, almeno log su stderr
+    with _FLOG_LOCK:
         try:
-            print(f"_flog failed: {e}", file=sys.stderr)
-        except Exception:
-            pass
+            if path.exists():
+                try:
+                    if path.stat().st_size > _FLOG_MAX_BYTES:
+                        data = path.read_text(encoding="utf-8", errors="replace")
+                        tail = "\n".join(data.splitlines()[-1000:]) + "\n"
+                        write_text_atomic(path, tail)
+                except OSError:
+                    pass
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S") + " | " + str(txt).rstrip() + "\n")
+        except OSError as e:
+            # se disco pieno, almeno log su stderr
+            try:
+                print(f"_flog failed: {e}", file=sys.stderr)
+            except Exception:
+                pass
 
 
 _JOBS = JobManager(_history_append, _invalidate_lessons_cache, _flog)
@@ -855,6 +860,13 @@ class PanelHandler(_RangeHandler):
             # esegue lo stesso. Le API sono solo locali, ma /api/export_single
             # scrive un file e non deve poter essere innescata da un sito.
             self._reject(403, "Origine non consentita.")
+            return
+        if rotta.rate_limit and not _rate_ok(self.client_address[0]):
+            # Le GET di generazione (retrocompatibili) consumano lo stesso
+            # freno anti-abusi delle POST: una raffica di /api/build non deve
+            # poter accodare lavoro senza limite aggirando il controllo POST.
+            self._json({"started": False,
+                        "reason": "Troppe richieste: riprova tra un po'."}, 429)
             return
         try:
             getattr(self, "_api_" + rotta.method)(query)
@@ -1819,6 +1831,13 @@ class PanelHandler(_RangeHandler):
             CONFIG = load_config()
             MAX_UPLOAD_MB = int(CONFIG.get("max_upload_mb", 100))
             MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+            # Le impostazioni cambiano host ammessi, IP LAN, limiti e stato
+            # mostrato: senza questo svuotamento il pannello per 15-30 s
+            # continuava a mostrare (e ad accettare) i valori vecchi.
+            _STATE_CACHE.update(at=0.0, data=None)
+            _LAN_CACHE.update(at=0.0, ip=None, warn=None)
+            _HOSTS_CACHE.update(at=0.0, hosts=None)
+            _SELFTEST_CACHE.update(key=None, at=0.0, res=None)
             restart = int(CONFIG.get("porta", 8341)) != old_port
             self._json({"ok": True, "settings": values,
                         "restart_required": restart})

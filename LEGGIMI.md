@@ -471,3 +471,20 @@ tools/               common, report_style (livrea dei report),
   trattengono il Tab. Il tema iniziale segue scelta salvata → tema da
   `config.json` → preferenza di sistema, invece di forzare sempre lo scuro;
   la barra colorata del browser (`theme-color`) si aggiorna con il tema.
+- **Restyling 88 — Quarzo**: nuovo layer su player, pannello, hub e report:
+  superfici piene dai raggi generosi, testata e barra di navigazione staccate
+  come schede, gerarchia tipografica più ariosa, controlli a pillola; rimossa
+  la sfocatura residua del layer 87, nessun token o `color-mix` nuovo,
+  nessuna animazione nuova, stampa azzerata. Test: `tests/test_restyling88.py`.
+- **Restyling 88 — Review**: consegna dei job FIFO atomica in `JobManager`
+  (la coda non può più essere scavalcata tra la fine di un lavoro e il
+  successivo), cache di `load_config` legata anche agli override d'ambiente,
+  salvataggio impostazioni che svuota subito stato/IP/host/selftest, log
+  errori del pannello serializzato con lock e riscritto in modo atomico,
+  porta obbligatoria anche per gli IP letterali in LAN, controllo SSRF basato
+  su `is_global`, freno anti-abusi anche sulla GET retrocompatibile
+  `/api/build`, U+2028/U+2029 escapati anche nel file unico.
+- **Follow-up — Profilo ricordato, Ctrl+Invio nel testo, badge "In classe"**:
+  il pannello conserva durata/livello/obiettivo scelti (localStorage, condiviso
+  fra schede); Ctrl+Invio genera anche dal campo "Da testo"; nell'hub la
+  lezione condivisa per la classe porta il badge "In classe".
