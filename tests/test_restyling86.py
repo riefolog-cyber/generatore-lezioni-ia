@@ -25,7 +25,6 @@ def test_ocr_lingue_sotto_lock():
 def test_whisper_globals_sotto_lock():
     # le assegnazioni di _WHISPER_MODEL/_WHISPER_BACKEND devono stare dentro
     # il blocco `with _WHISPER_MODELS_LOCK:`, non dopo
-    import re
     for backend in ("faster-whisper", "whisper", "whisper-cpp"):
         blocco = SOURCES.split(f'_WHISPER_MODELS[name] = (model, "{backend}")', 1)[1]
         # la riga successiva (fino a return) deve contenere l'assegnazione
