@@ -1230,7 +1230,7 @@ const _btnCh = $('#btnClearHist'); if (_btnCh) _btnCh.onclick = clearHistory;
 const _auEl = $('#autoupd');
 if (_auEl) _auEl.onclick = () => { _autoUpdChiuso = true; _auEl.hidden = true; };
 const _btnLd = $('#btnLogsDl');
-if (_btnLd) _btnLd.onclick = () => { location.href = '/api/logs_download'; };
+if (_btnLd) _btnLd.onclick = () => { const f = document.getElementById('logsFilter'); const t = f ? f.value : 'tutto'; location.href = '/api/logs_download?tipo=' + encodeURIComponent(t); };
 document.querySelector('#btnTheme').onclick = () =>
   applyPanelTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 refresh();

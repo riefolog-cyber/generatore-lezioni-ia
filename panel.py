@@ -890,7 +890,8 @@ class PanelHandler(_RangeHandler):
         return self._json(diagnose(RUNTIME_PORT))
 
     def _api_logs_download(self, query):
-        return self._logs_download()
+        tipo = str((query or {}).get("tipo") or "tutto").lower()
+        return self._logs_download(tipo=tipo)
 
     def _api_lesson_data(self, query):
         return self._lesson_data(query)
@@ -1081,17 +1082,36 @@ class PanelHandler(_RangeHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _logs_download(self):
-        """Un unico ZIP con i log utili per assistenza, senza dati degli alunni."""
+    def _logs_download(self, tipo="tutto"):
+        """Un unico ZIP con i log utili per assistenza, senza dati degli alunni.
+
+        `tipo` filtra il contenuto: "tutto" (default) include tutto;
+        "errori" include solo le righe con ERROR/errore/✗; "recenti"
+        include solo le ultime 100 righe per file.
+        """
         buf = io.BytesIO()
         with LOG_LOCK:
             righe = list(LOG)[-500:]
+        if tipo == "errori":
+            righe = [r for r in righe if ("error" in r.lower() or "✗" in r
+                      or "traceback" in r.lower())]
+        if tipo == "recenti":
+            righe = righe[-100:]
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("log-pannello.txt", "\n".join(righe).encode("utf-8"))
             for name in ("generazione.log", "panel_errors.log"):
                 p = BASE / name
                 if p.is_file():
-                    z.write(p, arcname=name)
+                    try:
+                        lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+                    except OSError:
+                        lines = []
+                    if tipo == "errori":
+                        lines = [ln for ln in lines if ("error" in ln.lower()
+                                  or "✗" in ln or "traceback" in ln.lower())]
+                    if tipo == "recenti":
+                        lines = lines[-100:]
+                    z.writestr(name, "\n".join(lines).encode("utf-8"))
             z.writestr("diagnostica.json", json.dumps(
                 _state(), ensure_ascii=False, indent=2).encode("utf-8"))
         body = buf.getvalue()

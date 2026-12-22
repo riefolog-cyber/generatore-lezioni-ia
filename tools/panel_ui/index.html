@@ -288,6 +288,11 @@
     <h2>Assistenza rapida</h2>
     <div class="uprow">
       <button class="mini" id="btnDiagnostica" type="button">🔍 Controlla computer e rete</button>
+      <select id="logsFilter" class="mini ghost" title="Filtra i log scaricati">
+        <option value="tutto">Tutti i log</option>
+        <option value="errori">Solo errori</option>
+        <option value="recenti">Solo recenti (100 righe)</option>
+      </select>
       <button class="mini ghost" id="btnLogsDl" type="button">⬇ Scarica log per assistenza</button>
     </div>
     <pre id="diagnostica" hidden></pre>

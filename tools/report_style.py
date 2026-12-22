@@ -314,6 +314,23 @@ h2 + p{margin-top:0}
 
 /* ---- restyling 82 — Carta ----------------------------------------------- */
 html{font-kerning:normal;text-rendering:optimizeLegibility}
+
+/* ---- restyling 87 — Vetro ----------------------------------------------- */
+/* Superfici leggermente traslucide, angoli più dolci, ombre morbide.
+   Nessun token nuovo, nessuna animazione. */
+.card,.panel,.box{
+  -webkit-backdrop-filter:blur(6px);
+  backdrop-filter:blur(6px);
+}
+@media (max-width:760px){
+  .card,.panel,.box{padding:14px 12px}
+}
+@media print{
+  .card,.panel,.box{
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+  }
+}
 @media (prefers-contrast:more){
   .stat,.note,.tablewrap{border-color:var(--ink2)}
 }

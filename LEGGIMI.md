@@ -414,6 +414,13 @@ tools/               common, report_style (livrea dei report),
   slide, c'è ora un campo "Note private del docente" (max 2000 caratteri)
   salvato nella lezione (campo `note` in `lesson-data.js`) e non mostrato
   agli studenti. Validato in `new_lesson.validate_slide_edit`.
+- **Restyling 87 — Vetro**: nuovo layer su player, pannello, hub e report:
+  superfici leggermente traslucide (backdrop-filter), angoli più dolci,
+  ombre morbide; nessun token nuovo, nessuna animazione. Test:
+  `tests/test_restyling87.py`.
+- **Follow-up — Download log filtrato**: il pulsante "Scarica log per
+  assistenza" ha ora un selettore (Tutti / Solo errori / Solo recenti)
+  che filtra il contenuto dello ZIP scaricato (`/api/logs_download?tipo=...`).
 - **Fix iPhone — fine lezione**: su iPhone, arrivati all'ultima slide,
   "Vedi risultati" poteva non portare al riepilogo. Sul telefono ora scorre
   la pagina intera (la barra di navigazione resta in fondo) e il pulsante
