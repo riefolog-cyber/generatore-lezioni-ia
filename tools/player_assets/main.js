@@ -2586,6 +2586,36 @@ try {
   b.onclick = () => { location.href = '/'; };
 })();
 
+// Copia il link della lezione (solo se servita via HTTP): utile per condividerla
+// con gli studenti. Ripiego con textarea se gli appunti non sono disponibili.
+(function copyLink() {
+  const b = _btn('btnCopyLink');
+  if (!b) return;
+  if (!/^https?:$/.test(location.protocol)) return;
+  b.hidden = false;
+  b.onclick = () => {
+    const link = location.href.split('#')[0];
+    const fatto = () => chipMsg('Link copiato negli appunti.');
+    const fallback = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = link; ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        if (ok) fatto();
+        else chipMsg('Copia non riuscita: seleziona il link dalla barra del browser.');
+      } catch (e) {
+        chipMsg('Copia non riuscita: seleziona il link dalla barra del browser.');
+      }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).then(fatto).catch(fallback);
+    } else fallback();
+  };
+})();
+
 // ------------------------------------------------- schermo intero
 // Sul telefono la lezione si legge meglio a tutto schermo: via i bordi del
 // browser e lo schermo diventa tutto attivita'.

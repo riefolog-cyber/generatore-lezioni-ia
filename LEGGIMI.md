@@ -388,6 +388,12 @@ tools/               common, report_style (livrea dei report),
   ZIP. Follow-up: dalla lezione servita via HTTP il menu offre "Pagina
   iniziale" per tornare all'elenco delle lezioni o al pannello. Test:
   `tests/test_restyling82.py`.
+- **Restyling 83 — Review**: lo snapshot del pannello e la sua invalidazione
+  condividono un lock (niente build doppie né dati vecchi dopo una
+  generazione); le whitelist restituiscono copie. Il server locale incluso
+  nello ZIP controlla l'header Host e manda CSP e intestazioni di isolamento.
+  Follow-up: dalla lezione servita via HTTP il menu ha "Copia link". Test:
+  `tests/test_restyling83.py`.
 - **Fix iPhone — fine lezione**: su iPhone, arrivati all'ultima slide,
   "Vedi risultati" poteva non portare al riepilogo. Sul telefono ora scorre
   la pagina intera (la barra di navigazione resta in fondo) e il pulsante

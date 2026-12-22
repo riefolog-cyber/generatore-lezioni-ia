@@ -277,6 +277,7 @@ class _UploadTooBig(Exception):
 LESSONS_CACHE_TTL = 2.0
 _lessons_cache = {"at": 0.0, "names": None, "hub": None, "singles": None}
 _LESSONS_CACHE_LOCK = threading.RLock()   # le richieste sono in thread paralleli
+_STATE_LOCK = threading.RLock()           # serializza snapshot e sua invalidazione
 
 
 def _bump_lessons_cache():
@@ -291,20 +292,23 @@ def _bump_lessons_cache():
 
 
 def _allowed_lesson_names():
-    _bump_lessons_cache()
-    return _lessons_cache["names"] or set()
+    with _LESSONS_CACHE_LOCK:
+        _bump_lessons_cache()
+        return set(_lessons_cache["names"] or ())
 
 
 def _allowed_single_names():
-    _bump_lessons_cache()
-    return _lessons_cache["singles"] or set()
+    with _LESSONS_CACHE_LOCK:
+        _bump_lessons_cache()
+        return set(_lessons_cache["singles"] or ())
 
 
 def _hub_page_cached():
-    _bump_lessons_cache()
-    if _lessons_cache["hub"] is None:
-        _lessons_cache["hub"] = _hub_page()
-    return _lessons_cache["hub"]
+    with _LESSONS_CACHE_LOCK:
+        _bump_lessons_cache()
+        if _lessons_cache["hub"] is None:
+            _lessons_cache["hub"] = _hub_page()
+        return _lessons_cache["hub"]
 
 
 def _invalidate_lessons_cache():
@@ -315,8 +319,9 @@ def _invalidate_lessons_cache():
         _lessons_cache["at"] = 0.0
     # lo snapshot di /api/state e le info delle lezioni vanno ricalcolati:
     # dopo una generazione cambia il contenuto delle cartelle
-    _STATE_CACHE.update(at=0.0, data=None)
-    _LESSON_INFO_CACHE.clear()
+    with _STATE_LOCK:
+        _STATE_CACHE.update(at=0.0, data=None)
+        _LESSON_INFO_CACHE.clear()
 
 
 def _flog(txt):
@@ -695,36 +700,40 @@ def _state():
     L'interfaccia fa refresh ogni 4 s: senza cache, ogni poll ripagava un
     rglob per lezione, due getaddrinfo per l'IP LAN e le dipendenze. La
     cache viene invalidata esplicitamente a ogni upload/generazione.
+    Il lock evita che due poll ravvicinati ricostruiscano lo stesso snapshot
+    e che un'invalidazione venga coperta da una build partita prima.
     """
-    now = time.time()
-    if _STATE_CACHE["data"] is not None and now - _STATE_CACHE["at"] < _STATE_TTL:
-        return _STATE_CACHE["data"]
-    # list_lesson_dirs, non list_lessons: una build interrotta lascia la
-    # cartella senza lesson-data.js e il docente deve poterla VEDERE (e
-    # cancellarla) invece di trovarla sparita. `incompleta` la tiene fuori
-    # dagli studenti e dai link "Apri".
-    lessons = [_lesson_details(l.name) for l in list_lesson_dirs()]
-    try:
-        from tools.lesson_admin import list_archived
-        archived = list_archived(BASE)
-    except Exception:
-        archived = []
-    data = {
-        "materials": _materials(), "lessons": lessons, "archived": archived,
-        "singles": _single_files(), "deps": _deps(),
-        "lan_ip": lan_ip(), "port": RUNTIME_PORT,
-        "lan_bind": os.environ.get("LEZIONI_LAN") == "1",
-        "lan_warning": lan_warning(),
-        "max_upload_mb": MAX_UPLOAD_MB,
-        "pipeline_stantia": _pipeline_mtime() != _PIPELINE_MTIME_START,
-        "auto_update": _AUTO_UPDATE_NOTE or None,
-        "config": {k: CONFIG.get(k) for k in
-                   ("theme", "llm_model", "num_moduli_min", "num_moduli_max",
-                    "profilo_durata", "profilo_livello", "profilo_obiettivo",
-                    "whisper_model")},
-    }
-    _STATE_CACHE.update(at=now, data=data)
-    return data
+    with _STATE_LOCK:
+        now = time.time()
+        if (_STATE_CACHE["data"] is not None
+                and now - _STATE_CACHE["at"] < _STATE_TTL):
+            return _STATE_CACHE["data"]
+        # list_lesson_dirs, non list_lessons: una build interrotta lascia la
+        # cartella senza lesson-data.js e il docente deve poterla VEDERE (e
+        # cancellarla) invece di trovarla sparita. `incompleta` la tiene fuori
+        # dagli studenti e dai link "Apri".
+        lessons = [_lesson_details(l.name) for l in list_lesson_dirs()]
+        try:
+            from tools.lesson_admin import list_archived
+            archived = list_archived(BASE)
+        except Exception:
+            archived = []
+        data = {
+            "materials": _materials(), "lessons": lessons, "archived": archived,
+            "singles": _single_files(), "deps": _deps(),
+            "lan_ip": lan_ip(), "port": RUNTIME_PORT,
+            "lan_bind": os.environ.get("LEZIONI_LAN") == "1",
+            "lan_warning": lan_warning(),
+            "max_upload_mb": MAX_UPLOAD_MB,
+            "pipeline_stantia": _pipeline_mtime() != _PIPELINE_MTIME_START,
+            "auto_update": _AUTO_UPDATE_NOTE or None,
+            "config": {k: CONFIG.get(k) for k in
+                       ("theme", "llm_model", "num_moduli_min", "num_moduli_max",
+                        "profilo_durata", "profilo_livello", "profilo_obiettivo",
+                        "whisper_model")},
+        }
+        _STATE_CACHE.update(at=now, data=data)
+        return data
 
 
 def _loopback(handler):

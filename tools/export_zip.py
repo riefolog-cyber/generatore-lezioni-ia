@@ -55,7 +55,38 @@ class _Silenzioso(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                         "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                         "media-src 'self' blob:; connect-src 'self'; font-src 'self'; "
+                         "object-src 'none'; base-uri 'none'; form-action 'self'; "
+                         "frame-ancestors 'none'")
         super().end_headers()
+
+    def _host_ok(self):
+        # come nel server delle lezioni: un dominio esterno che punta a
+        # 127.0.0.1 (DNS-rebinding) non deve leggere la cartella esportata
+        h = (self.headers.get("Host") or "").strip().lower()
+        if h.startswith("["):
+            h = h.split("]", 1)[0] + "]"
+        elif ":" in h:
+            h = h.split(":", 1)[0]
+        return h in ("localhost", "127.0.0.1", "[::1]")
+
+    def do_GET(self):
+        if not self._host_ok():
+            self.send_error(403, "Host non consentito.")
+            return
+        super().do_GET()
+
+    def do_HEAD(self):
+        if not self._host_ok():
+            self.send_error(403, "Host non consentito.")
+            return
+        super().do_HEAD()
 
     def send_error(self, code, message=None, explain=None):
         # pagina in livrea anche qui: mai la pagina di fabbrica in inglese
