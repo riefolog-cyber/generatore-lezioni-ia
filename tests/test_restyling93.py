@@ -65,7 +65,6 @@ def _lezione(tmp_path):
 
 
 def test_sw_limita_la_cache_allo_scope_della_lezione(tmp_path):
-    from player_template import SHELL_VERSION
     d = _lezione(tmp_path)
     sw = (d / "sw.js").read_text(encoding="utf-8")
     assert "const scope=new URL('./'" in sw
