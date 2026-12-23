@@ -529,3 +529,31 @@ tools/               common, report_style (livrea dei report),
   mette in cache solo le richieste sotto lo scope della lezione, non più
   qualsiasi GET same-origin (es. `/api/state` del pannello). Test:
   `tests/test_restyling93.py`.
+- **Giro 94 — Appunti personali e Ascolta slide**: nel menu del player due
+  nuove funzioni. "Appunti slide" apre un pannello sotto la slide, salva gli
+  appunti sul dispositivo e li include nella progressione esportata/importata;
+  "Ascolta slide" legge il testo con la sintesi vocale del browser (voce
+  italiana se disponibile), si ferma al cambio slide e si nasconde se l'API
+  non c'è. Review: "HTML singolo" del pannello apre la nuova scheda dentro il
+  gesto dell'utente (niente più popup bloccati dopo gli await). Test:
+  `tests/test_restyling94.py`.
+- **Restyling 95 — Progetto**: nuovo layer su player, pannello, hub e report:
+  carta millimetrata, bordi netti, etichette monospaziali maiuscole, filetti
+  d'accento e nessuna ombra. Test: `tests/test_restyling95.py`.
+- **Giro 95 — Review e follow-up**: `panel._deps()` non duplica più `tools` in
+  `sys.path` a ogni chiamata; nel pannello appunti del player c'è "Scarica
+  appunti" che esporta tutte le note in un file Markdown ordinato per slide.
+- **Giro 96 — Piano di studio**: nel pannello finale del player un riquadro
+  "Piano di studio" propone i prossimi passi reali (attività mancanti, slide
+  da rivedere, appunti da scaricare) con pulsanti diretti. Gli appunti
+  salvano subito la nota locale ma rimandano di 350 ms il salvataggio
+  dell'intera progressione (meno serializzazioni mentre si digita). Test:
+  `tests/test_restyling96.py`.
+- **Restyling 97 — Rivista**: nuovo layer su player, pannello, hub e report:
+  impaginazione editoriale con testata a banda d'accento, titoli serif
+  corsivi, goccia sul primo paragrafo, schede con filetto laterale e
+  paginazione a pillola. Test: `tests/test_restyling97.py`.
+- **Giro 97 — Ascolta lezione e review**: nuova voce "Ascolta lezione" che
+  legge dalla slide corrente fino alla fine avanzando da sola (salta le slide
+  senza testo, si ferma cambiando slide o premendo di nuovo); il download dei
+  log invia `Cache-Control: no-store`.

@@ -273,6 +273,9 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
       <button id="btnHome" hidden title="Torna alla pagina iniziale (elenco lezioni o pannello)"><span class="ic">⌂</span><span>Pagina iniziale</span></button>
       <button id="btnCopyLink" hidden title="Copia il link di questa lezione"><span class="ic">🔗</span><span>Copia link</span></button>
       <button id="btnCopySlide" title="Copia il testo di questa slide negli appunti"><span class="ic">⧉</span><span>Copia testo slide</span></button>
+      <button id="btnNote" title="Appunti personali su questa slide (salvati sul dispositivo e inclusi nella progressione esportata)"><span class="ic">📝</span><span>Appunti slide</span></button>
+      <button id="btnSpeak" title="Leggi ad alta voce il testo di questa slide"><span class="ic">🔊</span><span>Ascolta slide</span></button>
+      <button id="btnListen" hidden title="Leggi ad alta voce dalla slide corrente fino alla fine della lezione"><span class="ic">🎧</span><span>Ascolta lezione</span></button>
       <button id="btnNextAct" title="Vai alla prossima attività non ancora svolta (tasto N)"><span class="ic">◎</span><span>Prossima attività</span></button>
       <button id="btnCalm" title="Concentrazione: nasconde barra, mappa e navigazione per leggere o proiettare (tasto C, Esc per uscire)"><span class="ic">◐</span><span>Concentrazione</span></button>
       <button id="btnPrint" title="Stampa / PDF della lezione intera"><span class="ic">🖨</span><span>Stampa / PDF</span></button>

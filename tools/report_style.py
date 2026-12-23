@@ -617,6 +617,144 @@ tbody tr:hover{background:var(--card2)}
   thead th{background:var(--card2)!important;color:var(--ink)!important;border-bottom:2px solid var(--accent)!important}
   .stat,.note,.tablewrap{border-radius:0;box-shadow:none!important;background:var(--card)!important}
 }
+
+/* ---- restyling 95 — Progetto --------------------------------------------- */
+/* Report in stile progetto tecnico: carta millimetrata, titoli monospaziali
+   maiuscoli con filetto d'accento, tabelle essenziali e nessuna ombra.
+   Riusa i token esistenti e resta su carta bianca in stampa. */
+body{
+  padding:32px 24px 64px;line-height:1.62;
+  background-color:var(--d0);
+  background-image:
+    repeating-linear-gradient(0deg,transparent 0 23px,var(--hair) 23px 24px),
+    repeating-linear-gradient(90deg,transparent 0 23px,var(--hair) 23px 24px),
+    linear-gradient(180deg,var(--card2) 0,var(--d0) 280px);
+}
+.top{
+  padding:18px 20px;border-radius:3px;border:1.5px solid var(--hair2);
+  border-bottom:4px solid var(--accent);background:var(--card);box-shadow:none;
+}
+.top::before{display:none}
+.mk{width:42px;height:42px;border-radius:2px;background:var(--brand);box-shadow:none}
+h1{font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;font-size:27px;letter-spacing:0}
+h2{
+  margin:30px 0 10px;padding:0 0 5px;
+  border-left:0;border-bottom:3px solid var(--accent);border-radius:0;background:none;
+  font-family:ui-monospace,Consolas,"Courier New",monospace;
+  font-size:15px;font-weight:700;letter-spacing:.10em;text-transform:uppercase;
+}
+.tablewrap{border:1.5px solid var(--hair2);border-radius:2px;box-shadow:none}
+th,td{padding:10px 13px}
+thead th{
+  background:var(--card2);color:var(--ink);border-bottom:2px solid var(--hair2);
+  letter-spacing:.09em;font-size:10.5px;font-family:ui-monospace,Consolas,monospace;
+  text-transform:uppercase;
+}
+tbody tr:hover{background:var(--card2)}
+.statgrid{gap:10px;margin-bottom:10px}
+.stat{
+  border-radius:2px;border:1.5px solid var(--hair);border-top:3px solid var(--accent);
+  background:var(--card);box-shadow:none;padding:14px 15px;
+}
+.stat::before{display:none}
+.stat b{
+  font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;
+  font-size:23px;letter-spacing:0;
+}
+.stato{border-radius:2px;box-shadow:none;font-family:ui-monospace,Consolas,monospace;font-size:11px}
+.note{
+  max-width:none;padding:12px 15px;border-radius:2px;
+  border:1px solid var(--hair);border-left:4px solid var(--accent);
+  background:var(--card2);box-shadow:none;
+}
+.foot{margin-top:30px;border-top:3px solid var(--accent)}
+@media (max-width:640px){
+  body{padding:22px 15px 46px}
+  .top{padding:15px;border-radius:2px}
+  h1{font-size:23px}
+  h2{font-size:13.5px;margin-top:26px}
+}
+@media (prefers-contrast:more){
+  .stat,.note,.tablewrap,.top{border-color:var(--ink2)}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  .top{padding:0 0 12px;border-radius:0;border:none;border-bottom:2px solid var(--accent);box-shadow:none!important;background:var(--card)!important}
+  .top::before{display:none}
+  h2{margin:20px 0 8px;padding:0 0 4px;border-radius:0;border-left:0;border-bottom:1px solid var(--hair);background:none!important}
+  thead th{background:var(--card2)!important;color:var(--ink)!important;border-bottom:2px solid var(--accent)!important}
+  .stat,.note,.tablewrap{border-radius:0;box-shadow:none!important;background:var(--card)!important}
+}
+
+/* ---- restyling 97 — Rivista ---------------------------------------------- */
+/* Report in impaginazione da rivista: testata con banda d'accento, titoli
+   serif corsivi con filetto, tabelle e tessere morbide. Riusa i token
+   esistenti e resta su carta bianca in stampa. */
+body{
+  padding:32px 24px 64px;line-height:1.64;
+  background-color:var(--d0);
+  background-image:
+    radial-gradient(820px 420px at 100% -12%,var(--wash),transparent 66%),
+    linear-gradient(180deg,var(--card2) 0,var(--d0) 300px);
+}
+.top{
+  padding:20px 22px;border-radius:12px;border:1px solid var(--hair);
+  background:
+    linear-gradient(90deg,var(--accent),var(--accent2)) left bottom / 100% 4px no-repeat,
+    var(--card);
+  box-shadow:var(--shadow);
+}
+.top::before{display:none}
+.mk{width:44px;height:44px;border-radius:999px;background:var(--brand);box-shadow:0 4px 14px rgba(229,86,111,.24)}
+h1{font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;font-size:28px;font-style:italic;letter-spacing:-.01em}
+h2{
+  margin:30px 0 10px;padding:4px 0 4px 12px;border-left:4px solid var(--accent);
+  border-bottom:0;border-radius:0;background:linear-gradient(90deg,var(--wash),transparent 62%);
+  font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;
+  font-size:23px;font-style:italic;letter-spacing:-.01em;
+}
+.tablewrap{border:1px solid var(--hair);border-radius:10px;box-shadow:var(--shadow)}
+th,td{padding:11px 14px}
+thead th{
+  background:var(--card2);color:var(--ink);border-bottom:2px solid var(--hair2);
+  letter-spacing:.10em;font-size:11px;
+}
+tbody tr:hover{background:var(--card2)}
+.statgrid{gap:12px;margin-bottom:10px}
+.stat{
+  border-radius:10px;border:1px solid var(--hair);border-left:4px solid var(--accent);
+  background:var(--card);box-shadow:var(--shadow);padding:15px 16px;
+}
+.stat::before{display:none}
+.stat b{
+  font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;
+  font-size:24px;letter-spacing:0;
+}
+.stato{border-radius:999px;box-shadow:none}
+.note{
+  max-width:none;padding:14px 17px;border-radius:10px;
+  border:1px solid var(--hair);border-left:4px solid var(--accent);
+  background:var(--card2);box-shadow:none;
+}
+.foot{margin-top:32px;border-top:3px solid var(--accent)}
+@media (max-width:640px){
+  body{padding:24px 15px 48px}
+  .top{padding:16px;border-radius:10px}
+  h1{font-size:23px}
+  h2{font-size:20px;margin-top:26px}
+  .tablewrap,.stat{border-radius:8px}
+}
+@media (prefers-contrast:more){
+  .stat,.note,.tablewrap,.top{border-color:var(--ink2)}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  .top{padding:0 0 12px;border-radius:0;border:none;border-bottom:2px solid var(--accent);box-shadow:none!important;background:var(--card)!important}
+  .top::before{display:none}
+  h2{margin:20px 0 8px;padding:0 0 4px;border-radius:0;border-left:0;border-bottom:1px solid var(--hair);background:none!important}
+  thead th{background:var(--card2)!important;color:var(--ink)!important;border-bottom:2px solid var(--accent)!important}
+  .stat,.note,.tablewrap{border-radius:0;box-shadow:none!important;background:var(--card)!important}
+}
 """
 
 BRAND_MARK = (

@@ -600,7 +600,9 @@ def _deps():
         if have("faster_whisper") or have("whisper"):
             return True
         try:
-            sys.path.insert(0, str(BASE / "tools"))
+            tools_dir = str(BASE / "tools")
+            if tools_dir not in sys.path:
+                sys.path.insert(0, tools_dir)
             from whisper_cpp import find_binary
             return find_binary() is not None
         except Exception:
@@ -1129,6 +1131,7 @@ class PanelHandler(_RangeHandler):
         body = buf.getvalue()
         self.send_response(200)
         self.send_header("Content-Type", "application/zip")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Disposition",
                          'attachment; filename="log-generatore.zip"')
         self.send_header("Content-Length", str(len(body)))

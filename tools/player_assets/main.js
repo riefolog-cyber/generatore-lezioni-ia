@@ -44,6 +44,7 @@ const IS_LOCAL_FILE = location.protocol === 'file:';
 let studentName = '';
 try { studentName = localStorage.getItem(DATA_KEY + '-nome') || ''; } catch (e) {}
 let cur = 0, results = {};
+let SPEAK_STOP = null;   // lettura ad alta voce in corso (impostato dal blocco speakSlide)
 // streak di risposte corrette consecutive: contatore della serie in corso e
 // record personale persistito (per la lezione) in localStorage
 var STREAK = { cur: 0, best: 0 };   // var: accessibile da console/test
@@ -152,12 +153,28 @@ function _progFp() {
     return (s2.title || '') + '|' + bl;
   }).join(';;') + '|' + slides.length);
 }
+// Appunti personali per slide: restano sul dispositivo e viaggiano con la
+// progressione esportata/importata (così seguono lo studente su un altro PC).
+let NOTES = {};
+function _noteValide(n) {
+  const out = {};
+  if (!n || typeof n !== 'object' || Array.isArray(n)) return out;
+  for (const k of Object.keys(n)) {
+    const i = Number(k);
+    if (!Number.isInteger(i) || i < 0 || i >= slides.length) continue;
+    if (typeof n[k] !== 'string') continue;
+    const v = n[k].slice(0, 4000);
+    if (v.trim()) out[i] = v;
+  }
+  return out;
+}
+try { NOTES = _noteValide(JSON.parse(localStorage.getItem(DATA_KEY + '-notes') || 'null')); } catch (e) {}
 var SAVED_PROG = null;
 function progPayload() {
   if (FOCUS_SLIDE >= 0) return null;   // il percorso focus non sporca la progressione normale
   return {
     v: 1, fp: _progFp(), slide: cur, log: LOG, results: results,
-    nome: studentName, mode: lessonMode,
+    nome: studentName, mode: lessonMode, notes: NOTES,
     exam: examOrder.length ? { order: examOrder, pos: examPos, done: examDone, endsAt: examEndsAt } : null,
     ms: sessMs + (document.hidden ? 0 : Date.now() - sessStart)
   };
@@ -179,6 +196,7 @@ function saveProg() {
       p.log.forEach(function (e2) { if (e2 && typeof e2 === 'object') LOG.push(e2); });
     }
     if (p.results && typeof p.results === 'object' && !Array.isArray(p.results)) results = p.results;
+    if (p.notes !== undefined) NOTES = _noteValide(p.notes);
     if (typeof p.nome === 'string' && p.nome) studentName = p.nome;
     if (Number.isInteger(p.slide) && p.slide >= 0 && p.slide < slides.length) cur = p.slide;
     if (Number.isInteger(p.ms) && p.ms > 0) sessMs = p.ms;
@@ -1160,6 +1178,51 @@ function finishPanel() {
   _finishCache = buildFinishPanel();
   return _finishCache;
 }
+function studyPlan() {
+  const box = el('section', 'studyplan');
+  box.id = 'studyplan';
+  box.appendChild(el('div', 'callout', '🧭 Piano di studio'));
+  const steps = [];
+  const mancanti = activeIdx.filter(i => !attempted(i));
+  if (mancanti.length) {
+    steps.push({
+      testo: 'Completa le ' + mancanti.length + ' attività ancora da svolgere per sbloccare medaglia e stelle.',
+      label: '▶ Vai alla prima mancante',
+      run: () => go(mancanti[0])
+    });
+  }
+  if (review.size > 0) {
+    steps.push({
+      testo: 'Rivedi le ' + review.size + ' slide segnalate o sbagliate: il ripasso le riunisce in un percorso.',
+      label: '🎯 Ripassa ora',
+      run: () => goRipasso()
+    });
+  }
+  const nNote = Object.keys(NOTES).filter(k => NOTES[k] && NOTES[k].trim()).length;
+  if (nNote > 0) {
+    steps.push({
+      testo: 'Hai appunti su ' + nNote + ' slide: puoi scaricarli in Markdown.',
+      label: '⬇ Scarica appunti',
+      run: () => _scaricaAppunti()
+    });
+  }
+  if (!steps.length) {
+    steps.push({ testo: 'Percorso completo e nessuna slide da rivedere: rileggi gli appunti o prova la sfida lampo.', label: null });
+  }
+  const ol = el('ol', 'studyplan-list');
+  steps.forEach(st => {
+    const li = el('li');
+    li.appendChild(el('span', null, st.testo));
+    if (st.label) {
+      const b = el('button', null, st.label);
+      b.onclick = st.run;
+      li.appendChild(b);
+    }
+    ol.appendChild(li);
+  });
+  box.appendChild(ol);
+  return box;
+}
 function buildFinishPanel() {
   const wrap = el('div', 'fin');
   const chal = challengeWidget();
@@ -1222,6 +1285,8 @@ function buildFinishPanel() {
       : (pct >= 90 ? 'Percorso completo e ottimo: padroni del tema! 🎉'
                    : 'Percorso completo: hai svolto tutte le attività. '
                      + 'Riascolta i moduli e riprova per un punteggio migliore.')));
+  // Piano di studio: prossimi passi concreti dai dati reali dello studente
+  wrap.appendChild(studyPlan());
   const acts = el('div', 'actrow');
   const again = el('button', 'primary', '🔄 Rigioca il percorso');
   if (again) again.onclick = () => { if (lessonMode === 'exam') return; results = {}; celebrated = false; const sc = _btn('score'); if (sc) sc.hidden = true; go(0); };
@@ -2663,6 +2728,191 @@ function _copyFallback(text, onOk) {
   };
 })();
 
+// Esporta tutti gli appunti in Markdown (slide in ordine, solo quelle con
+// testo): comodo per stampare o riprendere gli appunti su un altro dispositivo.
+function _appuntiMarkdown() {
+  const righe = ['# Appunti — ' + (data.titolo || 'Lezione'), ''];
+  for (let i = 0; i < slides.length; i++) {
+    const n = NOTES[i];
+    if (!n || !n.trim()) continue;
+    righe.push('## ' + (i + 1) + '. ' + (slides[i].title || 'Slide'), '', n.trim(), '');
+  }
+  return righe.join('\n').trim() + '\n';
+}
+function _scaricaAppunti() {
+  const md = _appuntiMarkdown();
+  if (!/^## /m.test(md)) { chipMsg('Nessun appunto da esportare.'); return; }
+  const slug = String(data.titolo || 'lezione').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  downloadFile('appunti-' + (slug || 'lezione') + '.md', md, 'text/markdown;charset=utf-8');
+  chipMsg('Appunti scaricati in formato Markdown.');
+}
+
+// Appunti personali per slide: pannello sotto la slide, salvato sul
+// dispositivo a ogni modifica e incluso nell'export della progressione.
+function _sincronizzaNota() {
+  const box = _safe('slideNote'), ta = _safe('slideNoteText'), num = _safe('slideNoteNum');
+  if (num) num.textContent = (cur + 1) + ' / ' + slides.length;
+  if (!box || !ta || box.hidden) return;
+  const v = NOTES[cur] || '';
+  if (ta.value !== v) ta.value = v;
+}
+(function slideNotes() {
+  const b = _safe('btnNote');
+  if (!b) return;
+  let box = null, ta = null, hintT = null, saveT = null;
+  b.setAttribute('aria-pressed', 'false');
+  function salvaLocal() {
+    try { localStorage.setItem(DATA_KEY + '-notes', JSON.stringify(NOTES)); } catch (e) {}
+  }
+  function costruisci() {
+    if (box) return;
+    box = document.createElement('section');
+    box.id = 'slideNote'; box.className = 'slide-note'; box.hidden = true;
+    box.setAttribute('aria-label', 'Appunti personali sulla slide');
+    const lab = document.createElement('label');
+    lab.setAttribute('for', 'slideNoteText');
+    lab.appendChild(document.createTextNode('Appunti personali · slide '));
+    const num = document.createElement('span'); num.id = 'slideNoteNum';
+    lab.appendChild(num);
+    ta = document.createElement('textarea');
+    ta.id = 'slideNoteText'; ta.maxLength = 4000;
+    ta.placeholder = 'Scrivi qui i tuoi appunti su questa slide: restano solo sul tuo dispositivo.';
+    ta.addEventListener('input', () => {
+      const v = ta.value.slice(0, 4000);
+      if (v.trim()) NOTES[cur] = v; else delete NOTES[cur];
+      salvaLocal();
+      // salvaLocal conserva subito gli appunti; la progressione intera (log,
+      // risultati, note) si riscrive a fine battitura per non serializzarla
+      // a ogni tasto premuto.
+      clearTimeout(saveT);
+      saveT = setTimeout(saveProg, 350);
+      if (hintT) {
+        hintT.textContent = 'Salvato';
+        clearTimeout(hintT._t);
+        hintT._t = setTimeout(() => { hintT.textContent = 'Salvati automaticamente sul dispositivo'; }, 1200);
+      }
+    });
+    const bar = document.createElement('div'); bar.className = 'slide-note-bar';
+    const hint = document.createElement('span'); hint.className = 'hint';
+    hint.textContent = 'Salvati automaticamente sul dispositivo'; hintT = hint;
+    const scarica = document.createElement('button');
+    scarica.type = 'button'; scarica.className = 'btn'; scarica.id = 'slideNoteExport';
+    scarica.textContent = 'Scarica appunti';
+    scarica.title = 'Scarica tutti i tuoi appunti in un file Markdown';
+    scarica.onclick = _scaricaAppunti;
+    const chiudi = document.createElement('button');
+    chiudi.type = 'button'; chiudi.className = 'btn'; chiudi.id = 'slideNoteClose';
+    chiudi.textContent = 'Chiudi';
+    chiudi.onclick = () => { box.hidden = true; b.setAttribute('aria-pressed', 'false'); };
+    bar.appendChild(hint); bar.appendChild(scarica); bar.appendChild(chiudi);
+    box.appendChild(lab); box.appendChild(ta); box.appendChild(bar);
+    const slide = _safe('slide');
+    if (slide && slide.parentNode) slide.parentNode.insertBefore(box, slide.nextSibling);
+    else document.body.appendChild(box);
+  }
+  b.onclick = () => {
+    costruisci();
+    const apri = box.hidden;
+    box.hidden = !apri;
+    b.setAttribute('aria-pressed', apri ? 'true' : 'false');
+    if (apri) { _sincronizzaNota(); try { ta.focus(); } catch (e) {} }
+  };
+})();
+
+// Lettura ad alta voce con la sintesi vocale del browser (nessuna rete, nessun
+// servizio esterno): utile per BES/DSA e per ripassare ascoltando. La voce
+// italiana viene scelta se disponibile; la lettura si ferma cambiando slide.
+(function speakSlide() {
+  const b = _safe('btnSpeak');
+  const bAll = _safe('btnListen');
+  if (!b) return;
+  const synth = window.speechSynthesis;
+  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') { b.hidden = true; return; }
+  if (bAll) bAll.hidden = false;
+  const NOMI = { btnSpeak: 'Ascolta slide', btnListen: 'Ascolta lezione' };
+  let speaking = false, active = null, seq = 0;
+  const ui = (b, on) => {
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const lbl = b.querySelector('span:last-child');
+    if (lbl) lbl.textContent = on ? 'Ferma lettura' : (NOMI[b.id] || 'Ascolta slide');
+  };
+  const stop = () => {
+    seq++;
+    try { synth.cancel(); } catch (e) {}
+    if (speaking) {
+      speaking = false;
+      if (active) ui(active, false);
+      active = null;
+    }
+  };
+  SPEAK_STOP = stop;
+  function testoSlide() {
+    const sl = _safe('slide');
+    return sl ? (sl.innerText || '').replace(/\s+/g, ' ').trim() : '';
+  }
+  function testoAvanti() {
+    let text = testoSlide();
+    // salta le slide senza testo (es. attività vuote) senza interrompere l'ascolto
+    while (!text && cur < LAST) {
+      const fermaPrima = SPEAK_STOP;
+      SPEAK_STOP = null;
+      try { go(cur + 1); } finally { SPEAK_STOP = fermaPrima; }
+      text = testoSlide();
+    }
+    return text;
+  }
+  function leggi(btn, continua) {
+    if (speaking) { stop(); chipMsg('Lettura interrotta.'); return; }
+    const text = testoAvanti();
+    if (!text) { chipMsg('Nessun testo da leggere in questa slide.'); return; }
+    try {
+      synth.cancel();
+      const my = ++seq;
+      const u = new SpeechSynthesisUtterance(text.slice(0, 6000));
+      u.lang = document.documentElement.lang || 'it';
+      u.rate = 1;
+      try {
+        const voci = synth.getVoices ? synth.getVoices() : [];
+        const voce = voci.find(v => /^it([-_]|$)/i.test(v.lang || '')) || null;
+        if (voce) u.voice = voce;
+      } catch (e) {}
+      u.onend = () => {
+        if (my !== seq) return;
+        speaking = false;
+        ui(btn, false);
+        active = null;
+        if (!continua) return;
+        if (cur < LAST) {
+          // passa alla slide successiva senza fermare la lettura
+          const fermaPrima = SPEAK_STOP;
+          SPEAK_STOP = null;
+          try { go(cur + 1); } finally { SPEAK_STOP = fermaPrima; }
+          leggi(btn, true);
+        } else {
+          chipMsg('Lettura della lezione terminata.');
+        }
+      };
+      u.onerror = () => {
+        if (my !== seq) return;
+        speaking = false; ui(btn, false); active = null;
+        chipMsg('Lettura non disponibile su questo dispositivo.');
+      };
+      active = btn; speaking = true; ui(btn, true);
+      synth.speak(u);
+      chipMsg(continua ? 'Lettura della lezione avviata: premi di nuovo per fermare.'
+                       : 'Lettura avviata: premi di nuovo per fermare.');
+    } catch (e) {
+      speaking = false; if (active) ui(active, false); active = null;
+      seq++;
+      chipMsg('Lettura non disponibile su questo dispositivo.');
+    }
+  }
+  b.onclick = () => leggi(b, false);
+  if (bAll) bAll.onclick = () => leggi(bAll, true);
+  window.addEventListener('pagehide', stop);
+})();
+
 // ------------------------------------------------- schermo intero
 // Sul telefono la lezione si legge meglio a tutto schermo: via i bordi del
 // browser e lo schermo diventa tutto attivita'.
@@ -2800,6 +3050,8 @@ function go(i) {
   // `prev` serve per la direzione dell'animazione e per il tempo per slide
   const prev = cur;
   cur = Math.max(0, Math.min(LAST, i));
+  try { if (SPEAK_STOP) SPEAK_STOP(); } catch (e) {}   // la lettura non prosegue sulla slide nuova
+  try { _sincronizzaNota(); } catch (e) {}
   try { paintMap(); } catch (e) {}   // la mappa non deve mai bloccare la navigazione
   // tempo passato sulla slide appena lasciata (per il report docente)
   if (lastSlideTime !== null) {

@@ -628,15 +628,36 @@ function updateFocusQr() {
   }
 }
 async function single(lesson) {
+  // Apriamo la scheda SUBITO, dentro il gesto dell'utente: dopo gli await il
+  // browser considera scaduta l'attivazione e bloccherebbe la nuova finestra.
+  const w = window.open('', '_blank');
+  if (w) {
+    try {
+      w.opener = null;
+      w.document.title = 'Preparazione HTML singolo…';
+      w.document.body.textContent = 'Preparazione HTML singolo in corso…';
+    } catch (e) {}
+  }
   try {
     const r = await fetch('/api/export_single?lesson=' + encodeURIComponent(lesson));
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { await dlgMsg('Esportazione fallita: ' + (j.error || r.status)); return; }
+    if (!r.ok) {
+      if (w) { try { w.close(); } catch (e) {} }
+      await dlgMsg('Esportazione fallita: ' + (j.error || r.status));
+      return;
+    }
     const mb = (j.size / 1048576).toFixed(1);
     await dlgMsg('HTML singolo pronto (' + mb + ' MB): si apre in una nuova scheda. ' +
           'Puoi salvarlo e usarlo anche senza server (pendrive/email).');
-    window.open(j.url, '_blank');
-  } catch (e) { await dlgMsg('Esportazione fallita: ' + e.message); }
+    let aperta = false;
+    if (w && !w.closed) {
+      try { w.location.href = j.url; aperta = true; } catch (e) {}
+    }
+    if (!aperta) await dlgMsg('Il browser ha bloccato la nuova scheda: apri ' + j.url + ' manualmente.');
+  } catch (e) {
+    if (w) { try { w.close(); } catch (e2) {} }
+    await dlgMsg('Esportazione fallita: ' + e.message);
+  }
 }
 
 async function zipLesson(lesson) {
