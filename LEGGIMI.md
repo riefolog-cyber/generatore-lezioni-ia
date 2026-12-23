@@ -488,3 +488,16 @@ tools/               common, report_style (livrea dei report),
   il pannello conserva durata/livello/obiettivo scelti (localStorage, condiviso
   fra schede); Ctrl+Invio genera anche dal campo "Da testo"; nell'hub la
   lezione condivisa per la classe porta il badge "In classe".
+- **Restyling 89 — Bottega**: nuovo layer su player, pannello, hub e report:
+  atelier editoriale con filetti doppi, ombre nette stampate, angoli compatti
+  e controlli squadrati; rimossi i selettori generici morti `.card/.panel/.box`
+  dei layer 87-88 (la sfocatura era già annullata). Test: `tests/test_restyling89.py`.
+- **Restyling 89 — Review**: cache LLM protetta da lock e chiavi che includono
+  l'accessibilità del profilo; voce negativa in cache gzip per i file che non
+  conviene comprimere; `fsync` sul salvataggio impostazioni; errori di rete
+  gestiti nelle chiamate fetch dell'editor/HTML singolo del pannello; errore
+  di quota distinto nell'import della progressione del player.
+- **Follow-up — Scarica ZIP dal pannello**: nuova rotta locale
+  `GET /api/export_zip?lesson=...` che costruisce lo ZIP in memoria (senza
+  file temporanei) con player, launcher e LEGGIMI, più il pulsante `ZIP`
+  nella riga di ogni lezione.

@@ -172,7 +172,8 @@ def _gzip_cached(path):
         cached = _GZ_CACHE.get(key)
         if cached is not None:
             _GZ_CACHE.move_to_end(key)
-            return cached
+            # b"" e' la voce negativa: file gia' provato come non conveniente
+            return cached or None
     try:
         with open(path, "rb") as f:
             body = f.read()
@@ -182,17 +183,19 @@ def _gzip_cached(path):
         payload = buf.getvalue()
     except OSError:
         return None
-    # su file piccoli il gzip può essere più grande: non serve
-    if len(payload) >= len(body):
-        return None
     with _GZ_LOCK:
-        _GZ_CACHE[key] = payload
+        # su file piccoli il gzip può essere più grande: si memorizza la voce
+        # negativa, altrimenti ogni richiesta rileggeva e ricomprimeva il file
+        if len(payload) >= len(body):
+            _GZ_CACHE[key] = b""
+        else:
+            _GZ_CACHE[key] = payload
         _GZ_CACHE.move_to_end(key)
         totale = sum(len(v) for v in _GZ_CACHE.values())
         while len(_GZ_CACHE) > _GZ_MAX_ENTRIES or totale > _GZ_MAX_BYTES:
             _, vecchio = _GZ_CACHE.popitem(last=False)
             totale -= len(vecchio)
-    return payload
+    return payload if len(payload) < len(body) else None
 
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):

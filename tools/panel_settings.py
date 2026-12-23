@@ -106,6 +106,8 @@ def update_public(values, path=None):
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(current, f, ensure_ascii=False, indent=2)
                 f.write("\n")
+                f.flush()
+                os.fsync(f.fileno())
             os.replace(tmp, path)
         finally:
             try:

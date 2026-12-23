@@ -218,6 +218,7 @@ function lessonRow(l) {
     <a class="apri" href="/${escAttr(l.name)}/index.html" target="_blank" rel="noopener">Apri →</a>
     <button class="mini ghost" data-act="editor" data-name="${escAttr(l.name)}">Modifica</button>
     <button class="mini ghost" data-act="single" data-name="${escAttr(l.name)}">HTML singolo</button>
+    <button class="mini ghost" data-act="zip" data-name="${escAttr(l.name)}" title="Scarica ZIP" aria-label="Scarica ZIP">ZIP</button>
     <button class="mini ghost" data-act="duplicate" data-name="${escAttr(l.name)}" title="Duplica lezione" aria-label="Duplica lezione">⧉</button>
     <button class="mini ghost" data-act="rename" data-name="${escAttr(l.name)}" title="Rinomina lezione" aria-label="Rinomina lezione">✎</button>
     <button class="mini ghost" data-act="archive" data-name="${escAttr(l.name)}" title="Archivia lezione" aria-label="Archivia lezione">⌸</button>
@@ -245,6 +246,7 @@ document.addEventListener('click', e => {
   if (act === 'gen') gen(name);
   else if (act === 'editor') openEditor(name);
   else if (act === 'single') single(name);
+  else if (act === 'zip') zipLesson(name);
   else lessonAction(name, act);
 });
 
@@ -593,13 +595,34 @@ function updateFocusQr() {
   }
 }
 async function single(lesson) {
-  const r = await fetch('/api/export_single?lesson=' + encodeURIComponent(lesson));
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) { await dlgMsg('Esportazione fallita: ' + (j.error || r.status)); return; }
-  const mb = (j.size / 1048576).toFixed(1);
-  await dlgMsg('HTML singolo pronto (' + mb + ' MB): si apre in una nuova scheda. ' +
-        'Puoi salvarlo e usarlo anche senza server (pendrive/email).');
-  window.open(j.url, '_blank');
+  try {
+    const r = await fetch('/api/export_single?lesson=' + encodeURIComponent(lesson));
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { await dlgMsg('Esportazione fallita: ' + (j.error || r.status)); return; }
+    const mb = (j.size / 1048576).toFixed(1);
+    await dlgMsg('HTML singolo pronto (' + mb + ' MB): si apre in una nuova scheda. ' +
+          'Puoi salvarlo e usarlo anche senza server (pendrive/email).');
+    window.open(j.url, '_blank');
+  } catch (e) { await dlgMsg('Esportazione fallita: ' + e.message); }
+}
+
+async function zipLesson(lesson) {
+  try {
+    const r = await fetch('/api/export_zip?lesson=' + encodeURIComponent(lesson));
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      throw new Error(j.error || ('Errore ' + r.status));
+    }
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = lesson + '_export.zip';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (e) { await dlgMsg('Esportazione ZIP fallita: ' + e.message); }
 }
 
 async function lessonAction(lesson, action) {
@@ -1172,8 +1195,14 @@ if (_genTabs.some(t => t.id === _tabInizio)) attivaTab(_tabInizio);
 // ---------------------------------------------------------------- editor
 let ED = { lesson: null, slides: [], idx: 0 };
 async function openEditor(lesson) {
-  const r = await fetch('/api/lesson_data?lesson=' + encodeURIComponent(lesson));
-  const j = await r.json().catch(() => ({}));
+  let r, j;
+  try {
+    r = await fetch('/api/lesson_data?lesson=' + encodeURIComponent(lesson));
+    j = await r.json().catch(() => ({}));
+  } catch (e) {
+    await dlgMsg('Editor fallito: ' + e.message);
+    return;
+  }
   if (!r.ok || j.error) { await dlgMsg('Editor fallito: ' + (j.error || r.status)); return; }
   ED = { lesson, slides: j.slides || [], idx: 0 };
   if (!ED.slides.length) { await dlgMsg('Lezione senza slide.'); return; }

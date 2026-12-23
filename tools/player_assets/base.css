@@ -2123,29 +2123,15 @@ html{font-kerning:normal;text-rendering:optimizeLegibility}
 /* ---- restyling 87 — Vetro ----------------------------------------------- */
 /* Superfici leggermente traslucide, angoli più dolci, ombre morbide.
    Nessun token nuovo, nessuna animazione. */
-.card,.panel,.box{
-  -webkit-backdrop-filter:blur(6px);
-  backdrop-filter:blur(6px);
-}
-@media (max-width:760px){
-  .card,.panel,.box{padding:14px 12px}
-}
-@media print{
-  .card,.panel,.box{
-    -webkit-backdrop-filter:none;
-    backdrop-filter:none;
-  }
-}
+/* (selettori generici .card/.panel/.box del layer 87 rimossi nel giro 89:
+   .panel e .box non esistono in nessuna pagina e la sfocatura era gia'
+   annullata dal layer 88) */
 
 /* ---- restyling 88 — Quarzo ----------------------------------------------- */
 /* Superfici piene dai raggi generosi, testata e barra di navigazione come
    schede staccate, gerarchia tipografica piu' ariosa e controlli a pillola.
    Nessun token nuovo, nessuna sfocatura (tablet piu' leggeri) e nessuna
    transizione nuova. */
-.card,.panel,.box{
-  -webkit-backdrop-filter:none;
-  backdrop-filter:none;
-}
 body{
   background-image:
     radial-gradient(900px 520px at 6% -10%,var(--blob1),transparent 64%),
@@ -2271,5 +2257,159 @@ html[data-contrast="1"] .quiz,html[data-contrast="1"] .opt,html[data-contrast="1
   #slide,#slide.cover{border:0;border-radius:0;padding:0;background:#fff!important;box-shadow:none!important}
   #slide .quiz,#slide .scn,#slide .vf,#slide .seq,#slide .wbk,#slide .match,
   #slide .cmp,#slide .flash,#slide .classify{border-radius:0;border-left:0;background:#fff!important}
+  #pbar{border-radius:0}
+}
+
+/* ---- restyling 89 — Bottega ---------------------------------------------- */
+/* Atelier editoriale: carta piena, filetti doppi, ombre nette "stampate",
+   angoli compatti e controlli squadrati. Riusa i token esistenti: nessuna
+   sfocatura, nessun token nuovo, nessuna transizione nuova. */
+body{
+  background-image:
+    linear-gradient(180deg,var(--bg2) 0,var(--bg) 52%),
+    radial-gradient(700px 360px at 8% -8%,var(--wash),transparent 70%);
+}
+header{
+  margin:10px 12px 0;
+  padding:calc(9px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 9px calc(12px + env(safe-area-inset-left));
+  border:1px solid var(--hair);
+  border-bottom:3px double var(--accent);
+  border-radius:10px;
+  background:var(--card);
+  box-shadow:4px 4px 0 var(--hair);
+}
+header h1{font-family:var(--font-display);font-size:19px;letter-spacing:-.01em}
+.mk{width:36px;height:36px;border-radius:8px;box-shadow:2px 2px 0 rgba(0,0,0,.22)}
+.hchip,.hbtn{border-radius:7px;background:var(--card2);border-color:var(--hair2)}
+.hbtn .lbl{font-size:11px;letter-spacing:.05em;text-transform:uppercase}
+.hbtn:hover{background:var(--d-1);border-color:var(--accent);box-shadow:2px 2px 0 var(--hair)}
+#pbar{height:3px;margin:0 12px;border-radius:0;background:var(--hair)}
+#pfill{border-radius:0;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+#map{padding:12px 18px 8px;gap:12px}
+#map::before{display:none}
+#map .stico{border-radius:8px;background:var(--card);border:1px solid var(--hair2);box-shadow:2px 2px 0 var(--hair)}
+#map .st.now .stico{border-color:var(--accent);background:var(--wash);box-shadow:2px 2px 0 var(--accent)}
+#map .st.now .stico::after{display:none}
+#map .st.reached .stico{border-color:var(--ok);background:var(--card2)}
+#map .stlab{font-size:10.5px;letter-spacing:.01em}
+#stage{padding:24px 20px 26px}
+#slide{
+  border:1px solid var(--hair);
+  border-radius:12px;
+  padding:44px 46px 46px;
+  background:
+    linear-gradient(90deg,var(--accent) 0 72px,var(--accent2) 72px 104px,transparent 104px) top left / 100% 4px no-repeat,
+    linear-gradient(180deg,var(--hair2) 0,var(--hair2) 100%) 0 9px / 100% 1px no-repeat,
+    var(--card);
+  box-shadow:6px 6px 0 var(--hair);
+}
+#slide.cover{
+  padding:58px 40px 62px;
+  background:
+    linear-gradient(90deg,var(--accent) 0 72px,var(--accent2) 72px 104px,transparent 104px) top left / 100% 4px no-repeat,
+    linear-gradient(180deg,var(--hair2) 0,var(--hair2) 100%) 0 9px / 100% 1px no-repeat,
+    var(--card);
+}
+#slide h1{font-size:clamp(29px,3.6vw,42px);line-height:1.1;letter-spacing:-.02em}
+#slide.cover h1{font-size:clamp(40px,6.2vw,60px);line-height:1.04}
+#slide h1::after{width:72px;height:4px;border-radius:0;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+#slide h2{
+  display:flex;align-items:center;gap:10px;margin:26px 0 10px;
+  font-family:var(--font-ui);font-size:13px;font-weight:800;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--accent);
+}
+#slide h2::before{width:14px;height:2px;border-radius:0;background:var(--accent);box-shadow:none}
+#slide p{line-height:1.76}
+#slide li{line-height:1.68}
+#slide blockquote{border-left:4px double var(--accent);border-radius:0;padding:12px 16px;background:var(--card2)}
+.callout{
+  gap:7px;padding:5px 11px;border-radius:4px;
+  border:1px solid var(--accent);color:var(--accent);background:var(--card2);
+  letter-spacing:.15em;font-weight:800;
+}
+.narrazione{border-radius:6px;border:1px solid var(--hair);border-left:4px double var(--accent);background:var(--card2);padding:15px 17px}
+.narrazione::before{display:none}
+.narrazione .narlab{font-size:.66em;letter-spacing:.16em;color:var(--accent)}
+#slide .quiz,#slide .scn,#slide .vf,#slide .seq,#slide .wbk,#slide .match,
+#slide .cmp,#slide .flash,#slide .classify{
+  border-radius:8px;border:1px solid var(--hair);border-left:4px double var(--accent);
+  background:var(--card2);box-shadow:none;padding:20px 22px;
+}
+.quiz q,.scn .q{font-family:var(--font-display);font-weight:700;letter-spacing:-.01em}
+.opt{border-radius:6px;border-color:var(--hair2);background:var(--card);box-shadow:none;padding:14px 15px}
+.opt:hover{border-color:var(--accent);background:var(--card2);box-shadow:3px 3px 0 var(--hair);transform:none}
+.opt .letter{width:32px;height:32px;border-radius:5px;background:var(--card2);border:1px solid var(--hair2);font-family:var(--font-mono)}
+.opt:hover .letter{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.fb{border-radius:6px;border-color:var(--hair2);padding:13px 15px}
+.vfcard{border-radius:8px;border-color:var(--hair);background:var(--card)}
+.vfbtn{border-radius:5px}
+.seqchip,.match .chip{border-radius:5px;background:var(--card);border-color:var(--hair2)}
+.seqchip:hover,.match .chip:hover{border-color:var(--accent);background:var(--card2)}
+.wbkitem{border-radius:8px;border-color:var(--hair);background:var(--card)}
+.wbkta,.wbkai{border-radius:6px}
+.clzone{border-radius:8px;background:var(--card)}
+.clpill{border-radius:5px;background:var(--card2)}
+.fcface{border-radius:10px}
+.fcctrl button,.erra .flopt{border-radius:6px}
+.cmpblank{border-radius:4px}
+.cmpmenu{border-radius:8px;border:1px solid var(--hair2);background:var(--card);box-shadow:4px 4px 0 var(--hair)}
+.sumcard{border-radius:8px;background:var(--card2);border-color:var(--hair)}
+.sumcard .big{font-family:var(--font-display)}
+.modnav button{border-radius:6px}
+.btn,nav button,.abar{border-radius:7px}
+nav{
+  margin:0 12px 12px;padding:8px 11px;
+  border:1px solid var(--hair);border-radius:10px;
+  background:var(--card);
+  box-shadow:4px 4px 0 var(--hair);
+}
+nav button{padding:9px 16px}
+.btn.primary,nav button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);box-shadow:2px 2px 0 var(--hair)}
+#dots button{width:12px;height:12px;border-radius:2px;border:0;background-color:var(--line)}
+#dots button:hover{transform:none;background-color:var(--ink2)}
+#dots button.on{transform:none;background-color:var(--accent);background-image:none}
+#dots button.done{background-color:var(--ok)}
+#dots button.rv{outline:2px solid var(--ko);outline-offset:2px;box-shadow:none}
+#dots button.rv::after{top:-9px;right:-7px}
+#hdrop,#actdrop{border-radius:9px;border:1px solid var(--hair2);background:var(--card);box-shadow:4px 4px 0 var(--hair)}
+#hdrop>button,#actdrop>button{border-radius:5px}
+#actdrop .abb{border-radius:6px}
+#sbox,#kbd,#nmbox{border-radius:8px;border:1px solid var(--hair2);background:var(--card);box-shadow:4px 4px 0 var(--hair)}
+#sres button:hover{border-left-color:var(--accent);background:var(--wash)}
+.badge-toast{border-radius:8px;border:1px solid var(--accent);background:var(--card);box-shadow:4px 4px 0 var(--hair)}
+.badge{border-radius:4px;border:1px solid var(--accent);background:var(--card2)}
+.resume-bar{border-radius:8px;border:1px solid var(--hair2);background:var(--card);box-shadow:4px 4px 0 var(--hair)}
+#examBanner{border-radius:6px}
+html[data-contrast="1"] header,html[data-contrast="1"] nav{background:#000;box-shadow:none;border-color:var(--hair2)}
+html[data-contrast="1"] #slide,html[data-contrast="1"] #slide.cover{background:#0c0c0c;box-shadow:none}
+html[data-contrast="1"] #map .stico{box-shadow:none}
+@media (max-width:760px){
+  header{margin:8px 9px 0;border-radius:8px;box-shadow:3px 3px 0 var(--hair)}
+  #pbar{margin:0 9px}
+  #stage{padding:14px 12px 20px}
+  #slide{padding:26px 18px 28px;border-radius:10px;box-shadow:4px 4px 0 var(--hair)}
+  #slide.cover{padding:40px 20px 44px}
+  #slide h2{font-size:12px}
+  nav{margin:0 9px 8px;border-radius:8px;box-shadow:3px 3px 0 var(--hair)}
+}
+@media (max-width:440px){
+  #slide{padding:22px 15px 24px;border-radius:8px}
+  #slide.cover{padding:32px 17px 36px}
+}
+@media (prefers-contrast:more){
+  header,#slide,nav,.opt,.vfcard,.seqchip,.wbkitem,.clzone,.fcface,.sumcard,.narrazione{border-color:var(--ink2)}
+}
+@media (forced-colors:active){
+  header,#slide,nav,.narrazione,#slide .quiz,.opt,.vfcard,.seqchip,.wbkitem,.clzone,.fcface{border-color:CanvasText;box-shadow:none}
+  .callout{color:CanvasText;border-color:CanvasText;background:none}
+  #dots button.rv::after{display:none}
+}
+@media print{
+  body{background:#fff;background-image:none}
+  header,nav{margin:0;border:0;border-radius:0;background:none!important;box-shadow:none!important}
+  #slide,#slide.cover{border:0;border-radius:0;padding:0;background:#fff!important;box-shadow:none!important}
+  #slide .quiz,#slide .scn,#slide .vf,#slide .seq,#slide .wbk,#slide .match,
+  #slide .cmp,#slide .flash,#slide .classify{border-radius:0;border-left:0;background:#fff!important}
+  .narrazione{border-radius:0;border-left:0;background:#fff!important}
   #pbar{border-radius:0}
 }

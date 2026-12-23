@@ -1200,6 +1200,10 @@ def _flatten(ext, limit=None):
 # salva una chiamata LLM di minuti. Disattivabile con --no-cache.
 LLM_CACHE_DIR = BASE / ".llm_cache"
 LLM_CACHE_MAX = 200        # oltre questo numero di voci si eliminano le più vecchie
+# I worker delle attività scrivono la cache in parallelo: senza lock due prune
+# contemporanei potevano contare/scegliere gli stessi file o cancellare una
+# voce appena scritta da un altro modulo.
+LLM_CACHE_LOCK = threading.RLock()
 
 
 def _llm_cache_key(ext, profilo=None):
@@ -1211,6 +1215,7 @@ def _llm_cache_key(ext, profilo=None):
         txt, LLM_URL, str(LLM_MODEL or ""),
         str(MIN_MODULI), str(MAX_MODULI), str(FLATTEN_LIMIT),
         str(p.get("durata", "")), str(p.get("livello", "")), str(p.get("obiettivo", "")),
+        str(p.get("accessibilita", "")),
         CACHE_VERSION,
     ])
     return hashlib.sha1(payload.encode("utf-8")).hexdigest()
@@ -1230,6 +1235,7 @@ def _llm_cache_key_attivita(modulo, profilo, modelli):
         json.dumps(list(modelli or []), ensure_ascii=False),
         str((profilo or {}).get("durata", "")), str((profilo or {}).get("livello", "")),
         str((profilo or {}).get("obiettivo", "")),
+        str((profilo or {}).get("accessibilita", "")),
         CACHE_VERSION + "|att",
     ])
     return hashlib.sha1(payload.encode("utf-8")).hexdigest()
@@ -1237,17 +1243,19 @@ def _llm_cache_key_attivita(modulo, profilo, modelli):
 
 def _llm_cache_get_raw(key):
     try:
-        return json.loads((LLM_CACHE_DIR / f"{key}.json").read_text(encoding="utf-8"))
+        with LLM_CACHE_LOCK:
+            return json.loads((LLM_CACHE_DIR / f"{key}.json").read_text(encoding="utf-8"))
     except Exception:
         return None
 
 
 def _llm_cache_put_raw(key, data):
     try:
-        LLM_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        write_text_atomic(LLM_CACHE_DIR / f"{key}.json",
-                          json.dumps(data, ensure_ascii=False))
-        _llm_cache_prune()
+        with LLM_CACHE_LOCK:
+            LLM_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            write_text_atomic(LLM_CACHE_DIR / f"{key}.json",
+                              json.dumps(data, ensure_ascii=False))
+            _llm_cache_prune()
         return True
     except Exception:
         return False
@@ -1273,19 +1281,20 @@ def _llm_cache_prune():
     e cancella. Stesso risultato, costo nullo nel caso normale.
     """
     try:
-        try:
-            n = sum(1 for e in os.scandir(LLM_CACHE_DIR)
-                    if e.name.endswith(".json") and e.is_file())
-        except (OSError, FileNotFoundError):
-            return
-        if n <= LLM_CACHE_MAX:
-            return
-        files = sorted(LLM_CACHE_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime)
-        for p in files[:max(0, len(files) - LLM_CACHE_MAX)]:
+        with LLM_CACHE_LOCK:
             try:
-                p.unlink()
-            except OSError:
-                pass
+                n = sum(1 for e in os.scandir(LLM_CACHE_DIR)
+                        if e.name.endswith(".json") and e.is_file())
+            except (OSError, FileNotFoundError):
+                return
+            if n <= LLM_CACHE_MAX:
+                return
+            files = sorted(LLM_CACHE_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime)
+            for p in files[:max(0, len(files) - LLM_CACHE_MAX)]:
+                try:
+                    p.unlink()
+                except OSError:
+                    pass
     except Exception:
         pass
 

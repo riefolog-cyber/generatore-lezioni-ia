@@ -1000,28 +1000,14 @@ html{font-kerning:normal;text-rendering:optimizeLegibility;scrollbar-width:thin;
 /* ---- restyling 87 — Vetro ----------------------------------------------- */
 /* Superfici leggermente traslucide, angoli più dolci, ombre morbide.
    Nessun token nuovo, nessuna animazione. */
-.card,.panel,.box{
-  -webkit-backdrop-filter:blur(6px);
-  backdrop-filter:blur(6px);
-}
-@media (max-width:760px){
-  .card,.panel,.box{padding:14px 12px}
-}
-@media print{
-  .card,.panel,.box{
-    -webkit-backdrop-filter:none;
-    backdrop-filter:none;
-  }
-}
+/* (selettori generici .card/.panel/.box del layer 87 rimossi nel giro 89:
+   .panel e .box non esistono in nessuna pagina e la sfocatura era gia'
+   annullata dal layer 88) */
 
 /* ---- restyling 88 — Quarzo ----------------------------------------------- */
 /* Superfici piene dai raggi generosi, testata e schede staccate dal fondo,
    linguette a pillola, campi e pulsanti piu' comodi. Riusa i token del
    pannello: nessun token nuovo, nessuna sfocatura, nessuna transizione nuova. */
-.card,.panel,.box{
-  -webkit-backdrop-filter:none;
-  backdrop-filter:none;
-}
 body{
   padding:34px 18px 68px;
   background-color:var(--d0);
@@ -1106,6 +1092,133 @@ html[data-theme="light"] .qrOv,html[data-theme="light"] #focusOv,html[data-theme
   .hstat{border-radius:14px}
   body .card{border-radius:16px;padding:18px 16px}
   body .upzone{border-radius:14px}
+}
+@media (prefers-contrast:more){
+  body .card,.hero,.wrap .topbar,.hstat,#lessons .row,#materials .row,#singles .row,#archived .row,.bigbtn,input,select,textarea{border-color:var(--ink2)}
+}
+@media (forced-colors:active){
+  body::before{display:none}
+  body .card,.hero,.wrap .topbar,.hstat{background-image:none!important;box-shadow:none!important;border-color:CanvasText!important}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  body::before{display:none!important}
+  .wrap .topbar,body .card,.hero,.hstat{border-radius:0;box-shadow:none!important;background:#fff!important;border-color:#ddd!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .wrap .topbar{padding:0}
+}
+
+/* ---- restyling 89 — Bottega ---------------------------------------------- */
+/* Atelier editoriale: carta piena, filetti doppi, ombre nette stampate,
+   angoli compatti, linguette e tessere squadrate. Riusa i token del
+   pannello: nessun token nuovo, nessuna sfocatura, nessuna transizione nuova. */
+body{
+  padding:34px 18px 68px;
+  background-color:var(--d0);
+  background-image:
+    linear-gradient(180deg,var(--d1) 0,var(--d0) 340px),
+    radial-gradient(760px 400px at 10% -12%,rgba(229,86,111,.12),transparent 70%);
+}
+body::before{width:min(260px,58vw);height:5px;border-radius:0}
+.wrap{max-width:1040px}
+.wrap .topbar{
+  top:12px;padding:12px 16px;border-radius:10px;
+  border:1px solid var(--hair);border-bottom:3px double var(--accent);
+  background:var(--card);box-shadow:4px 4px 0 var(--hair);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.topbar .mk{width:40px;height:40px;border-radius:8px;box-shadow:2px 2px 0 rgba(0,0,0,.22);filter:none}
+h1{font-family:var(--font-display);font-size:26px;letter-spacing:-.01em}
+h1 .h1sub{font-family:var(--font-ui);font-size:10px;letter-spacing:.18em;color:var(--ink2)}
+#btnTheme{width:38px;height:38px;border-radius:8px;background:var(--card2);border-color:var(--hair2)}
+#btnTheme:hover{border-color:var(--accent);transform:none}
+#statusline{
+  border-radius:5px;padding:6px 12px;border:1px solid var(--hair);
+  border-left:3px solid var(--accent);background:var(--card2);
+  box-shadow:none;font-family:var(--font-mono);font-size:12px;font-weight:600;
+}
+.hero{
+  border:1px solid var(--hair);border-top:3px double var(--accent);border-radius:12px;
+  background:var(--card);box-shadow:6px 6px 0 var(--hair);
+}
+.hero::after{display:none}
+.heroK{
+  border-radius:4px;border:1px solid var(--accent);background:var(--wash);
+  color:var(--accent);letter-spacing:.18em;font-weight:800;
+}
+.hero h2{font-family:var(--font-display);font-size:clamp(27px,3.4vw,37px);line-height:1.08;letter-spacing:-.02em}
+.hero p{color:var(--ink2);line-height:1.64}
+.heroStats{gap:12px;margin-top:20px}
+.hstat{
+  border-radius:8px;padding:14px 16px;min-width:138px;
+  border:1px solid var(--hair);border-top:2px solid var(--hair2);
+  background:var(--card2);box-shadow:none;
+}
+.hstat:hover,.hstat.link:hover{transform:none;border-color:var(--accent);box-shadow:none}
+.hstat b{font-family:var(--font-display);font-size:29px;letter-spacing:0}
+.hstat[role="button"]{border-color:var(--accent);border-left:3px solid var(--accent)}
+body .card{
+  border:1px solid var(--hair);border-top:3px double var(--accent);
+  border-radius:12px;background:var(--card);box-shadow:5px 5px 0 var(--hair);
+  padding:22px 24px;
+}
+body .card > h2{
+  font-family:var(--font-ui);font-size:11.5px;font-weight:800;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--ink2);
+  margin:0 0 16px;padding-bottom:10px;border-bottom:1px solid var(--hair);gap:10px;
+}
+body .card > h2 .step{
+  width:23px;height:23px;border-radius:5px;background:var(--accent);
+  color:var(--accent-ink);box-shadow:none;font-family:var(--font-mono);font-size:12px;
+}
+.gentabs{gap:3px;padding:3px;border-radius:8px;border:1px solid var(--hair2);background:var(--d-1);box-shadow:none}
+.gentabs [role="tab"]{border-radius:5px;padding:9px 14px;background:transparent;color:var(--ink2);border-bottom:0;margin-bottom:0;font-weight:700;font-size:12.5px;letter-spacing:.01em}
+.gentabs [role="tab"]:hover{color:var(--ink);background:var(--card2)}
+.gentabs [role="tab"][aria-selected="true"]{background:var(--accent);color:var(--accent-ink);border-bottom-color:transparent;box-shadow:none}
+input,select,textarea{border-radius:6px;border-color:var(--hair2);background:var(--card2);box-shadow:none;padding:10px 12px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px rgba(229,86,111,.20)}
+button{border-radius:6px}
+body .upzone{
+  border-radius:10px;border:2px dashed var(--hair2);background:var(--card2);
+  box-shadow:none;transition:none;
+}
+body .upzone:hover,body .upzone.drag{border-color:var(--accent);background:var(--card2);box-shadow:none;transform:none}
+button.primary,.mini.primary{
+  border-radius:6px;border:1px solid var(--accent);background:var(--accent);
+  color:var(--accent-ink);box-shadow:2px 2px 0 var(--hair);
+}
+button.primary:hover,.mini.primary:hover{transform:none;filter:none;box-shadow:3px 3px 0 var(--hair)}
+.mini{border-radius:6px;background:var(--card2);border:1px solid var(--hair2);box-shadow:none}
+.mini:hover{border-color:var(--accent);transform:none}
+.mini.ghost{background:transparent}
+.bigbtn{border-radius:8px;background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent);box-shadow:4px 4px 0 var(--hair);filter:none}
+.bigbtn:hover{filter:none;transform:none;box-shadow:5px 5px 0 var(--hair)}
+.topic-chip{border-radius:5px}
+details.adv{border-radius:8px;border:1px solid var(--hair);background:var(--card2)}
+details.adv summary{font-weight:750;color:var(--ink2)}
+.apri{color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px}
+#lessons .row,#materials .row,#singles .row,#archived .row{border-radius:6px;border:1px solid var(--hair);background:var(--card2);box-shadow:none}
+#lessons .row:hover,#materials .row:hover,#singles .row:hover,#archived .row:hover{border-color:var(--accent);background:var(--d-1);box-shadow:none}
+.badge{border-radius:4px;letter-spacing:.04em}
+#hist .hrow{border-radius:6px;background:var(--card2);border:1px solid var(--hair);box-shadow:none}
+.logcard{border-radius:12px}
+.logwrap #log{border-radius:6px;background:var(--d-1);border:1px solid var(--hair);box-shadow:none;padding:10px 12px}
+.logbottom{border-radius:6px}
+#lanQr,#focusQr{border-radius:10px;box-shadow:none;border:1px solid var(--hair2);background:#fff}
+.qrOv,#focusOv,#dlgOv{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(4,9,18,.78)}
+html[data-theme="light"] .qrOv,html[data-theme="light"] #focusOv,html[data-theme="light"] #dlgOv{background:rgba(230,236,249,.84)}
+#focusOv .fbox,.dlgbox{border-radius:12px;border:1px solid var(--hair2);background:var(--card);box-shadow:8px 8px 0 var(--hair)}
+#focusList{border-radius:6px;border:1px solid var(--hair);background:var(--card2);padding:8px}
+#focusList button{border-radius:4px}
+.chip{border-radius:4px;background:var(--card2)}
+.ltile{border-radius:6px;background:var(--accent);box-shadow:none;font-family:var(--font-display)}
+@media (max-width:760px){
+  body{padding:24px 12px 52px}
+  .wrap .topbar{top:8px;border-radius:8px;padding:10px 13px;box-shadow:3px 3px 0 var(--hair)}
+  .hero{border-radius:10px;padding:22px 18px 20px;box-shadow:4px 4px 0 var(--hair)}
+  .hero h2{font-size:25px}
+  .hstat{border-radius:6px}
+  body .card{border-radius:10px;padding:18px 16px;box-shadow:4px 4px 0 var(--hair)}
+  body .upzone{border-radius:8px}
 }
 @media (prefers-contrast:more){
   body .card,.hero,.wrap .topbar,.hstat,#lessons .row,#materials .row,#singles .row,#archived .row,.bigbtn,input,select,textarea{border-color:var(--ink2)}

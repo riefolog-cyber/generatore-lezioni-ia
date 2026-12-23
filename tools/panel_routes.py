@@ -73,6 +73,7 @@ GET_ROUTES = {
     "/api/log": Route("log", LOCAL, "log in tempo reale"),
     "/api/build": Route("build", LOCAL, "genera da file/link", rate_limit=True),
     "/api/export_single": Route("export_single", LOCAL, "esporta file HTML unico"),
+    "/api/export_zip": Route("export_zip", LOCAL, "esporta lezione in ZIP"),
     "/api/progress": Route("progresso", LOCAL, "avanzamento"),
     "/api/history": Route("history", LOCAL, "cronologia generazioni"),
     "/api/lan": Route("lan", LOCAL, "indirizzo LAN e lezione condivisa"),

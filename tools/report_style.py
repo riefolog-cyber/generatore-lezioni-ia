@@ -407,6 +407,78 @@ tbody tr:hover{background:var(--card2)}
   thead th{background:var(--card2)!important;color:var(--ink)!important;border-bottom:2px solid var(--accent)!important}
   .stat,.note,.tablewrap{border-radius:0;box-shadow:none!important}
 }
+
+/* ---- restyling 89 — Bottega ---------------------------------------------- */
+/* Report in linea con l'atelier: testata con filetto doppio, titoli con
+   filetto d'accento a sinistra, tabelle e tessere squadrate con ombra
+   stampata. Riusa i token esistenti e resta su carta bianca in stampa. */
+body{
+  padding:34px 24px 66px;line-height:1.62;
+  background-color:var(--d0);
+  background-image:
+    linear-gradient(180deg,var(--card2) 0,var(--d0) 300px),
+    radial-gradient(740px 380px at 10% -12%,rgba(229,86,111,.11),transparent 72%);
+}
+.top{
+  padding:20px 22px;border-radius:12px;border:1px solid var(--hair);
+  border-bottom:3px double var(--accent);background:var(--card);
+  box-shadow:5px 5px 0 var(--hair);
+}
+.top::before{display:none}
+.mk{width:44px;height:44px;border-radius:8px;background:var(--brand);box-shadow:2px 2px 0 rgba(0,0,0,.22)}
+h1{font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;font-size:28px;letter-spacing:-.01em}
+h2{
+  margin:30px 0 10px;padding:2px 0 2px 12px;
+  border-left:4px double var(--accent);border-bottom:0;border-radius:0;background:none;
+  font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;
+  font-size:22px;letter-spacing:0;
+}
+.tablewrap{border:1px solid var(--hair);border-radius:8px;box-shadow:4px 4px 0 var(--hair)}
+th,td{padding:11px 14px}
+thead th{
+  background:var(--card2);color:var(--ink);border-bottom:2px solid var(--hair2);
+  letter-spacing:.11em;font-size:11px;
+}
+tbody tr:hover{background:var(--card2)}
+.statgrid{gap:12px;margin-bottom:10px}
+.stat{
+  border-radius:8px;border:1px solid var(--hair);border-left:4px solid var(--accent);
+  background:var(--card);box-shadow:none;padding:15px 16px;
+}
+.stat::before{display:none}
+.stat b{
+  font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;
+  font-size:24px;letter-spacing:0;
+}
+.stato{border-radius:4px;box-shadow:none}
+.note{
+  max-width:none;padding:13px 16px;border-radius:6px;
+  border:1px solid var(--hair);border-left:4px double var(--accent);
+  background:var(--card2);box-shadow:none;
+}
+.foot{margin-top:32px;border-top:3px double var(--hair)}
+@media (max-width:640px){
+  body{padding:24px 15px 48px}
+  .top{padding:16px;border-radius:10px;box-shadow:3px 3px 0 var(--hair)}
+  h1{font-size:23px}
+  h2{font-size:19px;margin-top:26px}
+  .tablewrap,.stat{border-radius:6px}
+  .tablewrap{box-shadow:2px 2px 0 var(--hair)}
+}
+@media (prefers-contrast:more){
+  .stat,.note,.tablewrap,.top{border-color:var(--ink2)}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  .top{
+    padding:0 0 12px;border-radius:0;border:none;border-bottom:2px solid var(--accent);
+    box-shadow:none!important;background:var(--card)!important;
+  }
+  .top::before{display:none}
+  h2{margin:20px 0 8px;padding:0 0 4px 10px;border-radius:0;border-left:3px solid var(--accent);border-bottom:0;background:none!important}
+  thead th{background:var(--card2)!important;color:var(--ink)!important;border-bottom:2px solid var(--accent)!important}
+  .stat,.note,.tablewrap{border-radius:0;box-shadow:none!important}
+}
 """
 
 BRAND_MARK = (

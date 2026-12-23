@@ -905,7 +905,12 @@ if (_progFile) _progFile.onchange = () => {
         chipMsg('File di progressione non valido per questa lezione.');
         return;
       }
-      localStorage.setItem(DATA_KEY + '-prog', JSON.stringify(p));
+      try {
+        localStorage.setItem(DATA_KEY + '-prog', JSON.stringify(p));
+      } catch (e2) {
+        chipMsg('Impossibile salvare la progressione: spazio di archiviazione non disponibile.');
+        return;
+      }
       chipMsg('Progressione importata: ricarico la lezione…');
       setTimeout(() => location.reload(), 450);
     } catch (e) { chipMsg('Impossibile leggere il file di progressione.'); }

@@ -465,28 +465,14 @@ html{font-kerning:normal;text-rendering:optimizeLegibility}
 /* ---- restyling 87 — Vetro ----------------------------------------------- */
 /* Superfici leggermente traslucide, angoli più dolci, ombre morbide.
    Nessun token nuovo, nessuna animazione. */
-.card,.panel,.box{
-  -webkit-backdrop-filter:blur(6px);
-  backdrop-filter:blur(6px);
-}
-@media (max-width:760px){
-  .card,.panel,.box{padding:14px 12px}
-}
-@media print{
-  .card,.panel,.box{
-    -webkit-backdrop-filter:none;
-    backdrop-filter:none;
-  }
-}
+/* (selettori generici .card/.panel/.box del layer 87 rimossi nel giro 89:
+   .panel e .box non esistono in nessuna pagina e la sfocatura era gia'
+   annullata dal layer 88) */
 
 /* ---- restyling 88 — Quarzo ----------------------------------------------- */
 /* Stessa superficie del pannello: schede piene dai raggi generosi, testata
    staccata, ricerca a pillola e frecce tonde. Nessuna sfocatura, nessun
    token nuovo, nessuna transizione nuova. */
-.card,.panel,.box{
-  -webkit-backdrop-filter:none;
-  backdrop-filter:none;
-}
 body{
   padding:calc(34px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(62px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
   background-color:var(--d0);
@@ -538,6 +524,72 @@ h1{font-family:var(--font-display);font-size:28px;letter-spacing:0}
 @media (forced-colors:active){
   body::after,.grid .card::after{display:none!important}
   .grid .card{border:1px solid CanvasText}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  body::after{display:none!important}
+  .top,.grid .card{border-radius:0;box-shadow:none!important;background:#fff!important;border-color:#ddd!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+}
+
+/* ---- restyling 89 — Bottega ---------------------------------------------- */
+/* Stessa bottega del pannello: testata con filetto doppio, schede squadrate
+   con ombra stampata, ricerca lineare e frecce a francobollo. Nessuna
+   sfocatura, nessun token nuovo, nessuna transizione nuova. */
+body{
+  padding:calc(34px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(62px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+  background-color:var(--d0);
+  background-image:
+    linear-gradient(180deg,var(--d1) 0,var(--d0) 320px),
+    radial-gradient(760px 400px at 10% -12%,rgba(229,86,111,.13),transparent 70%);
+}
+body::after{width:min(260px,58vw);height:5px;border-radius:0}
+.top{
+  max-width:960px;margin:0 auto 22px;padding:14px 16px;
+  border:1px solid var(--hair);border-bottom:3px double var(--accent);
+  border-radius:10px;background:var(--card);
+  box-shadow:4px 4px 0 var(--hair);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.top .mk{width:42px;height:42px;border-radius:8px;box-shadow:2px 2px 0 rgba(0,0,0,.22)}
+h1{font-family:var(--font-display);font-size:29px;letter-spacing:-.01em}
+.sub{font-size:13.5px}
+.themebtn{border-radius:8px;background:var(--card2);border-color:var(--hair2)}
+.themebtn:hover{border-color:var(--accent);transform:none}
+.searchwrap{width:min(560px,100%);margin:0 auto 26px}
+.search{padding:13px 15px 13px 42px;border-radius:6px;border:1px solid var(--hair2);background:var(--card);box-shadow:none;font-size:15px}
+.search:hover{border-color:var(--accent);background:var(--card)}
+.search:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(229,86,111,.18);outline:none}
+.grid{max-width:960px;gap:14px}
+.grid .card{
+  border:1px solid var(--hair);border-left:4px double var(--accent);
+  border-radius:8px;background:var(--card);box-shadow:3px 3px 0 var(--hair);
+  padding:16px 18px;
+}
+.grid .card:hover{transform:none;border-color:var(--accent);background:var(--card2);box-shadow:5px 5px 0 var(--hair)}
+.grid .card .ic{border-radius:6px;background:var(--accent);box-shadow:none;font-family:var(--font-display);font-size:20px}
+.grid .card::after{width:28px;height:28px;border-radius:5px;background:var(--card2);border:1px solid var(--hair);color:var(--accent)}
+.grid .card:hover::after{transform:none;background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.grid .card .nm{font-family:var(--font-display)}
+.empty{border-radius:8px;border:1px dashed var(--hair2);background:var(--card)}
+.grid .card .clstag{
+  align-self:flex-start;display:inline-flex;align-items:center;
+  margin-top:2px;padding:3px 8px;border-radius:4px;
+  border:1px solid var(--accent);background:var(--card2);color:var(--accent);
+  font-family:var(--font-mono);font-size:10px;font-weight:800;
+  letter-spacing:.10em;text-transform:uppercase;
+}
+@media (max-width:560px){
+  body{padding:calc(22px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(46px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+  .top{border-radius:8px;padding:12px 13px;box-shadow:3px 3px 0 var(--hair)}
+  h1{font-size:23px}
+  .grid .card{border-radius:6px;padding:15px 14px;box-shadow:2px 2px 0 var(--hair)}
+}
+@media (prefers-contrast:more){
+  .grid .card,.search,.top{border-color:var(--ink2)}
+}
+@media (forced-colors:active){
+  body::after,.grid .card::after{display:none!important}
+  .grid .card{border:1px solid CanvasText;box-shadow:none}
 }
 @media print{
   body{padding:0;background:#fff;background-image:none}

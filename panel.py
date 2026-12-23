@@ -1348,6 +1348,32 @@ class PanelHandler(_RangeHandler):
         self._json({"url": f"/{lesson.name}/{p.name}",
                     "size": p.stat().st_size})
 
+    def _api_export_zip(self, query):
+        """Scarica la lezione come ZIP pronta da condividere, senza scrivere
+        file temporanei nella cartella del progetto."""
+        name = (query.get("lesson") or [""])[0]
+        try:
+            lesson = self._check_lesson(name)
+        except ValueError as e:
+            self._json({"ok": False, "error": str(e)}, 400)
+            return
+        try:
+            from tools.export_zip import zip_bytes
+            body = zip_bytes(lesson.name, base=BASE)
+        except Exception as e:  # noqa: BLE001
+            self._json({"ok": False, "error": str(e)}, 500)
+            return
+        safe = re.sub(r"[^A-Za-z0-9._-]", "_", lesson.name) + "_export.zip"
+        quoted = urllib.parse.quote(lesson.name + "_export.zip")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Disposition",
+                         f'attachment; filename="{safe}"; filename*=UTF-8\'\'{quoted}')
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def _progress(self):
         try:
             data = json.loads((BASE / ".progress.json").read_text(encoding="utf-8"))

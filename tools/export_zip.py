@@ -8,6 +8,7 @@ Il destinatario NON deve installare nulla:
 
 Uso: python tools/export_zip.py [nome_lezione]
 """
+import io
 import os
 import sys, zipfile
 from pathlib import Path
@@ -208,6 +209,43 @@ def list_lessons():
     return sorted(p.name for p in BASE.glob('*_lesson') if p.is_dir() and (p / 'index.html').exists())
 
 
+def _scrivi_lezione(z, lesson_name, src):
+    top = lesson_name
+    for f in sorted(src.rglob('*')):
+        # un collegamento simbolico dentro la lezione non deve portare
+        # nello ZIP file esterni alla cartella
+        if f.is_file() and not f.is_symlink():
+            z.write(f, f'{top}/{f.relative_to(src).as_posix()}')
+    # launcher autocontenuti dentro la stessa cartella lezione
+    z.writestr(f'{top}/avvia_qui.py', AVVIA_PY)
+    z.writestr(f'{top}/start_lesson.bat', BAT)
+    z.writestr(f'{top}/LEGGIMI.txt', LEGGIMI.format(name=lesson_name))
+
+
+def zip_bytes(lesson_name, base=None):
+    """ZIP della lezione in memoria (per il download dal pannello).
+
+    Stesse garanzie di `export()`: nome validato, percorso confinato dentro
+    BASE, symlink esclusi e launcher autocontenuti inclusi. `base` permette
+    al pannello di passare la propria cartella (e ai test la tmp_path).
+    """
+    base = Path(base) if base else BASE
+    if (not lesson_name or "\x00" in lesson_name or "/" in lesson_name
+            or "\\" in lesson_name or ".." in lesson_name):
+        raise ValueError("Nome lezione non valido.")
+    src = (base / lesson_name).resolve()
+    try:
+        src.relative_to(base.resolve())
+    except Exception:
+        raise ValueError("Percorso lezione fuori da BASE.")
+    if not src.exists() or not src.is_dir():
+        raise ValueError("Lezione non trovata.")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        _scrivi_lezione(z, lesson_name, src)
+    return buf.getvalue()
+
+
 def export(lesson_name=None):
     if not lesson_name:
         lessons = list_lessons()
@@ -234,18 +272,16 @@ def export(lesson_name=None):
     # .part + os.replace: un'interruzione lasciava uno ZIP con CRC valido solo
     # per meta', che sembra utilizzabile ma non e'.
     tmp = out.with_suffix('.zip.part')
-    with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
-        top = lesson_name
-        for f in sorted(src.rglob('*')):
-            # un collegamento simbolico dentro la lezione non deve portare
-            # nello ZIP file esterni alla cartella
-            if f.is_file() and not f.is_symlink():
-                z.write(f, f'{top}/{f.relative_to(src).as_posix()}')
-        # launcher autocontenuti dentro la stessa cartella lezione
-        z.writestr(f'{top}/avvia_qui.py', AVVIA_PY)
-        z.writestr(f'{top}/start_lesson.bat', BAT)
-        z.writestr(f'{top}/LEGGIMI.txt', LEGGIMI.format(name=lesson_name))
-    os.replace(tmp, out)   # publish atomico: mai uno ZIP a meta'
+    try:
+        with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
+            _scrivi_lezione(z, lesson_name, src)
+        os.replace(tmp, out)   # publish atomico: mai uno ZIP a meta'
+    except BaseException:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     mb = out.stat().st_size / 1024 / 1024
     print(f'Export OK: {out.name} ({mb:.1f} MB)')
     print(f'  → apri {lesson_name}/start_lesson.bat oppure {lesson_name}/index.html')
