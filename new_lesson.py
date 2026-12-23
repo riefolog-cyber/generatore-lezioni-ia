@@ -2485,7 +2485,14 @@ def build_from_text(text, title=None, force=False, bozza=False, no_cache=False,
     if not _lock_build():
         print("  ⚠ Un'altra generazione è già in corso: salto il testo incollato.")
         return None, False
-    fd, tmp_name = _tf.mkstemp(dir=str(BASE), prefix=f"_incollato_{stem}_", suffix=".txt")
+    try:
+        fd, tmp_name = _tf.mkstemp(dir=str(BASE), prefix=f"_incollato_{stem}_", suffix=".txt")
+    except BaseException:
+        # mkstemp può fallire (disco pieno, permessi): senza questo il lock
+        # restava di proprietà del processo vivo e ogni build successiva
+        # veniva saltata come "già in corso" fino al riavvio.
+        _unlock_build()
+        raise
     tmp = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:

@@ -504,6 +504,39 @@ window.addEventListener('storage', e => {
   if (e.key === PROF_KEY) _caricaProfilo();
 });
 
+// Anche le opzioni avanzate della generazione (forza, bozza, file unico,
+// Whisper) restano memorizzate: il docente le sceglie una volta e le ritrova
+// a ogni riapertura del pannello, come per il profilo.
+const OPT_KEY = 'panel-opzioni';
+const OPT_IDS = ['forceAll', 'bozzaAll', 'singleAll', 'whisperAudio'];
+function _caricaOpzioni() {
+  try {
+    const p = JSON.parse(localStorage.getItem(OPT_KEY) || 'null') || {};
+    OPT_IDS.forEach(id => {
+      const el = document.getElementById(id);
+      if (el && typeof p[id] === 'boolean') el.checked = p[id];
+    });
+  } catch (e) {}
+}
+function _salvaOpzioni() {
+  try {
+    const p = {};
+    OPT_IDS.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) p[id] = !!el.checked;
+    });
+    localStorage.setItem(OPT_KEY, JSON.stringify(p));
+  } catch (e) {}
+}
+_caricaOpzioni();
+OPT_IDS.forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', _salvaOpzioni);
+});
+window.addEventListener('storage', e => {
+  if (e.key === OPT_KEY) _caricaOpzioni();
+});
+
 async function gen(name) {
   if (/\.(mp3|m4a|wav)$/i.test(name) && !$('#whisperAudio').checked) {
     upMsg('Per generare da audio devi spuntare «Trascrizione audio con Whisper».', false);

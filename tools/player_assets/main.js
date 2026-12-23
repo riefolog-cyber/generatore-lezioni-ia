@@ -184,6 +184,18 @@ function saveProg() {
     if (Number.isInteger(p.ms) && p.ms > 0) sessMs = p.ms;
   } catch (e) {}
 })();
+// Ancora #slide=N (o #sN, N in base 1) per aprire direttamente una slide
+// condivisa: "Copia link" la include. Il percorso ?attivita=N ha la priorità,
+// essendo il flusso "solo attività" riservato al docente.
+let HASH_SLIDE = -1;
+try {
+  const hm = /^#(?:slide=|s)(\d+)$/.exec(location.hash || '');
+  if (hm) {
+    const n = parseInt(hm[1], 10) - 1;
+    if (Number.isInteger(n) && n >= 0 && n < slides.length) HASH_SLIDE = n;
+  }
+} catch (e) {}
+if (HASH_SLIDE >= 0 && FOCUS_SLIDE < 0) cur = HASH_SLIDE;
 // Il telefono puo' uccidere la pagina senza preavviso (app in secondo
 // piano): pagehide/beforeunload sono l'ultima occasione per salvare.
 window.addEventListener('pagehide', saveProg);
@@ -2591,6 +2603,19 @@ try {
   b.onclick = () => { location.href = '/'; };
 })();
 
+// Ripiego con textarea quando navigator.clipboard non c'e' o è negato.
+function _copyFallback(text, onOk) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    onOk(!!ok);
+  } catch (e) { onOk(false); }
+}
+
 // Copia il link della lezione (solo se servita via HTTP): utile per condividerla
 // con gli studenti. Ripiego con textarea se gli appunti non sono disponibili.
 (function copyLink() {
@@ -2599,7 +2624,8 @@ try {
   if (!/^https?:$/.test(location.protocol)) return;
   b.hidden = false;
   b.onclick = () => {
-    const link = location.href.split('#')[0];
+    // il link porta esattamente alla slide che si sta mostrando
+    const link = location.href.split('#')[0] + '#slide=' + (cur + 1);
     const fatto = () => {
       // da localhost il link copiato funziona solo su questo PC: avvisa chi
       // vuole condividerlo con gli studenti
@@ -2608,23 +2634,32 @@ try {
         chipMsg('Link copiato: vale solo su questo PC. Per la classe usa l’indirizzo di rete del pannello.');
       } else chipMsg('Link copiato negli appunti.');
     };
-    const fallback = () => {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = link; ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed'; ta.style.opacity = '0';
-        document.body.appendChild(ta); ta.select();
-        const ok = document.execCommand('copy');
-        ta.remove();
-        if (ok) fatto();
-        else chipMsg('Copia non riuscita: seleziona il link dalla barra del browser.');
-      } catch (e) {
-        chipMsg('Copia non riuscita: seleziona il link dalla barra del browser.');
-      }
-    };
+    const fallback = () => _copyFallback(link, ok => {
+      if (ok) fatto();
+      else chipMsg('Copia non riuscita: seleziona il link dalla barra del browser.');
+    });
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(link).then(fatto).catch(fallback);
     } else fallback();
+  };
+})();
+
+// Copia il testo visibile della slide corrente: appunti, email, dispense.
+// Funziona anche dal file singolo (fallback textarea), non solo via HTTP.
+(function copySlideText() {
+  const b = _btn('btnCopySlide');
+  if (!b) return;
+  b.onclick = () => {
+    const sl = _btn('slide');
+    if (!sl) return;
+    const text = (sl.innerText || '').trim();
+    if (!text) { chipMsg('Nessun testo da copiare in questa slide.'); return; }
+    const fatto = ok => chipMsg(ok
+      ? 'Testo della slide copiato negli appunti.'
+      : 'Copia non riuscita: seleziona il testo manualmente.');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => fatto(true)).catch(() => _copyFallback(text, fatto));
+    } else _copyFallback(text, fatto);
   };
 })();
 

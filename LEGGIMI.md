@@ -501,3 +501,31 @@ tools/               common, report_style (livrea dei report),
   `GET /api/export_zip?lesson=...` che costruisce lo ZIP in memoria (senza
   file temporanei) con player, launcher e LEGGIMI, più il pulsante `ZIP`
   nella riga di ogni lezione.
+- **Restyling 90 — Grafite**: nuovo layer su player, pannello, hub e report:
+  scheda tecnica piatta, angoli netti, filetti d'accento, etichette
+  monospaziali maiuscole e nessuna ombra. Test: `tests/test_restyling90.py`.
+- **Restyling 90 — Review**: `shared_lesson` scrive con `write_text_atomic`
+  (niente `.tmp` fisso condiviso tra schede) e valida i percorsi risolti dentro
+  `BASE`; `lesson_admin` usa lo stesso helper atomico per aggiornare
+  `index.html` dopo una rinomina.
+- **Follow-up — Copia testo slide**: nel menu del player nuova voce che copia
+  il testo visibile della slide corrente (con fallback `textarea` anche dal
+  file singolo); il ripiego di copia è ora un helper condiviso con "Copia link".
+- **Restyling 91 — Velluto**: nuovo layer su player, pannello, hub e report:
+  raggi morbidi, gradienti del marchio, ombre diffuse e bordi luminosi.
+  Test: `tests/test_restyling91.py`.
+- **Restyling 91 — Review**: il salvataggio dei materiali rifiuta cartelle o
+  collegamenti con lo stesso nome del file e non segue i symlink nel `chmod`;
+  `rigenera_player` scrive lo stamp `.player_update.json` in modo atomico.
+- **Follow-up — Link alla slide**: lezione condivisibile con ancora
+  `#slide=N` (o `#sN`, base 1); "Copia link" include la slide corrente e
+  all'apertura si atterra lì (il percorso `?attivita=N` resta prioritario).
+- **Giro 92 — Review e follow-up**: whisper.cpp scarica il modello una sola
+  volta alla volta in un temporaneo univoco, riattende il figlio dopo il kill
+  e chiude lo stderr; la build da testo incollato rilascia il lock se
+  `mkstemp` fallisce. Il pannello ora ricorda anche le opzioni avanzate di
+  generazione (forza, bozza, file unico, Whisper). Test: `tests/test_restyling92.py`.
+- **Giro 93 — Review service worker**: lo SW della lezione ora intercetta e
+  mette in cache solo le richieste sotto lo scope della lezione, non più
+  qualsiasi GET same-origin (es. `/api/state` del pannello). Test:
+  `tests/test_restyling93.py`.

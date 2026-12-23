@@ -9,7 +9,19 @@ se manca o non è valido -> nessuna lezione condivisa (hub normale).
 server e il conto alla rovescia non avrebbe modo di arrivare agli studenti.)
 """
 import json
+import threading
 from pathlib import Path
+
+try:
+    from common import write_text_atomic
+except ImportError:  # importato come pacchetto tools.shared_lesson
+    from tools.common import write_text_atomic
+
+# read-modify-write serializzato: due schede che cambiano la lezione insieme
+# non devono perdere l'aggiornamento dell'altra (e su Windows due replace
+# contemporanei dello stesso file danno PermissionError).
+_STATO_LOCK = threading.RLock()
+
 
 def _path(base: Path) -> Path:
     return Path(base) / "lezione_in_classe.json"
@@ -18,23 +30,33 @@ def _path(base: Path) -> Path:
 def _leggi(base: Path) -> dict:
     """Stato grezzo dal file; `{}` se manca, illeggibile o non è un oggetto."""
     try:
-        raw = json.loads(_path(base).read_text(encoding="utf-8"))
+        with _STATO_LOCK:
+            raw = json.loads(_path(base).read_text(encoding="utf-8"))
     except Exception:
         return {}
     return raw if isinstance(raw, dict) else {}
 
 
 def _scrivi(base: Path, stato: dict) -> None:
-    tmp = _path(base).with_suffix(".tmp")
-    tmp.write_text(json.dumps(stato, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(_path(base))
+    # write_text_atomic: temp univoco, fsync e replace atomico. Prima il file
+    # .tmp aveva nome fisso: due schede che condividevano insieme potevano
+    # sovrascriversi il temporaneo e lasciare un JSON troncato o un residuo.
+    with _STATO_LOCK:
+        write_text_atomic(_path(base), json.dumps(stato, ensure_ascii=False))
 
 
 def _nome_valido(base: Path, name: str) -> bool:
     name = str(name or "").strip()
-    if not name or "/" in name or "\\" in name or ".." in name:
+    if not name or "\x00" in name or "/" in name or "\\" in name or ".." in name:
         return False
-    lesson = Path(base) / name
+    root = Path(base).resolve()
+    lesson = (root / name).resolve()
+    try:
+        # niente symlink o scorciatoie che escono dalla cartella del progetto
+        if lesson.parent != root:
+            return False
+    except Exception:
+        return False
     try:
         return lesson.is_dir() and (lesson / "index.html").is_file()
     except Exception:
@@ -52,7 +74,8 @@ def set_shared(base: Path, name: str):
     name = (name or "").strip()
     if name and not _nome_valido(base, name):
         raise ValueError("Lezione non trovata.")
-    stato = _leggi(base)
-    stato["lesson"] = name
-    _scrivi(base, stato)
+    with _STATO_LOCK:
+        stato = _leggi(base)
+        stato["lesson"] = name
+        _scrivi(base, stato)
     return name

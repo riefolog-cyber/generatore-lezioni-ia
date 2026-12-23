@@ -56,6 +56,12 @@ def save_upload(base, raw_name, data, supported_ext, max_bytes):
     if len(data) > max_bytes:
         raise UploadTooBig(f"«{safe}» supera il limite di {max_bytes / 1048576:.0f} MB.")
     dest = base / safe
+    # una cartella o un collegamento con lo stesso nome non va sostituito:
+    # os.replace su una cartella fallisce e il chmod su un symlink segue il
+    # bersaglio (cambiandone i permessi fuori dalla cartella materiali).
+    if dest.is_dir() or dest.is_symlink():
+        raise ValueError(
+            f"Nome file non valido: esiste già una cartella o un collegamento «{safe}».")
     replaced = dest.exists()
     fd, tmp_path = tempfile.mkstemp(dir=str(base), prefix=".upload-", suffix=".tmp")
     try:
@@ -77,7 +83,8 @@ def save_upload(base, raw_name, data, supported_ext, max_bytes):
     saved = False
     try:
         try:
-            os.chmod(dest, stat.S_IWRITE)
+            if not dest.is_symlink():
+                os.chmod(dest, stat.S_IWRITE)
         except OSError:
             pass
         for attempt in range(6):

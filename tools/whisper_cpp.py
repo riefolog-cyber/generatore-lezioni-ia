@@ -92,6 +92,11 @@ def find_binary():
     return None
 
 
+# Un solo download alla volta: due richieste concorrenti (o GUI + pannello)
+# scrivevano lo stesso .part e potevano corrompere il modello.
+_MODEL_LOCK = threading.Lock()
+
+
 def model_path(name: str) -> Path:
     """Percorso del modello GGML, scaricandolo al primo uso se manca."""
     key = _MODEL_ALIASES.get(str(name).lower())
@@ -99,29 +104,44 @@ def model_path(name: str) -> Path:
         raise ValueError(f"modello Whisper non valido: {name} (attesi: tiny, base, small)")
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     target = MODEL_DIR / f"ggml-{key}.bin"
-    if target.is_file() and target.stat().st_size > 0:
+    with _MODEL_LOCK:
+        if target.is_file() and target.stat().st_size > 0:
+            return target
+        _scarica_modello(key, target)
         return target
+
+
+def _scarica_modello(key, target):
+    """Scarica e verifica il modello in un temporaneo univoco, poi pubblica."""
     url = _MODEL_URL.format(name=key)
     _log(f"scarico il modello ggml-{key}.bin (solo al primo uso)...")
-    tmp = target.with_suffix(".part")
     digest = hashlib.sha256()
+    tmp = None
     try:
         # copia a pezzi con tetto: copyfileobj copiava senza limite e il
         # controllo di dimensione arrivava solo a download finito
         scaricati = 0
-        with urllib.request.urlopen(url, timeout=180) as resp, tmp.open("wb") as fh:
-            while True:
-                pezzo = resp.read(1024 * 1024)
-                if not pezzo:
-                    break
-                scaricati += len(pezzo)
-                if scaricati > _MODEL_MAX_BYTES:
-                    raise RuntimeError(
-                        f"download oltre il tetto di {_MODEL_MAX_BYTES // 1_000_000} MB")
-                fh.write(pezzo)
-                digest.update(pezzo)
+        with urllib.request.urlopen(url, timeout=180) as resp:
+            fd, tmp_name = tempfile.mkstemp(
+                dir=str(MODEL_DIR), prefix=f".ggml-{key}-", suffix=".part")
+            tmp = Path(tmp_name)
+            with os.fdopen(fd, "wb") as fh:
+                while True:
+                    pezzo = resp.read(1024 * 1024)
+                    if not pezzo:
+                        break
+                    scaricati += len(pezzo)
+                    if scaricati > _MODEL_MAX_BYTES:
+                        raise RuntimeError(
+                            f"download oltre il tetto di {_MODEL_MAX_BYTES // 1_000_000} MB")
+                    fh.write(pezzo)
+                    digest.update(pezzo)
     except Exception as exc:  # rete assente: si riprovera' alla prossima run
-        tmp.unlink(missing_ok=True)
+        if tmp is not None:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
         raise RuntimeError(f"impossibile scaricare il modello Whisper da {url}: {exc}") from exc
     if tmp.stat().st_size < 1_000_000:  # una pagina di errore non e un modello
         tmp.unlink(missing_ok=True)
@@ -133,7 +153,6 @@ def model_path(name: str) -> Path:
             f"modello Whisper non valido: SHA-256 diverso da quello atteso ({atteso[:12]}…)")
     tmp.replace(target)
     _log(f"modello salvato in {target.name}")
-    return target
 
 
 def _to_wav16k(src: Path, workdir: Path) -> Path:
@@ -275,6 +294,12 @@ class WhisperCppModel:
             raise
         finally:
             watchdog.cancel()
+            close = getattr(getattr(proc, "stderr", None), "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    pass
         if self._cancelled():
             raise ValueError("Trascrizione annullata dall'utente.")
         if proc.returncode != 0:
@@ -295,5 +320,9 @@ class WhisperCppModel:
         except Exception:
             try:
                 proc.kill()
+            except Exception:
+                pass
+            try:
+                proc.wait(timeout=5)
             except Exception:
                 pass

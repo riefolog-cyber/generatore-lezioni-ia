@@ -30,7 +30,7 @@ BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE))
 
-from common import lesson_titolo, load_config, refresh_report  # noqa: E402
+from common import lesson_titolo, load_config, refresh_report, write_text_atomic  # noqa: E402
 from player_template import bust_cache, player_version, write_player  # noqa: E402
 
 _STAMP_NAME = ".player_update.json"
@@ -63,11 +63,13 @@ def _stamp_letto(base):
 
 def _stamp_scritto(base, fp=None):
     try:
-        (base / _STAMP_NAME).write_text(
+        # atomico: due avvii contemporanei (GUI + pannello) non devono leggere
+        # un .player_update.json a meta' e rilanciare la rigenerazione
+        write_text_atomic(
+            base / _STAMP_NAME,
             json.dumps({"fingerprint": fp or _fingerprint_aggiornamento(),
                         "player": player_version(),
-                        "quando": time.strftime("%Y-%m-%d %H:%M:%S")}),
-            encoding="utf-8")
+                        "quando": time.strftime("%Y-%m-%d %H:%M:%S")}))
     except OSError:
         pass
 

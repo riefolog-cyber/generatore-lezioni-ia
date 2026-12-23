@@ -272,6 +272,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
       <button id="btnOverview" title="Panoramica: tutte le slide in una griglia (tasto O)"><span class="ic">▦</span><span>Panoramica</span></button>
       <button id="btnHome" hidden title="Torna alla pagina iniziale (elenco lezioni o pannello)"><span class="ic">⌂</span><span>Pagina iniziale</span></button>
       <button id="btnCopyLink" hidden title="Copia il link di questa lezione"><span class="ic">🔗</span><span>Copia link</span></button>
+      <button id="btnCopySlide" title="Copia il testo di questa slide negli appunti"><span class="ic">⧉</span><span>Copia testo slide</span></button>
       <button id="btnNextAct" title="Vai alla prossima attività non ancora svolta (tasto N)"><span class="ic">◎</span><span>Prossima attività</span></button>
       <button id="btnCalm" title="Concentrazione: nasconde barra, mappa e navigazione per leggere o proiettare (tasto C, Esc per uscire)"><span class="ic">◐</span><span>Concentrazione</span></button>
       <button id="btnPrint" title="Stampa / PDF della lezione intera"><span class="ic">🖨</span><span>Stampa / PDF</span></button>
@@ -388,7 +389,13 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
             # veniva sostituito da index.html, e offline il player restava
             # senza stile e senza script.
             "self.addEventListener('fetch',e=>{const req=e.request; if(req.method!=='GET') return;\n"
-            "const same=new URL(req.url).origin===self.location.origin; if(!same) return;\n"
+            "const u=new URL(req.url); const same=u.origin===self.location.origin; if(!same) return;\n"
+            # solo la cartella della lezione (scope dello SW): senza questo il
+            # service worker intercettava e metteva in cache anche le GET
+            # same-origin fuori lezione (es. /api/state del pannello) e offline
+            # poteva servire risposte API stantie al posto di un errore.
+            "const scope=new URL('./',self.location.href||(self.location.origin+'/')).pathname;\n"
+            "if(u.pathname.indexOf(scope)!==0) return;\n"
             "e.respondWith(fetch(req).then(res=>{if(res&&res.ok&&res.type==='basic'){"
             "const copy=res.clone();caches.open(C).then(c=>c.put(req,copy)).catch(()=>{});} return res;})"
             ".catch(()=>caches.match(req,{ignoreSearch:true}).then(r=>{\n"

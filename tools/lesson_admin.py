@@ -9,7 +9,6 @@ import html
 import json
 
 from common import write_text_atomic
-import os
 import re
 import shutil
 from pathlib import Path
@@ -103,9 +102,8 @@ def _update_lesson_dir(lesson, old_name, new_name):
     new = f'window.LESSON_DIR = "{new_name}";'
     if old not in text:
         return
-    tmp = index.with_suffix(".html.tmp")
-    tmp.write_text(text.replace(old, new, 1), encoding="utf-8")
-    os.replace(tmp, index)
+    # stesso helper atomico usato per lesson-data.js: niente file temporaneo fisso
+    write_text_atomic(index, text.replace(old, new, 1))
 
 
 def _retitle_lesson(lesson, new_title):
