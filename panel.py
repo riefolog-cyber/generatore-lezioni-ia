@@ -915,6 +915,11 @@ class PanelHandler(_RangeHandler):
         return self._json({"settings": public_config(),
                            "runtime_port": RUNTIME_PORT})
 
+    def _api_search(self, query):
+        q = (query.get("q") or [""])[0]
+        from tools.lesson_search import search_lessons
+        return self._json(search_lessons(BASE, q))
+
     def _api_log(self, query):
         s = _JOBS.snapshot()          # copia coerente sotto lock
         started = s.get("started_at")
@@ -1827,6 +1832,32 @@ class PanelHandler(_RangeHandler):
             _flog(f"upload 400 | {e} | len={self.headers.get('Content-Length')} "
                   f"| ctype={self.headers.get('Content-Type', '')[:100]}")
             self._json({"ok": False, "error": str(e)}, 400)
+
+    def _post_import_lesson(self, parsed):
+        """Importa una lezione esportata in ZIP (solo dati + asset, player
+        ricostruito con i file fidati del progetto)."""
+        try:
+            files = self._parse_upload_body()
+            if len(files) != 1:
+                raise ValueError("Trascina un solo file ZIP alla volta.")
+            raw_name, data = files[0]
+            nome = Path(raw_name).name
+            if not nome.lower().endswith(".zip"):
+                raise ValueError("Il file deve essere uno ZIP esportato dal generatore.")
+            from tools.import_zip import import_lesson_zip
+            res = import_lesson_zip(
+                BASE, data, filename=nome,
+                tema=str(CONFIG.get("theme") or "dark"))
+        except _UploadTooBig as e:
+            self._json({"ok": False, "error": str(e)}, 413)
+            return
+        except Exception as e:  # noqa: BLE001
+            _log(f"✗ importazione lezione fallita: {e}")
+            self._json({"ok": False, "error": str(e)}, 400)
+            return
+        _invalidate_lessons_cache()
+        _log(f"✔ lezione importata da ZIP: {res['name']} ({res['title']})")
+        self._json({"ok": True, **res})
 
     def _post_cancel_queue(self, parsed):
         n = cancel_queue()

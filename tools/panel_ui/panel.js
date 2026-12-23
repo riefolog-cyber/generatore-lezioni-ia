@@ -232,7 +232,69 @@ function filterLessons() {
   });
 }
 const _lessonSearch = $('#lessonSearch');
+let _searchTimer = null, _searchSeq = 0;
+async function cercaContenuto(q) {
+  const box = $('#contentResults');
+  if (!box) return;
+  const testo = (q || '').trim();
+  if (testo.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
+  const seq = ++_searchSeq;
+  try {
+    const r = await api('search?q=' + encodeURIComponent(testo));
+    if (seq !== _searchSeq) return;
+    const hits = r.results || [];
+    if (!hits.length) {
+      box.innerHTML = '<div class="empty">Nessun risultato nel contenuto delle lezioni.</div>';
+    } else {
+      box.innerHTML = hits.map(h => `<a class="sres" href="/${escAttr(h.lesson)}/index.html#slide=${Number(h.slide) || 1}">
+        <strong>${esc(h.title)}</strong>
+        <span class="sres-slide">Slide ${Number(h.slide) || 1} · ${esc(h.slide_title || '')}</span>
+        <span class="sres-snip">${esc(h.snippet || '')}</span></a>`).join('');
+    }
+    box.hidden = false;
+  } catch (e) {
+    if (seq !== _searchSeq) return;
+    box.hidden = false;
+    box.innerHTML = '<div class="empty">' + esc('Ricerca non disponibile: ' + e.message) + '</div>';
+  }
+}
 if (_lessonSearch) _lessonSearch.addEventListener('input', filterLessons);
+if (_lessonSearch) _lessonSearch.addEventListener('input', () => {
+  clearTimeout(_searchTimer);
+  _searchTimer = setTimeout(() => cercaContenuto(_lessonSearch.value), 250);
+});
+
+// Importa una lezione esportata in ZIP: il backend estrae solo dati e asset
+// e ricostruisce il player con i file fidati del progetto.
+const _btnImportZip = $('#btnImportZip');
+const _importZipFile = $('#importZipFile');
+if (_btnImportZip && _importZipFile) {
+  _btnImportZip.onclick = () => _importZipFile.click();
+  _importZipFile.onchange = async () => {
+    const f = _importZipFile.files && _importZipFile.files[0];
+    _importZipFile.value = '';
+    if (!f) return;
+    const msg = $('#importMsg');
+    if (msg) { msg.hidden = false; msg.className = 'upmsg'; msg.textContent = 'Importazione della lezione…'; }
+    if (!/\.zip$/i.test(f.name)) {
+      if (msg) { msg.className = 'upmsg err'; msg.textContent = '✗ Scegli un file .zip'; }
+      return;
+    }
+    const fd = new FormData();
+    fd.append('file', f, f.name);
+    try {
+      const j = await api('import_lesson', { method: 'POST', body: fd });
+      if (msg) {
+        msg.className = 'upmsg ok';
+        msg.textContent = '✔ Lezione importata: ' + (j.title || j.name) +
+          (j.assets ? ' (' + j.assets + ' asset)' : '');
+      }
+      await refresh();
+    } catch (e) {
+      if (msg) { msg.className = 'upmsg err'; msg.textContent = '✗ ' + e.message; }
+    }
+  };
+}
 // Azioni sulle righe (lezioni, materiali, archivio): delega unica con
 // data-act/data-name. Prima erano onclick inline con il nome dentro una
 // stringa JS ('${nome}'): l'HTML decodifica &#39; in apostrofo PRIMA di

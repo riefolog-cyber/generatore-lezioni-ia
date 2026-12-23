@@ -9,7 +9,9 @@
 @@CSS@@
 </head>
 <body>
+<a class="skip-link" href="#main">Vai al contenuto</a>
 <div class="wrap" role="main">
+<span id="main" tabindex="-1" class="skip-target"></span>
   <div class="topbar">
     <span class="mk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1.6c.9 5.1 3.4 7.6 8.5 8.5-5.1.9-7.6 3.4-8.5 8.5-.9-5.1-3.4-7.6-8.5-8.5 5.1-.9 7.6-3.4 8.5-8.5z"/></svg></span>
     <h1>Generatore lezioni<span class="h1sub">Pannello del docente</span></h1>
@@ -148,8 +150,12 @@
   <div class="card area-lez">
     <h2><span class="step">2</span> Lezioni generate</h2>
     <div class="urlrow mb8">
-      <input id="lessonSearch" placeholder="Cerca una lezione…" aria-label="Cerca una lezione">
+      <input id="lessonSearch" placeholder="Cerca nel titolo o nel contenuto…" aria-label="Cerca una lezione">
+      <button class="mini" id="btnImportZip" type="button" title="Importa una lezione esportata in ZIP da un altro docente o backup">⬆ Importa ZIP</button>
+      <input type="file" id="importZipFile" accept=".zip,application/zip" aria-label="Scegli il file ZIP della lezione da importare" hidden>
     </div>
+    <div class="upmsg" id="importMsg" role="status" aria-live="polite" hidden></div>
+    <div class="content-results" id="contentResults" aria-live="polite" hidden></div>
     <div id="lessons"></div>
     <details>
       <summary>Archivio lezioni (<span id="archiveCount">0</span>)</summary>

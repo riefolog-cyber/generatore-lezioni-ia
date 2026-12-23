@@ -134,6 +134,12 @@ def _esc(s):
 # non finiscono in _js()/_css(), ma devono invalidare le cache delle lezioni
 # già generate (il nome della cache porta l'impronta del player).
 SHELL_VERSION = "66"
+ICON_SVG = (
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'>"
+    "<rect width='192' height='192' rx='40' fill='#0d1727'/>"
+    "<path fill='#e5566f' d='M96 30c7 38 25 56 63 63-38 7-56 25-63 63-7-38-25-56-63-63 38-7 56-25 63-63z'/>"
+    "</svg>\n"
+)
 
 
 def player_version():
@@ -242,6 +248,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
 <script>window.LESSON_DIR = {json.dumps(out_dir.name)};</script>
 </head>
 <body>
+<a class="skip-link" href="#slide">Salta al contenuto</a>
 <header>
   <div class="mk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.6c.9 5.1 3.4 7.6 8.5 8.5-5.1.9-7.6 3.4-8.5 8.5-.9-5.1-3.4-7.6-8.5-8.5 5.1-.9 7.6-3.4 8.5-8.5z"/></svg></div>
   <h1 id="ttl">{_esc(titolo)}</h1>
@@ -265,9 +272,9 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
       </div>
     </div>
   </div>
-  <button id="btnSearch" class="hbtn" title="Cerca nella lezione (F)"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span></button>
+  <button id="btnSearch" class="hbtn" title="Cerca nella lezione (F)" aria-label="Cerca nella lezione"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span></button>
   <div id="hmenu">
-    <button id="btnMenu" class="hbtn" title="Altre azioni: stampa, schermo intero, tema, badge" aria-haspopup="true" aria-expanded="false"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span><span class="caret">▾</span></button>
+    <button id="btnMenu" class="hbtn" title="Altre azioni: stampa, schermo intero, tema, badge" aria-label="Altre azioni" aria-haspopup="true" aria-expanded="false"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span><span class="caret">▾</span></button>
     <div id="hdrop" hidden>
       <button id="btnOverview" title="Panoramica: tutte le slide in una griglia (tasto O)"><span class="ic">▦</span><span>Panoramica</span></button>
       <button id="btnHome" hidden title="Torna alla pagina iniziale (elenco lezioni o pannello)"><span class="ic">⌂</span><span>Pagina iniziale</span></button>
@@ -300,7 +307,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
 <div id="examBanner" hidden></div>
 <div id="pbar" role="progressbar" aria-label="Avanzamento lezione" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="pfill"></div></div>
 <div id="map"></div>
-<main><div id="stage"><div id="slide"><noscript><div class="noscript-msg">Per svolgere la lezione serve JavaScript: aprila in un browser moderno (Chrome, Edge, Firefox, Safari) con JavaScript attivo. Il file unico inviato per email, nell'anteprima senza JavaScript, mostra comunque tutte le slide e le attività compilabili.</div></noscript></div></div></main>
+<main><div id="stage"><div id="slide" tabindex="-1"><noscript><div class="noscript-msg">Per svolgere la lezione serve JavaScript: aprila in un browser moderno (Chrome, Edge, Firefox, Safari) con JavaScript attivo. Il file unico inviato per email, nell'anteprima senza JavaScript, mostra comunque tutte le slide e le attività compilabili.</div></noscript></div></div></main>
 <!-- regione live DEDICATA: prima era aria-live sul contenitore della slide,
      quindi il lettore di schermo annunciava l'intero testo del capitolo a ogni
      cambio (oltre 100 parole, interrotto a metà) invece del titolo. -->
@@ -352,12 +359,16 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
     write_text_atomic(out_dir / 'main.js', _js())
     # PWA offline: manifest + service worker (cachizza la lezione aperta)
     try:
+        write_text_atomic(out_dir / 'icon.svg', ICON_SVG)
+        manifest = {
+            "name": titolo, "short_name": titolo[:12], "display": "standalone",
+            "start_url": "./index.html", "background_color": colore_tema,
+            "theme_color": colore_tema,
+            "icons": [{"src": "./icon.svg", "sizes": "any",
+                       "type": "image/svg+xml", "purpose": "any"}],
+        }
         write_text_atomic(out_dir / 'manifest.json',
-            '{"name": %s, "short_name": %s, "display": "standalone", '
-            '"start_url": "./index.html", "background_color": "%s", '
-            '"theme_color": "%s"}'
-            % (json.dumps(titolo), json.dumps(titolo[:12]),
-               colore_tema, colore_tema))
+                          json.dumps(manifest, ensure_ascii=False))
         # NB: il nome della cache porta l'impronta della lezione e quella del
         # player, così (a) a ogni aggiornamento del player la cache vecchia
         # viene eliminata, (b) due lezioni non condividono lo stesso bucket.
@@ -376,7 +387,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
             "const C=%s,P=%s,I=%s;\n" % (
                 json.dumps(cache_name), json.dumps(cache_prefix), json.dumps(lesson_id))
             + "self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll("
-            "['./index.html','./main.css','./main.js','./lesson-data.js','./manifest.json'])"
+            "['./index.html','./main.css','./main.js','./lesson-data.js','./manifest.json','./icon.svg'])"
             ".catch(()=>{}))"
             ".then(()=>self.skipWaiting()));});\n"
             # solo le cache di questa lezione, nel formato nuovo (prefisso) o

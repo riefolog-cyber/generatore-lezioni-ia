@@ -3049,3 +3049,93 @@ html[data-contrast="1"] .callout{background:var(--accent);color:var(--accent-ink
   .studyplan{break-inside:avoid}
   #pbar{border-radius:0}
 }
+
+/* ---- restyling 98 — Quiete ----------------------------------------------- */
+/* Rifinitura calma dell'impaginazione editoriale: colonna centrata e
+   leggibile, superfici piu' tranquille, testata contenuta, stati disabilitati
+   e focus espliciti, bersagli tactili comodi. Riusa i token esistenti:
+   nessuna sfocatura, nessun token nuovo, nessuna transizione nuova. */
+header{
+  width:calc(100% - 24px);max-width:900px;margin:10px auto 0;
+  border-radius:16px;
+  box-shadow:0 8px 22px rgba(2,6,18,.18);
+}
+header h1{font-size:20px}
+.mk{width:36px;height:36px}
+.hbtn{min-height:36px;padding:7px 11px;border-radius:10px}
+.hchip{min-height:32px;display:inline-flex;align-items:center}
+#pbar{width:calc(100% - 24px);max-width:900px;margin:0 auto;border-radius:999px}
+#map{width:100%;max-width:900px;margin:0 auto;padding:12px 4px 8px;box-sizing:border-box}
+#stage{padding:24px 20px 26px}
+#slide{
+  max-width:900px;margin:0 auto;
+  border-radius:16px;border-left-width:5px;
+  padding:40px 44px 44px;
+  box-shadow:0 16px 36px rgba(2,6,18,.20);
+}
+#slide.cover{padding:52px 40px 56px}
+#slide h1{font-size:clamp(30px,3.7vw,43px)}
+#slide.cover h1{font-size:clamp(40px,6.2vw,60px)}
+#slide h2{font-size:24px}
+#slide p{max-width:72ch;line-height:1.82}
+#slide li{max-width:72ch}
+.opt{border-radius:12px}
+.opt .letter{color:var(--ink);background:var(--card2);border-color:var(--hair2);font-weight:700}
+.opt:hover .letter{color:var(--accent-ink)}
+nav{
+  width:calc(100% - 24px);max-width:900px;margin:12px auto 12px;padding:8px 10px;box-sizing:border-box;
+  border-radius:14px;box-shadow:0 8px 20px rgba(2,6,18,.16);
+}
+#dots button{height:18px;min-height:18px}
+.slide-note,.studyplan{border-left-width:4px;box-shadow:none}
+.btn{font-weight:650}
+#btnNext{font-weight:700}
+button:disabled,.opt:disabled,.btn:disabled,nav button:disabled{opacity:.55;cursor:not-allowed}
+.hbtn:focus-visible,.hchip:focus-visible,nav button:focus-visible,.opt:focus-visible,
+.btn:focus-visible,#dots button:focus-visible,.slide-note textarea:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px;
+}
+@media (max-width:760px){
+  header{width:calc(100% - 20px);margin:8px auto 0;border-radius:14px}
+  #pbar{width:calc(100% - 20px);margin:0 auto}
+  #map{width:calc(100% - 20px);margin:0 auto;padding:10px 0 6px}
+  #stage{padding:14px 12px 20px}
+  #slide{padding:24px 17px 26px;border-radius:14px;border-left-width:3px}
+  #slide.cover{padding:36px 18px 40px}
+  #slide p,#slide li{max-width:none}
+  nav{width:calc(100% - 20px);margin:0 auto 8px;border-radius:12px}
+  .hbtn{min-height:40px;min-width:40px;padding:8px 10px}
+  .hbtn .lbl{font-size:10px}
+  .hchip{min-height:34px}
+  .opt{padding:14px}
+}
+@media (pointer:coarse){
+  .hbtn,nav button,.btn,.hchip{min-height:44px}
+  .hbtn{min-width:44px}
+  .opt{padding-top:15px;padding-bottom:15px}
+}
+@media (prefers-contrast:more){
+  header,#slide,nav,.opt,.narrazione,.slide-note,.studyplan{border-color:var(--ink2)}
+  .opt .letter{border-color:var(--ink2)}
+}
+@media (forced-colors:active){
+  header,#slide,nav,.slide-note,.studyplan{border-color:CanvasText}
+  .opt .letter{color:CanvasText;border-color:CanvasText;background:none}
+}
+@media print{
+  header,nav{max-width:none;margin:0;border:0;border-radius:0}
+  #slide{max-width:none;margin:0;border:0;border-radius:0;padding:0;box-shadow:none!important}
+  #pbar{max-width:none;margin:0}
+  #map{display:none}
+  .btn:disabled,.opt:disabled{opacity:1}
+  .slide-note,.studyplan{display:none!important}
+}
+
+/* ---- accessibilita: link "salta al contenuto" ------------------------------ */
+.skip-link{
+  position:fixed;left:12px;top:-64px;z-index:300;padding:10px 14px;
+  border:1px solid var(--accent);border-radius:0 0 10px 10px;
+  background:var(--card);color:var(--ink);font-weight:700;text-decoration:none;
+}
+.skip-link:focus{top:0;outline:2px solid var(--accent);outline-offset:2px}
+@media print{.skip-link{display:none!important}}

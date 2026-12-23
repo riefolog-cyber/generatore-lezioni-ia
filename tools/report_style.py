@@ -755,6 +755,40 @@ tbody tr:hover{background:var(--card2)}
   thead th{background:var(--card2)!important;color:var(--ink)!important;border-bottom:2px solid var(--accent)!important}
   .stat,.note,.tablewrap{border-radius:0;box-shadow:none!important;background:var(--card)!important}
 }
+
+/* ---- restyling 98 — Quiete ----------------------------------------------- */
+/* Report piu' calmo: colonna centrata, tinte piu' sobrie, righe alternate
+   leggibili e stampa essenziale. Riusa i token esistenti. */
+body{
+  max-width:1040px;margin:0 auto;padding:32px 24px 64px;
+  background-image:
+    radial-gradient(820px 400px at 50% -12%,var(--wash),transparent 66%),
+    linear-gradient(180deg,var(--card2) 0,var(--d0) 300px);
+}
+.top{border-bottom-width:3px;border-radius:14px;box-shadow:var(--shadow)}
+.mk{width:42px;height:42px}
+h1{font-size:28px}
+h2{font-size:22px;margin:28px 0 10px}
+.tablewrap{border-radius:10px;box-shadow:none}
+tbody tr:nth-child(even){background:rgba(148,163,184,.06)}
+tbody tr:hover{background:var(--card2)}
+.note{border-radius:10px;border-left-width:4px}
+.foot{border-top:2px solid var(--hair)}
+@media (max-width:640px){
+  body{padding:22px 15px 46px}
+  h1{font-size:23px}
+  h2{font-size:20px}
+}
+@media (prefers-contrast:more){
+  .stat,.note,.tablewrap,.top{border-color:var(--ink2)}
+}
+@media print{
+  body{max-width:none;margin:0;padding:0;background:#fff;background-image:none}
+  .top{border-radius:0;box-shadow:none!important}
+  .tablewrap,.stat,.note{border-radius:0;box-shadow:none!important}
+  tbody tr:nth-child(even){background:none}
+  .foot{border-top:1px solid var(--hair)}
+}
 """
 
 BRAND_MARK = (

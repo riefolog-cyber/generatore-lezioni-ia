@@ -557,3 +557,15 @@ tools/               common, report_style (livrea dei report),
   legge dalla slide corrente fino alla fine avanzando da sola (salta le slide
   senza testo, si ferma cambiando slide o premendo di nuovo); il download dei
   log invia `Cache-Control: no-store`.
+- **Restyling 98 — Quiete**: rifinitura calma e leggibile su player, pannello,
+  hub e report: colonna centrata (900/980/1040 px), misura di lettura a 72ch,
+  lettere opzione ad alto contrasto, stati disabled e focus espliciti,
+  bersagli tactili da 44px su puntatori grossi, righe alternate nel report.
+  Test: `tests/test_restyling98.py`.
+- **Evoluzioni punto 8**: ricerca full-text nel contenuto delle lezioni dal
+  pannello (`GET /api/search`, indice in memoria, accenti ignorati); import ZIP
+  con estrazione asset in streaming e controllo anti zip-bomb; icone PWA
+  (`icon.svg` + manifest) e skip-link/aria-label per l'accessibilità; test E2E
+  browser sul vero flusso di import ZIP e test automatico di layout mobile/
+  tablet senza overflow. Test: `tests/test_followup_evolutions.py`,
+  `tests/test_browser_e2e.py`.

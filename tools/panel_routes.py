@@ -82,6 +82,7 @@ GET_ROUTES = {
     "/api/logs_download": Route("logs_download", LOCAL, "scarica i log"),
     "/api/lesson_data": Route("lesson_data", LOCAL, "dati di una slide"),
     "/api/settings": Route("settings", LOCAL, "impostazioni pubbliche"),
+    "/api/search": Route("search", LOCAL, "cerca nel contenuto delle lezioni"),
 }
 
 # POST: ogni rotta e' una mutazione e passa dal controllo PIN del docente
@@ -100,6 +101,7 @@ POST_ROUTES = {
     "/api/delete_slide": Route("delete_slide", LOCAL, "elimina slide"),
     "/api/lesson_action": Route("lesson_action", LOCAL, "share/rename/elimina lezione"),
     "/api/upload": Route("upload", LOCAL, "carica materiale", err=None),
+    "/api/import_lesson": Route("import_lesson", LOCAL, "importa lezione da ZIP", err=None),
     "/api/cancel_queue": Route("cancel_queue", LOCAL, "svuota la coda", err=None),
     "/api/cancel_job": Route("cancel_job", LOCAL, "annulla il lavoro in corso", err=None),
     "/api/settings": Route("settings", LOCAL, "salva le impostazioni", err=None),
