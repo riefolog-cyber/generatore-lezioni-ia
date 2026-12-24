@@ -14,4 +14,7 @@ youtube-transcript-api>=0.6.0,<2   # trascrizioni dei video YouTube
 #          in .whisper_cache\whisper-cpp\ COPIANDO TUTTO il contenuto della
 #          cartella Release (l'eseguibile va tenuto insieme alle sue DLL).
 #          Vedi tools\whisper_cpp.py.
-faster-whisper>=1.0,<2; platform_machine != "ARM64" and platform_machine != "aarch64"
+# Python 3.15 (x64): onnxruntime e av non pubblicano ancora wheel per cp315,
+# quindi faster-whisper non e installabile: si usa whisper.cpp come su ARM.
+# Togliere python_version < "3.15" quando usciranno le wheel di quei pacchetti.
+faster-whisper>=1.0,<2; platform_machine != "ARM64" and platform_machine != "aarch64" and python_version < "3.15"
