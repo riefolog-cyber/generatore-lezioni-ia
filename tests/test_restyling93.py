@@ -71,7 +71,7 @@ def test_sw_limita_la_cache_allo_scope_della_lezione(tmp_path):
     assert "if(u.pathname.indexOf(scope)!==0) return;" in sw
     # la versione del guscio resta stabile: il cambio di template cambia gia'
     # l'impronta di rigenera_player e aggiorna tutte le lezioni esistenti
-    assert 'SHELL_VERSION = "66"' in (BASE / "tools" / "player_template.py").read_text(encoding="utf-8")
+    assert 'SHELL_VERSION = "67"' in (BASE / "tools" / "player_template.py").read_text(encoding="utf-8")
     node = shutil.which("node")
     if not node:
         pytest.skip("node non disponibile")

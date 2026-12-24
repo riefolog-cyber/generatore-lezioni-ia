@@ -95,15 +95,35 @@ def _costruisci_indice(percorso):
     return voce
 
 
+def _mappa_norm(testo):
+    """Testo normalizzato come `_norm` (senza accenti ne' maiuscole) e, per
+    ogni carattere normalizzato, la posizione nel testo originale. Serve a
+    posizionare l'estratto quando la query non ha accenti ma il testo si'. """
+    out, mappa = [], []
+    for i, ch in enumerate(testo):
+        for b in unicodedata.normalize("NFKD", ch):
+            if unicodedata.combining(b):
+                continue
+            for c in b.casefold():
+                out.append(c)
+                mappa.append(i)
+    return "".join(out), mappa
+
+
 def _estratto(testo, termini):
     if not testo:
         return ""
-    basso = testo.lower()
+    # Si cerca nel testo NORMALIZZATO: i termini arrivano da _norm(query),
+    # quindi chi cerca "citta" deve trovare "città" anche per posizionare il
+    # frammento. Prima si cercava in testo.lower() (con gli accenti): se il
+    # termine accentato non combaciava, il frammento partiva sempre da
+    # l'inizio della slide invece che dal punto trovato.
+    norm, mappa = _mappa_norm(testo)
     pos = -1
     for t in termini:
-        p = basso.find(t)
+        p = norm.find(t)
         if p >= 0:
-            pos = p
+            pos = mappa[p] if p < len(mappa) else 0
             break
     if pos < 0:
         pos = 0

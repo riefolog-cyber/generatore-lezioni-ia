@@ -2835,6 +2835,28 @@ function _sincronizzaNota() {
   const synth = window.speechSynthesis;
   if (!synth || typeof SpeechSynthesisUtterance === 'undefined') { b.hidden = true; return; }
   if (bAll) bAll.hidden = false;
+  // Velocità di lettura: select nel menu, scelta ricordata sul dispositivo e
+  // applicata alle letture successive (per "Ascolta lezione" vale anche da una
+  // slide all'altra: ogni slide riparte con leggi()).
+  const selRate = _safe('speakRate'), wrapRate = _safe('speakRateWrap');
+  const RATE_KEY = 'lesson-speak-rate';
+  let speakRate = 1;
+  try {
+    const r0 = parseFloat(localStorage.getItem(RATE_KEY) || '1');
+    if (r0 >= 0.5 && r0 <= 2) speakRate = r0;
+  } catch (e) {}
+  if (wrapRate) wrapRate.hidden = false;
+  if (selRate) {
+    if (Array.prototype.some.call(selRate.options, o => o.value === String(speakRate))) {
+      selRate.value = String(speakRate);
+    }
+    selRate.addEventListener('change', () => {
+      const r = parseFloat(selRate.value || '1');
+      speakRate = (r >= 0.5 && r <= 2) ? r : 1;
+      try { localStorage.setItem(RATE_KEY, String(speakRate)); } catch (e) {}
+      chipMsg('Velocità di lettura: ' + speakRate + '×');
+    });
+  }
   const NOMI = { btnSpeak: 'Ascolta slide', btnListen: 'Ascolta lezione' };
   let speaking = false, active = null, seq = 0;
   const ui = (b, on) => {
@@ -2876,7 +2898,7 @@ function _sincronizzaNota() {
       const my = ++seq;
       const u = new SpeechSynthesisUtterance(text.slice(0, 6000));
       u.lang = document.documentElement.lang || 'it';
-      u.rate = 1;
+      u.rate = speakRate;
       try {
         const voci = synth.getVoices ? synth.getVoices() : [];
         const voce = voci.find(v => /^it([-_]|$)/i.test(v.lang || '')) || null;

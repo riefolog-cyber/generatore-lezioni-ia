@@ -113,7 +113,7 @@ def test_nessuna_regola_base_duplicata_dai_layer():
 
 
 def test_shell_version_e_titoli_con_grazie():
-    assert 'SHELL_VERSION = "66"' in TEMPLATE
+    assert 'SHELL_VERSION = "67"' in TEMPLATE
     assert '--font-display:Georgia' in PLAYER_CSS
 
 

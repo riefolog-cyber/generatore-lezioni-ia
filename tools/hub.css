@@ -16,6 +16,7 @@
   --shadow-2:0 18px 48px rgba(0,0,0,.42);
   --r-lg:20px;
   --font-ui:'Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,sans-serif;
+  --font-mono:'Cascadia Mono',Consolas,ui-monospace,monospace;
   --dur:.18s;
 }
 html[data-theme="light"]{

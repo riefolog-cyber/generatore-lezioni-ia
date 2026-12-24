@@ -29,7 +29,9 @@ prima (hanno il loro player, audio compreso).
 
 ## Avvio (un solo file)
 
-Doppio clic su **`AVVIA.bat`**: crea/usa l'ambiente virtuale `.venv`,
+Doppio clic su **`AVVIA.bat`**: crea/usa l'ambiente virtuale `.venv`
+(preferisce Python 3.15 del launcher `py`, altrimenti il `python` del PATH;
+se `.venv` è rotto — es. interprete rimosso — lo ricrea da solo),
 installa le dipendenze, parte il server locale e si apre nel browser
 il **pannello di controllo** (pagina grafica), con cui puoi:
 1. caricare il **materiale**: trascinalo nella zona tratteggiata del pannello
@@ -569,3 +571,13 @@ tools/               common, report_style (livrea dei report),
   browser sul vero flusso di import ZIP e test automatico di layout mobile/
   tablet senza overflow. Test: `tests/test_followup_evolutions.py`,
   `tests/test_browser_e2e.py`.
+- **Giro 99 — Velocità di lettura e review**: nel menu del player, accanto ad
+  "Ascolta slide/lezione", una tendina sceglie la velocità della sintesi
+  vocale (0.75×, 1×, 1.25×, 1.5×): la scelta è ricordata sul dispositivo e
+  vale per ogni lettura (anche da una slide all'altra in "Ascolta lezione").
+  Review: l'hub definisce `--font-mono` (usato dalle etichette ma mai
+  dichiarato: cadeva sul font di ripiego); l'estratto della ricerca nel
+  contenuto ora si posiziona sul termine trovato anche quando la query è
+  senza accenti e il testo no ("citta" trova "città"). Test:
+  `tests/test_restyling99.py`.
+

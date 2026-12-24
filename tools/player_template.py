@@ -133,7 +133,7 @@ def _esc(s):
 # Da incrementare quando cambiano l'HTML qui sotto o il service worker:
 # non finiscono in _js()/_css(), ma devono invalidare le cache delle lezioni
 # già generate (il nome della cache porta l'impronta del player).
-SHELL_VERSION = "66"
+SHELL_VERSION = "67"
 ICON_SVG = (
     "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'>"
     "<rect width='192' height='192' rx='40' fill='#0d1727'/>"
@@ -283,6 +283,15 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
       <button id="btnNote" title="Appunti personali su questa slide (salvati sul dispositivo e inclusi nella progressione esportata)"><span class="ic">📝</span><span>Appunti slide</span></button>
       <button id="btnSpeak" title="Leggi ad alta voce il testo di questa slide"><span class="ic">🔊</span><span>Ascolta slide</span></button>
       <button id="btnListen" hidden title="Leggi ad alta voce dalla slide corrente fino alla fine della lezione"><span class="ic">🎧</span><span>Ascolta lezione</span></button>
+      <label id="speakRateWrap" class="hrow" hidden title="Velocità della lettura ad alta voce (vale dalla lettura successiva e per tutta la sessione)">
+        <span class="ic" aria-hidden="true">⏩</span><span class="vlbl">Velocità lettura</span>
+        <select id="speakRate" aria-label="Velocità della lettura ad alta voce">
+          <option value="0.75">0.75×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+        </select>
+      </label>
       <button id="btnNextAct" title="Vai alla prossima attività non ancora svolta (tasto N)"><span class="ic">◎</span><span>Prossima attività</span></button>
       <button id="btnCalm" title="Concentrazione: nasconde barra, mappa e navigazione per leggere o proiettare (tasto C, Esc per uscire)"><span class="ic">◐</span><span>Concentrazione</span></button>
       <button id="btnPrint" title="Stampa / PDF della lezione intera"><span class="ic">🖨</span><span>Stampa / PDF</span></button>

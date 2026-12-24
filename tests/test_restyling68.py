@@ -94,7 +94,7 @@ def test_player_scorciatoia_z_e_guida():
     assert "Dimensione del testo (Z)" in TEMPLATE
     assert '<span class="kkey">Z</span><span>testo più grande / normale</span>' in TEMPLATE
     assert "Dimensione del testo (F)" not in TEMPLATE
-    assert 'SHELL_VERSION = "66"' in TEMPLATE
+    assert 'SHELL_VERSION = "67"' in TEMPLATE
 
 
 def test_pannello_scorciatoia_ricerca_e_polling_adattivo():
