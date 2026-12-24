@@ -45,8 +45,9 @@ _TRANSCRIBE_PROGRESS_LOCK = threading.Lock()
 # Messaggio unico quando nessun backend di trascrizione e disponibile: su x64 si
 # risolve con faster-whisper, su ARM serve whisper.cpp (vedi tools/whisper_cpp.py).
 _NESSUNA_TRASCRIZIONE = (
-    "Trascrizione audio non disponibile.\n"
-    "  x64:  pip install faster-whisper\n"
+    "Trascrizione audio non disponibile: serve Whisper (motore locale).\n"
+    "  x64:  pip install faster-whisper (su Python 3.15 non e' ancora "
+    "installabile: usa whisper.cpp come su ARM)\n"
     "  ARM:  scarica whisper-bin-win-cpu-arm64.zip ed estraila in "
     ".whisper_cache\\whisper-cpp\\ (copia TUTTA la cartella Release: "
     "l'eseguibile va tenuto insieme alle sue DLL)"

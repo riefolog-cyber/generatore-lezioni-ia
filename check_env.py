@@ -99,7 +99,8 @@ if not _ver_fw:
                  else "nessuno (scaricato al primo uso)"))
     else:
         avviso("Whisper locale (faster-whisper oppure whisper.cpp)", False,
-               "x64: pip install faster-whisper | ARM: scarica "
+               "x64: pip install faster-whisper (su Python 3.15 usa whisper.cpp) | "
+               "ARM: scarica "
                "whisper-bin-win-cpu-arm64.zip in .whisper_cache\\whisper-cpp\\ "
                "(copia tutta la cartella Release: exe + DLL) — serve per MP3/M4A/WAV")
 
