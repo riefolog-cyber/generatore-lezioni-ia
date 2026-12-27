@@ -137,8 +137,13 @@ try:
 except Exception:
     reachable = False
     _ids = []
-bloccante("9router raggiungibile (LLM per le lezioni complete)", reachable,
-           "avvialo: comando 9router")
+allow_no_llm = "--allow-no-llm" in sys.argv or os.environ.get("CHECK_ENV_ALLOW_NO_LLM") == "1"
+if allow_no_llm:
+    avviso("9router raggiungibile (LLM per le lezioni complete)", reachable,
+           "non raggiungibile in questo ambiente: generazione bloccata finché non parte")
+else:
+    bloccante("9router raggiungibile (LLM per le lezioni complete)", reachable,
+              "avvialo: comando 9router")
 if reachable and cfg.get("llm_model"):
     avviso(f"Modello 9router configurato: {cfg['llm_model']}", cfg["llm_model"] in _ids,
            "modello non tra quelli di 9router: controlla llm_model in config.json")
