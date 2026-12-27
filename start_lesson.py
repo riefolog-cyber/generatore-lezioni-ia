@@ -167,6 +167,9 @@ def _gzip_cached(path):
         st = os.stat(path)
     except OSError:
         return None
+    # File grandi: non conviene comprimere in RAM (e il tetto cache li escluderebbe).
+    if st.st_size > _GZ_MAX_BYTES:
+        return None
     key = (os.path.normcase(os.path.abspath(path)), st.st_mtime_ns, st.st_size)
     with _GZ_LOCK:
         cached = _GZ_CACHE.get(key)

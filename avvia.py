@@ -82,6 +82,8 @@ def main():
     from common import setup_logging
     log = setup_logging()
     docs = materiali_cartella()
+    failures = 0
+    new_ok = 0
     if not docs:
         print("[3/4] Nessun file di materiale (.docx, .pdf, .txt, .md, .html): "
               "mettine uno in questa cartella e rilancia AVVIA. "
@@ -96,10 +98,15 @@ def main():
             try:
                 risultato, ok = build_from_source(d, force=True)
                 if risultato is None:
+                    failures += 1
                     print(_c("31", f"✗ Generazione saltata per {d.name}: un'altra generazione è in corso."))
                 elif not ok:
+                    failures += 1
                     print(_c("33", f"○ {d.name}: generazione non completata (già esistente o saltata)."))
+                else:
+                    new_ok += 1
             except Exception as e:  # noqa: BLE001
+                failures += 1
                 print(_c("31", f"✗ Errore su {d.name}: {e}"))
                 log.error(f"avvia: {d.name}: {e}")
 
@@ -108,6 +115,9 @@ def main():
     lessons = list_lessons()
     if not lessons:
         print(_c("31", "[4/4] Nessuna lezione generata. Controlla gli errori sopra."))
+        sys.exit(1)
+    if failures and new_ok == 0:
+        print(_c("31", "[4/4] Nessuna nuova lezione valida generata (errori durante la generazione)."))
         sys.exit(1)
     print(f"[4/4] Apro {lessons[0].name}…")
     serve(lessons[0].name)
