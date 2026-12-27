@@ -1,3 +1,5 @@
+import os
+os.environ.setdefault('MINDSMITH_LLM_NO_PROBE','1')
 # -*- coding: utf-8 -*-
 """Fixture condivise da tutta la suite.
 

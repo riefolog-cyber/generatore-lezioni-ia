@@ -115,14 +115,93 @@ def llm_reachable():
         return False
 
 
-def pick_model():
-    if LLM_MODEL:
-        return LLM_MODEL
+_LLM_VERIFIED = {"at": 0.0, "models": []}
+_LLM_VERIFIED_LOCK = threading.Lock()
+_LLM_VERIFY_TTL = int(CONFIG.get("llm_verify_ttl", 300))
+
+
+def available_llm_models():
     try:
         with urllib.request.urlopen(f"{LLM_URL}/models", timeout=8) as r:
             data = json.loads(r.read().decode())
-        ids = [m.get("id", "") for m in data.get("data", [])]
-        for pref in ("gpt-4o-mini", "gpt-4o", "claude", "gemini/gemini-3", "comboact"):
+        return [m.get("id", "") for m in data.get("data", []) if m.get("id")]
+    except Exception:
+        return []
+
+
+def probe_llm_model(model, timeout=12):
+    """Probe leggero: il modello deve rispondere davvero (non solo essere in lista)."""
+    payload = {"model": model, "temperature": 0,
+               "max_tokens": 8,
+               "messages": [{"role": "user", "content": "Rispondi solo con: OK"}]}
+    try:
+        out = _llm_richiesta(payload, timeout=timeout)
+        txt = _risposta_testo(out).strip()
+        return bool(txt)
+    except Exception:
+        return False
+
+
+def resolve_llm_models(candidates, force=False):
+    """Seleziona modelli realmente raggiungibili (probe rapido, cache breve).
+
+    Mantiene l'ordine dei candidati; mette prima i modelli che rispondono.
+    Non tocca la DB di 9router: solo selezione lato progetto.
+    """
+    if os.environ.get("MINDSMITH_LLM_NO_PROBE") == "1":
+        cand = []
+        for m in candidates:
+            if m and m not in cand:
+                cand.append(m)
+        return cand
+    cand = []
+    for m in candidates:
+        if m and m not in cand:
+            cand.append(m)
+    if not cand:
+        return []
+    now = time.time()
+    with _LLM_VERIFIED_LOCK:
+        if not force and _LLM_VERIFIED["models"] and (now - _LLM_VERIFIED["at"]) < _LLM_VERIFY_TTL:
+            cached = [m for m in _LLM_VERIFIED["models"] if m in cand]
+            if cached:
+                return cached + [m for m in cand if m not in cached]
+    available = set(available_llm_models())
+    present = [m for m in cand if (not available or m in available)]
+    missing = [m for m in cand if available and m not in available]
+    if missing:
+        print(f"  modelli non presenti in 9router (saltati): {', '.join(missing[:5])}", flush=True)
+    good, bad = [], []
+    for m in (present or cand):
+        if probe_llm_model(m):
+            good.append(m)
+            print(f"  modello LLM attivo: {m}", flush=True)
+            # primo attivo trovato: usalo come primario, tieni gli altri come fallback
+            # (senza probe completo per non rallentare/rate-limitare)
+            rest = [x for x in (present or cand) if x != m]
+            result = [m] + rest
+            with _LLM_VERIFIED_LOCK:
+                _LLM_VERIFIED["at"] = time.time()
+                _LLM_VERIFIED["models"] = result
+            return result
+        bad.append(m)
+        print(f"  modello LLM non raggiungibile: {m}", flush=True)
+    # nessun modello ha risposto al probe
+    with _LLM_VERIFIED_LOCK:
+        _LLM_VERIFIED["at"] = time.time()
+        _LLM_VERIFIED["models"] = []
+    return []
+
+
+def pick_model():
+    models = resolve_llm_models([LLM_MODEL or "comboact", "comboact"])
+    if models:
+        return models[0]
+    if LLM_MODEL:
+        return LLM_MODEL
+    try:
+        ids = available_llm_models()
+        for pref in ("comboact", "gpt-4o-mini", "gpt-4o", "claude", "gemini/gemini-3"):
             for i in ids:
                 if pref in i:
                     return i
@@ -931,16 +1010,20 @@ def llm_structure(ext, use_cache=True, profilo=None, primo_contenuto=None):
           f"{((profilo or {}).get('obiettivo', '?'))} -> moduli {nmin}-{nmax}", flush=True)
     catena = CONFIG.get("llm_modelli_fallback")
     if not isinstance(catena, list) or not catena:
-        catena = ["groq/openai/gpt-oss-120b", "comboact"]
+        catena = ["comboact"]
     if primo_contenuto is not None:
-        # materiale immagine: solo modelli con visione, la catena testuale
-        # dopo servirebbe a poco (400 a raffica) ma resta come ultima spiaggia
-        models = _vision_models()
+        # materiale immagine: solo modelli con visione
+        candidati = _vision_models()
     else:
-        models = []
-        for m in [LLM_MODEL or pick_model(), *catena]:
-            if m and m not in models:
-                models.append(m)
+        candidati = []
+        for m in [LLM_MODEL or pick_model(), *catena, "comboact"]:
+            if m and m not in candidati:
+                candidati.append(m)
+    # Controllo automatico: usa solo modelli realmente raggiungibili (cache breve).
+    models = resolve_llm_models(candidati)
+    if not models:
+        raise LLMIndisponibile(
+            "Nessun modello LLM raggiungibile al probe: " + ", ".join(candidati[:6]))
     _LLM_MORTE.clear()
     if LLM_MODO == "unica":
         # una sola richiesta con tutte le attività: regge solo con modelli che
@@ -2637,6 +2720,18 @@ def require_llm(timeout=NINE_ROUTER_START_TIMEOUT):
             "LLM non disponibile: generazione bloccata (nessuna lezione BOZZA). "
             "Avvia 9router (comando: 9router; dettagli in .9router.log), "
             "controlla il modello in config.json e riprova.")
+    # Controllo automatico a ogni avvio/generazione: almeno un modello deve
+    # rispondere davvero (non solo comparire in /v1/models).
+    candidati = [LLM_MODEL or "comboact", "comboact"]
+    catena = CONFIG.get("llm_modelli_fallback")
+    if isinstance(catena, list):
+        candidati.extend(catena)
+    models = resolve_llm_models(candidati)
+    if not models:
+        raise LLMIndisponibile(
+            "Nessun modello LLM risponde al controllo automatico: "
+            + ", ".join(dict.fromkeys(candidati))
+            + ". Controlla 9router/comboact e riprova.")
 
 
 def ensure_llm(timeout=NINE_ROUTER_START_TIMEOUT):
