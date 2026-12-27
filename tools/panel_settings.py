@@ -28,6 +28,11 @@ PUBLIC_FIELDS = {
     "pin_docente": ("text", 0, 12, ""),
     "lan_ip_fisso": ("text", 0, 15, ""),
     "theme": ("choice", ("dark", "light"), None, "dark"),
+    "llm_model": ("text", 0, 120, "comboact"),
+    "llm_verify_ttl": ("number", 30, 3600, 300),
+    "llm_probe_timeout": ("number", 3, 30, 12),
+    "llm_history_max_kb": ("number", 32, 2048, 256),
+    "llm_audit_max_kb": ("number", 32, 2048, 256),
 }
 
 

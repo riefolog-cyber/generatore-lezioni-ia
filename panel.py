@@ -835,6 +835,23 @@ def _gz_doc(body):
     return compresso if len(compresso) < len(body) else None
 
 
+def redact_sensitive_text(s):
+    import re, os, platform as _platform
+    s = str(s or "")
+    s = re.sub(r'(?i)(api[_-]?key|token|secret|password|authorization|bearer)\s*[:=]\s*([^\s,"\']+)', r'\1=<redatto>', s)
+    s = re.sub(r'sk-[A-Za-z0-9_\-]{10,}', 'sk-<redatto>', s)
+    s = re.sub(r'AIza[A-Za-z0-9_\-]{10,}', 'AIza<redatto>', s)
+    s = re.sub(r'nvapi-[A-Za-z0-9_\-]{6,}', 'nvapi-<redatto>', s)
+    home = os.path.expanduser("~")
+    if home and len(home) > 3:
+        s = s.replace(home, "<HOME>")
+    user = os.environ.get("USERNAME") or os.environ.get("USER") or ""
+    if user and len(user) > 2:
+        s = s.replace(user, "<user>")
+    host = _platform.node() or ""
+    if host and len(host) > 2:
+        s = s.replace(host, "<host>")
+    return s
 class PanelHandler(_RangeHandler):
     """Serve: pannello + API (solo localhost) + lezioni (tutti, whitelist)."""
 
@@ -902,6 +919,202 @@ class PanelHandler(_RangeHandler):
     def _api_diagnostica(self, query):
         from tools.netdiag import diagnose
         return self._json(diagnose(RUNTIME_PORT))
+
+    _DIAG_RAPIDA_CACHE = {"at": 0.0, "data": None}
+
+    def _api_diagnostica_rapida(self, query):
+        now = time.time()
+        cache = PanelHandler._DIAG_RAPIDA_CACHE
+        if cache.get("data") and now - cache.get("at", 0.0) < 30:
+            return self._json(cache["data"])
+        out = {"ok": True}
+        try:
+            from tools.netdiag import diagnose
+            out["net"] = diagnose(RUNTIME_PORT)
+        except Exception as e:  # noqa: BLE001
+            out["net"] = {"error": str(e)[:120]}
+        try:
+            import new_lesson
+            out["llm"] = new_lesson.llm_probe_status()
+        except Exception as e:  # noqa: BLE001
+            out["llm"] = {"error": str(e)[:120]}
+        try:
+            import subprocess, sys as _sys
+            timeout_s = int(CONFIG.get("diag_check_timeout", 20))
+            timeout_s = max(5, min(timeout_s, 60))
+            r = subprocess.run([_sys.executable, str(BASE / "check_env.py"), "--allow-no-llm"],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout_s, cwd=str(BASE))
+            out["check_env"] = {"exit_code": r.returncode, "output_tail": redact_sensitive_text((r.stdout or "")[-2000:])}
+        except Exception as e:  # noqa: BLE001
+            out["check_env"] = {"error": str(e)[:120]}
+        PanelHandler._DIAG_RAPIDA_CACHE = {"at": now, "data": out}
+        return self._json(out)
+
+    def _api_llm_status(self, query):
+        try:
+            import new_lesson
+            st = new_lesson.llm_probe_status()
+        except Exception as e:  # noqa: BLE001
+            st = {"error": f"{type(e).__name__}: {str(e)[:120]}"}
+        return self._json(st)
+
+    def _api_llm_models(self, query):
+        try:
+            import new_lesson
+            models = new_lesson.available_llm_models()
+            return self._json({"ok": True, "models": models, "configured": new_lesson.LLM_MODEL or "comboact"})
+        except Exception as e:  # noqa: BLE001
+            return self._json({"ok": False, "error": f"{type(e).__name__}: {str(e)[:120]}", "models": []})
+
+    _LLM_PROBE_JOB = {"running": False, "result": None, "error": None, "started_at": None, "finished_at": None}
+    _LLM_PROBE_LOCK = threading.Lock()
+    _LLM_PROBE_LAST = 0.0
+
+    def _api_llm_probe(self, query):
+        with PanelHandler._LLM_PROBE_LOCK:
+            return self._json(dict(PanelHandler._LLM_PROBE_JOB))
+
+    def _audit_llm(self, action, detail=""):
+        try:
+            p = BASE / "llm_audit.log"
+            try:
+                max_kb = int(CONFIG.get("llm_audit_max_kb", 256))
+            except Exception:
+                max_kb = 256
+            max_kb = max(32, min(max_kb, 2048))
+            if p.exists() and p.stat().st_size > max_kb * 1024:
+                try:
+                    data = p.read_bytes()[-(max_kb * 1024 // 2):]
+                    p.write_bytes(data)
+                except Exception:
+                    pass
+            line = f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{action}\t{str(detail)[:200]}\n"
+            with p.open("a", encoding="utf-8") as f:
+                f.write(line)
+        except Exception:
+            pass
+
+    _LLM_CLEAR_LAST = 0.0
+    def _post_llm_history_clear(self):
+        now = time.time()
+        if now - PanelHandler._LLM_CLEAR_LAST < 5:
+            return self._json({"ok": False, "error": "Attendi qualche secondo."}, 429)
+        PanelHandler._LLM_CLEAR_LAST = now
+        try:
+            import new_lesson
+            with new_lesson._LLM_VERIFIED_LOCK:
+                new_lesson._LLM_METRICS["history"] = []
+            try:
+                p = new_lesson._LLM_HISTORY_FILE
+                if p.exists():
+                    p.unlink()
+            except Exception:
+                pass
+            self._audit_llm("history_clear", "manual")
+            return self._json({"ok": True})
+        except Exception as e:  # noqa: BLE001
+            return self._json({"ok": False, "error": f"{type(e).__name__}: {str(e)[:120]}"})
+
+    def _post_llm_probe(self):
+        def run():
+            try:
+                import new_lesson
+                res = new_lesson.probe_llm_candidates(force=True)
+                with PanelHandler._LLM_PROBE_LOCK:
+                    PanelHandler._LLM_PROBE_JOB.update({"running": False, "result": res, "error": None, "finished_at": time.time()})
+                self._audit_llm("probe_done", f"active={res.get('active')}")
+            except Exception as e:  # noqa: BLE001
+                with PanelHandler._LLM_PROBE_LOCK:
+                    PanelHandler._LLM_PROBE_JOB.update({"running": False, "error": f"{type(e).__name__}: {str(e)[:160]}", "finished_at": time.time()})
+                self._audit_llm("probe_error", type(e).__name__)
+        with PanelHandler._LLM_PROBE_LOCK:
+            now = time.time()
+            if PanelHandler._LLM_PROBE_JOB.get("running"):
+                return self._json({"ok": True, "started": False, **dict(PanelHandler._LLM_PROBE_JOB)})
+            if now - PanelHandler._LLM_PROBE_LAST < 10:
+                return self._json({"ok": False, "error": "Attendi qualche secondo prima di riprovare il probe."}, 429)
+            PanelHandler._LLM_PROBE_LAST = now
+            PanelHandler._LLM_PROBE_JOB.update({"running": True, "result": None, "error": None, "started_at": now, "finished_at": None})
+        self._audit_llm("probe_start", "manual")
+        threading.Thread(target=run, daemon=True, name="llm-probe").start()
+        with PanelHandler._LLM_PROBE_LOCK:
+            return self._json({"ok": True, "started": True, **dict(PanelHandler._LLM_PROBE_JOB)})
+
+    def _post_llm_config(self):
+        try:
+            data = self._read_json_body()
+        except Exception:
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        model = str(data.get("llm_model") or "").strip()
+        ttl = data.get("llm_verify_ttl")
+        pto = data.get("llm_probe_timeout", 12)
+        hmax = data.get("llm_history_max_kb", CONFIG.get("llm_history_max_kb", 256))
+        amax = data.get("llm_audit_max_kb", CONFIG.get("llm_audit_max_kb", 256))
+        if not model:
+            return self._json({"ok": False, "error": "Modello LLM mancante."})
+        try:
+            ttl_n = int(ttl)
+        except Exception:
+            return self._json({"ok": False, "error": "TTL probe non valido."})
+        if ttl_n < 30 or ttl_n > 3600:
+            return self._json({"ok": False, "error": "TTL probe deve essere tra 30 e 3600 secondi."})
+        try:
+            pto_n = int(pto)
+        except Exception:
+            pto_n = 12
+        if pto_n < 3 or pto_n > 30:
+            return self._json({"ok": False, "error": "Timeout probe deve essere tra 3 e 30 secondi."})
+        try:
+            hmax_n = int(hmax)
+        except Exception:
+            hmax_n = 256
+        try:
+            amax_n = int(amax)
+        except Exception:
+            amax_n = 256
+        if hmax_n < 32 or hmax_n > 2048 or amax_n < 32 or amax_n > 2048:
+            return self._json({"ok": False, "error": "Limite log deve essere tra 32 e 2048 KB."})
+        try:
+            from tools.panel_settings import update_public
+            import new_lesson
+            values = update_public({"llm_model": model, "llm_verify_ttl": ttl_n, "llm_probe_timeout": pto_n, "llm_history_max_kb": hmax_n, "llm_audit_max_kb": amax_n})
+            # aggiorna runtime
+            new_lesson.LLM_MODEL = model
+            new_lesson.CONFIG["llm_model"] = model
+            new_lesson._LLM_VERIFY_TTL = ttl_n
+            new_lesson.CONFIG["llm_verify_ttl"] = ttl_n
+            new_lesson.CONFIG["llm_probe_timeout"] = pto_n
+            new_lesson.CONFIG["llm_history_max_kb"] = hmax_n
+            new_lesson.CONFIG["llm_audit_max_kb"] = amax_n
+            CONFIG["llm_history_max_kb"] = hmax_n
+            CONFIG["llm_audit_max_kb"] = amax_n
+            with new_lesson._LLM_VERIFIED_LOCK:
+                new_lesson._LLM_VERIFIED["at"] = 0.0
+            warning = None
+            if not os.environ.get("MINDSMITH_LLM_NO_PROBE"):
+                try:
+                    ids = new_lesson.available_llm_models()
+                    if ids and model not in ids:
+                        warning = f"Modello '{model}' non presente in /v1/models."
+                    else:
+                        ok_probe, detail = new_lesson.probe_llm_model_detail(model, timeout=min(8, max(2, int(ttl_n / 30))))
+                        if not ok_probe:
+                            warning = f"Probe fallito per '{model}': {detail.get('error') or 'nessuna risposta'}"
+                except Exception as _e:  # noqa: BLE001
+                    warning = f"Verifica modello non completata: {type(_e).__name__}"
+            res = {"ok": True, "llm_model": values.get("llm_model", model), "llm_verify_ttl": values.get("llm_verify_ttl", ttl_n), "llm_probe_timeout": values.get("llm_probe_timeout", pto_n), "llm_history_max_kb": values.get("llm_history_max_kb", hmax_n), "llm_audit_max_kb": values.get("llm_audit_max_kb", amax_n)}
+            if warning:
+                res["warning"] = warning
+            self._audit_llm("config_save", f"model={model} ttl={ttl_n} timeout={pto_n} warning={'yes' if warning else 'no'}")
+            return self._json(res)
+        except Exception as e:  # noqa: BLE001
+            return self._json({"ok": False, "error": f"{type(e).__name__}: {str(e)[:160]}"})
+
+    def _api_diagnostic_report(self, query):
+        mode = str((query or {}).get("mode") or "tech").lower()
+        return self._diagnostic_report_download(include_logs=(mode == "full"))
 
     def _api_logs_download(self, query):
         tipo = str((query or {}).get("tipo") or "tutto").lower()
@@ -1107,6 +1320,82 @@ class PanelHandler(_RangeHandler):
             self.wfile.write(body)
         except ConnectionError:
             self.close_connection = True
+
+
+    def _diagnostic_report_download(self, include_logs=False):
+        import platform, subprocess, datetime
+        def _redact(s):
+            return redact_sensitive_text(s)
+        def _tail(path, max_bytes=12000):
+            try:
+                p = Path(path)
+                if not p.exists():
+                    return None
+                b = p.read_bytes()
+                if len(b) > max_bytes:
+                    b = b[-max_bytes:]
+                return _redact(b.decode('utf-8', errors='replace'))
+            except Exception as e:  # noqa: BLE001
+                return f"<errore lettura: {type(e).__name__}>"
+        # config sicura (no chiavi/pin)
+        safe_cfg = {}
+        try:
+            from common import load_config
+            c = load_config()
+            for k in ("llm_url", "llm_model", "llm_modelli_fallback", "llm_modo",
+                      "llm_max_tokens", "llm_timeout", "llm_deadline", "theme",
+                      "porta", "profilo_durata", "profilo_livello", "profilo_obiettivo"):
+                if k in c:
+                    safe_cfg[k] = c.get(k)
+            safe_cfg["llm_api_key_configurata"] = bool(c.get("llm_api_key"))
+            safe_cfg["pin_docente_configurato"] = bool(c.get("pin_docente"))
+        except Exception as e:  # noqa: BLE001
+            safe_cfg = {"errore": str(e)[:120]}
+        # probe/status
+        probe = {}
+        try:
+            import new_lesson
+            probe = new_lesson.llm_probe_status()
+        except Exception as e:  # noqa: BLE001
+            probe = {"errore": f"{type(e).__name__}: {str(e)[:120]}"}
+        # check_env
+        check = {"exit_code": None, "output": None}
+        try:
+            r = subprocess.run([sys.executable, str(BASE / "check_env.py")],
+                               capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=60, cwd=str(BASE))
+            check = {"exit_code": r.returncode, "output": _redact((r.stdout or "")[-8000:])}
+        except Exception as e:  # noqa: BLE001
+            check = {"exit_code": None, "output": f"<errore: {type(e).__name__}>"}
+        report = {
+            "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
+            "platform": _redact(platform.platform()),
+            "python": sys.version.split()[0],
+            "base": _redact(str(BASE)),
+            "config": safe_cfg,
+            "llm_probe": probe,
+            "check_env": check,
+            "logs_tail": ({
+                "panel_errors.log": _tail(BASE / "panel_errors.log"),
+                "generazione.log": _tail(BASE / "generazione.log"),
+                ".9router.log": _tail(BASE / ".9router.log"),
+            } if include_logs else {"omessi": "usa mode=full per includere log redatti"}),
+        }
+        body = _redact(json.dumps(report, ensure_ascii=False, indent=2)).encode("utf-8")
+        max_bytes = 512 * 1024
+        if len(body) > max_bytes:
+            report["logs_tail"] = {"omessi": "report troppo grande"}
+            report["check_env"]["output"] = (report.get("check_env") or {}).get("output", "")[-4000:]
+            body = _redact(json.dumps(report, ensure_ascii=False, indent=2)).encode("utf-8")
+        nome = f"diagnostica_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Disposition", f'attachment; filename="{nome}"')
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def _logs_download(self, tipo="tutto"):
         """Un unico ZIP con i log utili per assistenza, senza dati degli alunni.
@@ -1644,12 +1933,22 @@ class PanelHandler(_RangeHandler):
                 return True
         return True
 
+    def _debug_req(self, method, path, status=""):
+        if not os.environ.get("MINDSMITH_PANEL_DEBUG_REQ"):
+            return
+        try:
+            with (BASE / "panel_req_debug.log").open("a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%H:%M:%S')}\t{method}\t{path}\t{status}\n")
+        except Exception:
+            pass
+
     def do_GET(self):
         if not _host_ok(self):
             self._reject(403, "Host non consentito.")
             return
         parsed = urllib.parse.urlparse(self.path)
         path, query = parsed.path, urllib.parse.parse_qs(parsed.query)
+        self._debug_req("GET", path)
         if path.startswith("/api/"):
             return self._api(path, query)
         if self._serve_root():
@@ -1712,6 +2011,7 @@ class PanelHandler(_RangeHandler):
             self._reject(403, "Host non consentito.")
             return
         parsed = urllib.parse.urlparse(self.path)
+        self._debug_req("POST", parsed.path)
         if not _loopback(self):
             self._reject(403, "API riservate a localhost")
             return

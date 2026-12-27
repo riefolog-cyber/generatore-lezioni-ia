@@ -982,6 +982,28 @@ document.addEventListener('keydown', e => {
   }
 });
 $('#btnLan').onclick = loadLan;
+async function runDiagRapida() {
+  const box = $('#diagnostica');
+  const btn = $('#btnDiagRapida');
+  if (box) { box.hidden = false; box.textContent = 'Diagnostica rapida in corso...'; }
+  if (btn) btn.disabled = true;
+  try {
+    const d = await api('diagnostica_rapida');
+    const lines = [];
+    lines.push('CHECK_ENV: ' + ((d.check_env && d.check_env.exit_code) === 0 ? 'OK' : ('exit=' + (d.check_env && d.check_env.exit_code))));
+    if (d.llm) lines.push('LLM: attivo=' + (d.llm.active || '-') + ' configurato=' + (d.llm.configured || '-'));
+    if (d.net) lines.push('RETE: ip=' + (d.net.ip || '-') + ' porta=' + (d.net.port || '-'));
+    if (d.check_env && d.check_env.output_tail) { lines.push(''); lines.push('--- check_env (coda) ---'); lines.push(d.check_env.output_tail); }
+    if (box) box.textContent = lines.join('\n');
+  } catch (e) {
+    if (box) box.textContent = 'Diagnostica rapida non disponibile: ' + e.message;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+const _btnDrp = $('#btnDiagRapida');
+if (_btnDrp) _btnDrp.onclick = runDiagRapida;
+
 async function runDiagnostica() {
   const box = $('#diagnostica');
   const btn = $('#btnDiagnostica');
@@ -1415,18 +1437,168 @@ const _auEl = $('#autoupd');
 if (_auEl) _auEl.onclick = () => { _autoUpdChiuso = true; _auEl.hidden = true; };
 const _btnLd = $('#btnLogsDl');
 if (_btnLd) _btnLd.onclick = () => { const f = document.getElementById('logsFilter'); const t = f ? f.value : 'tutto'; location.href = '/api/logs_download?tipo=' + encodeURIComponent(t); };
+const _btnDr = $('#btnDiagReport');
+if (_btnDr) _btnDr.onclick = () => { const m = ($('#diagMode')?.value || 'tech'); location.href = '/api/diagnostic_report?mode=' + encodeURIComponent(m); };
+
+function _llmHint(cat) {
+  const m = {
+    timeout: 'Timeout: aumenta timeout probe o verifica carico/route 9router.',
+    auth: 'Auth: controlla chiave/API 9router.',
+    model_missing: 'Modello assente: scegli un modello presente in /v1/models.',
+    router_down: '9router non raggiungibile: avvia/controlla 9router su localhost.',
+    error: 'Errore generico: apri il report diagnostico.'
+  };
+  return m[cat] || '';
+}
+function _esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function _badgeCat(cat, ok){
+  if (ok) return '<span class="badge ok">OK</span>';
+  const cls = (cat === 'timeout' || cat === 'model_missing') ? 'warn' : 'err';
+  return '<span class="badge ' + cls + '">' + _esc(cat || 'error') + '</span>';
+}
+
+function _renderLlmProbe(s) {
+  const out = $('#llmProbeOut');
+  if (!out) return;
+  if (s.error && !s.result) { out.hidden = false; out.textContent = 'Errore probe: ' + s.error; return; }
+  const r = s.result || s;
+  if (r && r.results) {
+    const rows = ['<div class="probeRow"><strong>Modello attivo:</strong> ' + _esc(r.active || '-') + ' <span class="probeHint">configurato: ' + _esc(r.configured || '-') + '</span></div>'];
+    (r.results || []).forEach(x => {
+      const hint = x.category ? _llmHint(x.category) : (x.ok ? '' : _llmHint('error'));
+      rows.push('<div class="probeRow">' + _badgeCat(x.category, !!x.ok) + '<strong>' + _esc(x.model || '-') + '</strong><span>' + _esc(String(x.ms || 0)) + 'ms</span>' + (x.error ? '<span class="probeHint">' + _esc(x.error) + '</span>' : (x.reply ? '<span class="probeHint">"' + _esc(x.reply) + '"</span>' : '')) + (hint ? '<span class="probeHint">→ ' + _esc(hint) + '</span>' : '') + '</div>');
+    });
+    out.hidden = false; out.innerHTML = rows.join('');
+  }
+}
+
+async function runLlmProbe() {
+  const out = $('#llmProbeOut');
+  const btn = $('#btnLlmProbe');
+  if (out) { out.hidden = false; out.textContent = 'Probe LLM in corso…'; }
+  if (btn) btn.disabled = true;
+  try {
+    await teacherPost('llm_probe', {});
+    for (let i = 0; i < 120; i++) {
+      await new Promise(res => setTimeout(res, 1000));
+      const s = await api('llm_probe');
+      if (!s.running) { _renderLlmProbe(s); refreshLlmStatus(); return; }
+      if (out) out.textContent = 'Probe LLM in corso… (' + (i + 1) + 's)';
+    }
+    if (out) out.textContent = 'Probe ancora in corso (timeout UI).';
+  } catch (e) {
+    if (out) out.textContent = 'Probe non disponibile: ' + e.message;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+const _btnLp = $('#btnLlmProbe');
+if (_btnLp) _btnLp.onclick = runLlmProbe;
+async function loadLlmModels() {
+  const sel = $('#llmModel');
+  if (!sel) return;
+  try {
+    const j = await api('llm_models');
+    const models = (j && j.models) ? j.models : [];
+    const current = sel.value || j.configured || '';
+    sel.innerHTML = '';
+    const add = (v) => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); };
+    if (!models.length && current) add(current);
+    models.forEach(add);
+    if (current && !models.includes(current)) { const o=document.createElement('option'); o.value=current; o.textContent=current+' (configurato, non in /v1/models)'; sel.insertBefore(o, sel.firstChild); }
+    if (current) sel.value = current;
+    const warn = $('#llmWarn');
+    if (warn && current && models.length && !models.includes(current)) { warn.hidden = false; warn.className='upmsg warn'; warn.textContent = 'Attenzione: il modello configurato non risulta in /v1/models.'; }
+  } catch (_e) { /* non bloccare UI */ }
+}
+const _btnLm = $('#btnLlmModels');
+if (_btnLm) _btnLm.onclick = loadLlmModels;
+const _selLm = $('#llmModel');
+if (_selLm) _selLm.onchange = () => {
+  const warn = $('#llmWarn'); if (!warn) return;
+  const opt = _selLm.options[_selLm.selectedIndex];
+  if (opt && /non in \/v1\/models/.test(opt.textContent || '')) { warn.hidden=false; warn.className='upmsg warn'; warn.textContent='⚠ Il modello selezionato non risulta in /v1/models.'; }
+  else { warn.hidden=true; warn.textContent=''; }
+};
+const _btnLc = $('#btnLlmClearHistory');
+if (_btnLc) _btnLc.onclick = async () => {
+  try {
+    const j = await teacherPost('llm_history_clear', {});
+    if (j.ok === false) throw new Error(j.error || 'errore');
+    refreshLlmStatus();
+    const out = $('#llmHistory'); if (out) { out.hidden = true; out.textContent=''; }
+  } catch (e) {
+    const msg = $('#llmStatus'); if (msg) { msg.textContent = 'Errore svuota storico: ' + e.message; msg.className='upmsg err'; }
+  }
+};
+const _btnLs = $('#btnLlmSave');
+if (_btnLs) _btnLs.onclick = async () => {
+  const msg = $('#llmStatus');
+  try {
+    const body = {llm_model: ($('#llmModel')?.value || '').trim(), llm_verify_ttl: Number($('#llmTtl')?.value || 300), llm_probe_timeout: Number($('#llmProbeTimeout')?.value || 12), llm_history_max_kb: Number($('#llmHistoryMaxKb')?.value || 256), llm_audit_max_kb: Number($('#llmAuditMaxKb')?.value || 256)};
+    const j = await teacherPost('llm_config', body);
+    if (j.ok === false) throw new Error(j.error || 'salvataggio fallito');
+    const warn = $('#llmWarn');
+    if (j.warning) { if (warn) { warn.hidden=false; warn.className='upmsg warn'; warn.textContent='⚠ ' + j.warning; } if (msg) { msg.textContent='Config salvata con avviso.'; msg.className='upmsg warn'; } }
+    else { if (warn) { warn.hidden=true; warn.textContent=''; } if (msg) { msg.textContent = 'Config LLM salvata.'; msg.className = 'upmsg ok'; } }
+    refreshLlmStatus();
+  } catch (e) {
+    if (msg) { msg.textContent = 'Errore salvataggio LLM: ' + e.message; msg.className = 'upmsg err'; }
+  }
+};
+
+async function refreshLlmStatus() {
+  const el = $('#llmStatus');
+  if (!el) return;
+  try {
+    const s = await api('llm_status');
+    if (s.error) { el.textContent = 'Stato LLM: non disponibile (' + s.error + ')'; el.className = 'upmsg err'; return; }
+    const when = s.at ? new Date(s.at * 1000).toLocaleTimeString('it-IT') : 'mai';
+    const mod = s.active || s.configured || '-';
+    const ok = !!s.active;
+    const agg = (s.metrics && s.metrics.aggregate) ? s.metrics.aggregate : null;
+    const fr = (s.metrics && s.metrics.fallback_refresh) ? (' · fallback: ' + s.metrics.fallback_refresh) : '';
+    const ag = agg ? (' · probe ok/fail: ' + (agg.probe_ok||0) + '/' + (agg.probe_fail||0)) : '';
+    const mIn = $('#llmModel'); if (mIn && !mIn.value) { if (mIn.tagName === 'SELECT') { const o=document.createElement('option'); o.value=s.configured||''; o.textContent=s.configured||'-'; mIn.appendChild(o); mIn.value=s.configured||''; } else { mIn.value = s.configured || ''; } }
+    const tIn = $('#llmTtl'); if (tIn && !tIn.value) tIn.value = s.ttl || 300;
+    const pIn = $('#llmProbeTimeout'); if (pIn && !pIn.value) pIn.value = s.probe_timeout || 12;
+    const hmk = $('#llmHistoryMaxKb'); if (hmk && !hmk.value) hmk.value = (s.history_max_kb || 256);
+    const amk = $('#llmAuditMaxKb'); if (amk && !amk.value) amk.value = (s.audit_max_kb || 256);
+    el.textContent = 'Stato LLM: ' + (ok ? 'attivo' : 'non verificato') + ' · modello: ' + mod + ' · ultimo probe: ' + when + ' · TTL: ' + (s.ttl || 300) + 's · timeout probe: ' + (s.probe_timeout || 12) + 's' + fr + ag;
+    el.className = 'upmsg ' + (ok ? 'ok' : 'warn');
+    const h = $('#llmHistory');
+    const hist = (s.metrics && s.metrics.history) ? s.metrics.history : [];
+    if (h) {
+      if (!hist.length) { h.hidden = true; h.textContent=''; }
+      else {
+        const lines = ['Storico probe/fallback (ultimi):'];
+        hist.slice(-8).reverse().forEach(ev => {
+          const ts = ev.at ? new Date(ev.at * 1000).toLocaleTimeString('it-IT') : '-';
+          lines.push(ts + '  ' + (ev.kind || 'probe') + '  attivo=' + (ev.active || '-') + (ev.ok===false?'  FAIL':''));
+        });
+        h.hidden = false; h.textContent = lines.join('\n');
+      }
+    }
+  } catch (e) {
+    el.textContent = 'Stato LLM: non disponibile (' + e.message + ')';
+    el.className = 'upmsg err';
+  }
+}
 document.querySelector('#btnTheme').onclick = () =>
   applyPanelTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 refresh();
 loadLan();
 loadSettings();
 refreshProg();
+refreshLlmStatus();
+loadLlmModels();
 // il progresso si legge anche a job fermo: altrimenti la riga resta con la
 // fase intermedia dell'ultima generazione ("strutturazione LLM — 15%")
 setInterval(() => { if (visibile()) refreshProg(); }, 2000);
 setInterval(() => { if (!busy && visibile()) refresh(); }, 4000);
+setInterval(() => { if (visibile()) refreshLlmStatus(); }, 15000);
 // tornando in primo piano l'elenco va ricaricato subito: con la scheda
 // nascosta i timer sono throttlati e la lista potrebbe essere vecchia
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { refresh(); refreshProg(true); }
+  if (!document.hidden) { refresh(); refreshProg(true); refreshLlmStatus(); }
 });

@@ -1,0 +1,110 @@
+# -*- coding: utf-8 -*-
+"""Controllo automatico modelli LLM (probe) - senza rete reale."""
+import sys
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BASE / "tools"))
+sys.path.insert(0, str(BASE))
+
+import new_lesson as nl  # noqa: E402
+
+
+def test_resolve_llm_models_skip_probe_env(monkeypatch):
+    monkeypatch.setenv("MINDSMITH_LLM_NO_PROBE", "1")
+    out = nl.resolve_llm_models(["a", "b", "a", ""])
+    assert out == ["a", "b"]
+
+
+def test_probe_llm_model_true_false(monkeypatch):
+    monkeypatch.setattr(nl, "_llm_richiesta", lambda payload, timeout=None: {
+        "choices": [{"message": {"content": "OK"}}]})
+    assert nl.probe_llm_model("comboact") is True
+
+    monkeypatch.setattr(nl, "_llm_richiesta", lambda payload, timeout=None: (_ for _ in ()).throw(RuntimeError("boom")))
+    assert nl.probe_llm_model("comboact") is False
+
+
+def test_resolve_llm_models_sceglie_primo_attivo(monkeypatch):
+    monkeypatch.delenv("MINDSMITH_LLM_NO_PROBE", raising=False)
+    monkeypatch.setattr(nl, "available_llm_models", lambda: ["m1", "m2", "m3"])
+    chiamati = []
+
+    def fake_probe(model, timeout=12):
+        chiamati.append(model)
+        return model == "m2"
+
+    monkeypatch.setattr(nl, "probe_llm_model", fake_probe)
+    # azzera cache
+    monkeypatch.setattr(nl, "_LLM_VERIFIED", {"at": 0.0, "models": []})
+    out = nl.resolve_llm_models(["m1", "m2", "m3"], force=True)
+    assert out[0] == "m2"
+    assert "m1" in out and "m3" in out
+    # si ferma al primo attivo
+    assert chiamati == ["m1", "m2"]
+
+
+def test_resolve_llm_models_nessuno_attivo(monkeypatch):
+    monkeypatch.delenv("MINDSMITH_LLM_NO_PROBE", raising=False)
+    monkeypatch.setattr(nl, "available_llm_models", lambda: ["m1"])
+    monkeypatch.setattr(nl, "probe_llm_model", lambda model, timeout=12: False)
+    monkeypatch.setattr(nl, "_LLM_VERIFIED", {"at": 0.0, "models": []})
+    assert nl.resolve_llm_models(["m1"], force=True) == []
+
+
+def test_resolve_llm_models_salta_non_presenti(monkeypatch):
+    monkeypatch.delenv("MINDSMITH_LLM_NO_PROBE", raising=False)
+    monkeypatch.setattr(nl, "available_llm_models", lambda: ["m2"])
+    chiamati = []
+    monkeypatch.setattr(nl, "probe_llm_model", lambda model, timeout=12: chiamati.append(model) or True)
+    monkeypatch.setattr(nl, "_LLM_VERIFIED", {"at": 0.0, "models": []})
+    out = nl.resolve_llm_models(["m-missing", "m2"], force=True)
+    assert out[0] == "m2"
+    assert chiamati == ["m2"]
+
+def test_probe_status_has_metrics_and_history(monkeypatch, tmp_path):
+    monkeypatch.setenv("MINDSMITH_LLM_NO_PROBE", "1")
+    import new_lesson as nl
+    monkeypatch.setattr(nl, "_LLM_HISTORY_FILE", tmp_path / "llm_probe_history.json")
+    nl._LLM_METRICS["history"] = []
+    nl._llm_history_add({"kind": "probe", "ok": True, "active": "comboact"})
+    st = nl.llm_probe_status()
+    assert "metrics" in st
+    assert st["metrics"]["history"][-1]["kind"] == "probe"
+    assert (tmp_path / "llm_probe_history.json").exists()
+
+
+def test_probe_llm_candidates_detail(monkeypatch, tmp_path):
+    monkeypatch.setenv("MINDSMITH_LLM_NO_PROBE", "0")
+    import new_lesson as nl
+    monkeypatch.setattr(nl, "_LLM_HISTORY_FILE", tmp_path / "llm_probe_history.json")
+    monkeypatch.setattr(nl, "LLM_MODEL", "comboact")
+    monkeypatch.setattr(nl, "CONFIG", {**nl.CONFIG, "llm_modelli_fallback": ["comboact", "alt"]})
+    monkeypatch.setattr(nl, "available_llm_models", lambda: ["comboact", "alt"])
+
+    def fake_detail(model, timeout=12):
+        if model == "comboact":
+            return False, {"model": model, "ok": False, "ms": 10, "reply": "", "error": "boom"}
+        return True, {"model": model, "ok": True, "ms": 20, "reply": "OK", "error": None}
+    monkeypatch.setattr(nl, "probe_llm_model_detail", fake_detail)
+    res = nl.probe_llm_candidates(force=True)
+    assert res["active"] == "alt"
+    assert res["results"][0]["ok"] is False
+    assert res["results"][1]["ok"] is True
+    st = nl.llm_probe_status()
+    assert st["active"] == "alt"
+
+
+def test_history_rotation_by_size(monkeypatch, tmp_path):
+    monkeypatch.setenv("MINDSMITH_LLM_NO_PROBE", "1")
+    import new_lesson as nl
+    monkeypatch.setattr(nl, "_LLM_HISTORY_FILE", tmp_path / "llm_probe_history.json")
+    monkeypatch.setitem(nl.CONFIG, "llm_history_max_kb", 32)
+    monkeypatch.setitem(nl.CONFIG, "llm_history_max", 50)
+    nl._LLM_METRICS["history"] = []
+    for i in range(60):
+        nl._llm_history_add({"kind": "probe", "ok": True, "active": f"m{i}", "results": [{"model":"m","error":"x"*200}]})
+    st = nl.llm_probe_status()
+    assert len(st["metrics"]["history"]) <= 50
+    assert (tmp_path / "llm_probe_history.json").exists()
+    assert (tmp_path / "llm_probe_history.json").stat().st_size <= 40 * 1024

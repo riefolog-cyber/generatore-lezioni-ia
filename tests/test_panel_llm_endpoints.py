@@ -1,0 +1,226 @@
+# -*- coding: utf-8 -*-
+import json, threading, time, urllib.request, urllib.error
+from http.server import ThreadingHTTPServer
+
+
+def _start_server(monkeypatch, tmp_path):
+    import panel
+    import new_lesson as nl
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    monkeypatch.setattr(nl, "_LLM_HISTORY_FILE", tmp_path / "llm_probe_history.json")
+    nl._LLM_METRICS["history"] = []
+    with nl._LLM_VERIFIED_LOCK:
+        nl._LLM_VERIFIED.update({"at": 1000.0, "models": ["comboact"], "active": "comboact", "error": None})
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), panel.PanelHandler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    return srv, f"http://127.0.0.1:{srv.server_port}"
+
+
+def _get(url):
+    req = urllib.request.Request(url, headers={"Host": "127.0.0.1"})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        return r.status, r.headers.get("Content-Type", ""), r.read()
+
+
+def _post(url, body, pin=""):
+    data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method="POST",
+                                 headers={"Host": "127.0.0.1", "Content-Type": "application/json", "X-Teacher-Pin": pin})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read().decode("utf-8"))
+
+
+def test_llm_status_models_and_probe(monkeypatch, tmp_path):
+    import new_lesson as nl
+    import panel
+    srv, base = _start_server(monkeypatch, tmp_path)
+    panel.PanelHandler._LLM_PROBE_LAST = 0.0
+    panel.PanelHandler._LLM_PROBE_JOB = {"running": False, "result": None, "error": None, "started_at": None, "finished_at": None}
+    try:
+        status, ct, body = _get(base + "/api/llm_status")
+        assert status == 200
+        j = json.loads(body)
+        assert j["active"] == "comboact"
+        assert "metrics" in j
+
+        monkeypatch.setattr(nl, "available_llm_models", lambda: ["comboact", "alt"])
+        status, ct, body = _get(base + "/api/llm_models")
+        j = json.loads(body)
+        assert j["ok"] is True
+        assert "comboact" in j["models"]
+
+        def fake_probe(force=True):
+            return {"active": "comboact", "configured": "comboact", "ttl": 300,
+                    "results": [{"model": "comboact", "ok": True, "ms": 5, "reply": "OK", "error": None}]}
+        monkeypatch.setattr(nl, "probe_llm_candidates", fake_probe)
+        code, j = _post(base + "/api/llm_probe", {})
+        assert code == 200 and j["ok"] is True
+        for _ in range(30):
+            _, _, body = _get(base + "/api/llm_probe")
+            st = json.loads(body)
+            if not st.get("running"):
+                break
+            time.sleep(0.1)
+        assert st["result"]["active"] == "comboact"
+    finally:
+        srv.shutdown()
+
+
+def test_llm_config_post_and_pin(monkeypatch, tmp_path):
+    import panel
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        from tools import panel_settings
+        monkeypatch.setattr(panel_settings, "update_public", lambda values, path=None: {**panel.CONFIG, **values})
+        code, j = _post(base + "/api/llm_config", {"llm_model": "comboact", "llm_verify_ttl": 120})
+        assert code == 200 and j["ok"] is True
+        assert j["llm_verify_ttl"] == 120
+
+        code, j = _post(base + "/api/llm_config", {"llm_model": "comboact", "llm_verify_ttl": 5})
+        assert code == 200 and j["ok"] is False
+        assert "TTL" in j["error"]
+
+        # PIN enforced
+        panel.CONFIG["pin_docente"] = "1234"
+        code, j = _post(base + "/api/llm_config", {"llm_model": "x", "llm_verify_ttl": 120}, pin="")
+        assert code == 403
+        code, j = _post(base + "/api/llm_config", {"llm_model": "x", "llm_verify_ttl": 120}, pin="1234")
+        assert code == 200 and j["ok"] is True
+    finally:
+        panel.CONFIG["pin_docente"] = ""
+        srv.shutdown()
+
+
+def test_llm_endpoints_security(monkeypatch, tmp_path):
+    import panel
+    import new_lesson as nl
+    srv, base = _start_server(monkeypatch, tmp_path)
+    panel.RUNTIME_PORT = srv.server_port
+    panel.PanelHandler._LLM_PROBE_LAST = 0.0
+    panel.PanelHandler._LLM_PROBE_JOB = {"running": False, "result": None, "error": None, "started_at": None, "finished_at": None}
+    try:
+        # host non consentito
+        req = urllib.request.Request(base + "/api/llm_status", headers={"Host": "evil.example"})
+        try:
+            urllib.request.urlopen(req, timeout=5)
+            assert False, "doveva fallire"
+        except urllib.error.HTTPError as e:
+            assert e.code == 403
+
+        # POST senza origine consentita
+        data = json.dumps({"llm_model":"comboact","llm_verify_ttl":120}).encode("utf-8")
+        req = urllib.request.Request(base + "/api/llm_config", data=data, method="POST",
+                                     headers={"Host":"127.0.0.1","Content-Type":"application/json","Origin":"http://evil.example"})
+        try:
+            urllib.request.urlopen(req, timeout=5)
+            assert False, "doveva fallire"
+        except urllib.error.HTTPError as e:
+            assert e.code == 403
+
+        # rate limit probe
+        monkeypatch.setattr(nl, "probe_llm_candidates", lambda force=True: {"active":"comboact","configured":"comboact","ttl":300,"results":[]})
+        code, j = _post(base + "/api/llm_probe", {})
+        assert code == 200
+        code2, j2 = _post(base + "/api/llm_probe", {})
+        assert code2 in (200, 429)
+        # second call should be rate-limited or report already running; accept 429 or started False
+        assert code2 == 429 or j2.get("started") is False or j2.get("ok") is False
+    finally:
+        srv.shutdown()
+
+
+def test_clear_history_and_rotation(monkeypatch, tmp_path):
+    import panel
+    import new_lesson as nl
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        # history clear endpoint
+        nl._llm_history_add({"kind": "probe", "ok": True, "active": "comboact"})
+        assert nl.llm_probe_status()["metrics"]["history"]
+        code, j = _post(base + "/api/llm_history_clear", {})
+        assert code == 200 and j["ok"] is True
+        assert nl.llm_probe_status()["metrics"]["history"] == []
+    finally:
+        srv.shutdown()
+
+    # direct audit rotation
+    old = panel.CONFIG.get("llm_audit_max_kb")
+    panel.CONFIG["llm_audit_max_kb"] = 32
+    try:
+        p = tmp_path / "llm_audit.log"
+        p.write_bytes(b"y" * (40 * 1024))
+        h = object.__new__(panel.PanelHandler)
+        h._audit_llm("test", "detail")
+        assert p.exists()
+        assert p.stat().st_size < 40 * 1024
+    finally:
+        if old is None:
+            panel.CONFIG.pop("llm_audit_max_kb", None)
+        else:
+            panel.CONFIG["llm_audit_max_kb"] = old
+
+
+def test_diagnostica_rapida_and_probe_poll(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        # repeated GET poll should be stable
+        for _ in range(5):
+            status, ct, body = _get(base + "/api/llm_probe")
+            assert status == 200
+            j = json.loads(body)
+            assert "running" in j
+
+        # diagnostica rapida
+        status, ct, body = _get(base + "/api/diagnostica_rapida")
+        assert status == 200
+        j = json.loads(body)
+        assert "llm" in j
+        assert "net" in j
+        assert "check_env" in j
+    finally:
+        srv.shutdown()
+
+
+def test_redact_sensitive_text_policy(monkeypatch):
+    import panel
+    s = "api_key=SUPERSECRET token=abc Authorization: Bearer xyz sk-ABCDEFGHIJKL12345 AIzaABCDEFGH1234567890 nvapi-ABCDE12345 C:\\Users\\giova\\x"
+    out = panel.redact_sensitive_text(s)
+    assert "SUPERSECRET" not in out
+    assert "ABCDEFGHIJKL12345" not in out
+    assert "AIzaABCDEFGH1234567890" not in out
+    assert "nvapi-ABCDE12345" not in out
+    assert "giova" not in out.lower() or "<user>" in out.lower() or "<home>" in out.lower()
+
+
+def test_diagnostic_report_redacts(monkeypatch, tmp_path):
+    import subprocess
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "panel_errors.log").write_text("Authorization: Bearer sk-SECRET1234567890\nuser=C:\\Users\\giova\\secret\n", encoding="utf-8")
+        (tmp_path / "generazione.log").write_text("ok", encoding="utf-8")
+        import tools.common as common
+        monkeypatch.setattr(common, "load_config", lambda: {"llm_api_key": "REALKEY", "pin_docente": "9999", "llm_model": "comboact", "llm_url": "http://localhost:20128/v1"})
+        import sys; sys.modules['common'] = common
+        def fake_run(*a, **k):
+            class R: returncode=0; stdout="token=abc123 SECRET"; stderr=""
+            return R()
+        monkeypatch.setattr(subprocess, "run", fake_run)
+        status, ct, body = _get(base + "/api/diagnostic_report?mode=full")
+        assert status == 200
+        assert "application/json" in ct
+        text = body.decode("utf-8")
+        data = json.loads(text)
+        assert data["config"]["llm_api_key_configurata"] is True
+        assert data["config"]["pin_docente_configurato"] is True
+        assert "REALKEY" not in text
+        assert '"pin_docente_configurato": true' in text
+        assert '"9999"' not in text
+        assert "sk-SECRET" not in text
+        assert "Bearer <redatto>" in text or "<redatto>" in text
+    finally:
+        srv.shutdown()

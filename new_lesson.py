@@ -115,9 +115,56 @@ def llm_reachable():
         return False
 
 
-_LLM_VERIFIED = {"at": 0.0, "models": []}
+_LLM_VERIFIED = {"at": 0.0, "models": [], "active": None, "error": None}
 _LLM_VERIFIED_LOCK = threading.Lock()
 _LLM_VERIFY_TTL = int(CONFIG.get("llm_verify_ttl", 300))
+_LLM_METRICS = {"fallback_refresh": 0, "history": []}
+_LLM_HISTORY_FILE = BASE / "llm_probe_history.json"
+
+def _llm_history_load():
+    try:
+        if _LLM_HISTORY_FILE.exists():
+            data = json.loads(_LLM_HISTORY_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return data[-30:]
+    except Exception:
+        pass
+    return []
+
+def _llm_history_max():
+    try:
+        v = int(CONFIG.get("llm_history_max", 30))
+    except Exception:
+        v = 30
+    return max(10, min(v, 200))
+
+
+def _llm_history_add(event):
+    try:
+        ev = dict(event)
+        ev.setdefault("at", time.time())
+        limit = _llm_history_max()
+        with _LLM_VERIFIED_LOCK:
+            h = _LLM_METRICS.setdefault("history", [])
+            if not h:
+                h.extend(_llm_history_load())
+            h.append(ev)
+            if len(h) > limit:
+                del h[:-limit]
+            snap = list(h)
+        text = json.dumps(snap, ensure_ascii=False, indent=1)
+        # rotazione dimensione (limite configurabile, default 256 KB)
+        try:
+            max_kb = int(CONFIG.get("llm_history_max_kb", 256))
+        except Exception:
+            max_kb = 256
+        max_kb = max(32, min(max_kb, 2048))
+        if len(text.encode("utf-8")) > max_kb * 1024:
+            snap = snap[-max(10, limit // 2):]
+            text = json.dumps(snap, ensure_ascii=False, indent=1)
+        write_text_atomic(_LLM_HISTORY_FILE, text)
+    except Exception:
+        pass
 
 
 def available_llm_models():
@@ -129,17 +176,48 @@ def available_llm_models():
         return []
 
 
-def probe_llm_model(model, timeout=12):
+def _probe_timeout():
+    try:
+        v = int(CONFIG.get("llm_probe_timeout", 12))
+    except Exception:
+        v = 12
+    return max(3, min(v, 30))
+
+
+def probe_llm_model(model, timeout=None):
     """Probe leggero: il modello deve rispondere davvero (non solo essere in lista)."""
+    ok, _detail = probe_llm_model_detail(model, timeout=_probe_timeout() if timeout is None else timeout)
+    return ok
+
+
+def probe_llm_model_detail(model, timeout=None):
+    """Probe con dettaglio per diagnostica UI."""
+    timeout = _probe_timeout() if timeout is None else max(3, min(int(timeout), 30))
     payload = {"model": model, "temperature": 0,
                "max_tokens": 8,
                "messages": [{"role": "user", "content": "Rispondi solo con: OK"}]}
+    t0 = time.time()
     try:
         out = _llm_richiesta(payload, timeout=timeout)
         txt = _risposta_testo(out).strip()
-        return bool(txt)
-    except Exception:
-        return False
+        ok = bool(txt)
+        return ok, {"model": model, "ok": ok, "ms": int((time.time() - t0) * 1000),
+                    "reply": txt[:60], "error": None if ok else "risposta vuota"}
+    except Exception as e:  # noqa: BLE001
+        msg = f"{type(e).__name__}: {str(e)[:140]}"
+        low = msg.lower()
+        if "timeout" in low or "timed out" in low:
+            cat = "timeout"
+        elif "401" in low or "403" in low or "unauthorized" in low or "forbidden" in low:
+            cat = "auth"
+        elif "404" in low or "not found" in low or "model" in low and "non" in low:
+            cat = "model_missing"
+        elif "connection" in low or "unreachable" in low or "refused" in low or "winerror" in low or "non raggiungibile" in low:
+            cat = "router_down"
+        else:
+            cat = "error"
+        return False, {"model": model, "ok": False, "ms": int((time.time() - t0) * 1000),
+                       "reply": "", "error": msg, "category": cat}
 
 
 def resolve_llm_models(candidates, force=False):
@@ -183,6 +261,8 @@ def resolve_llm_models(candidates, force=False):
             with _LLM_VERIFIED_LOCK:
                 _LLM_VERIFIED["at"] = time.time()
                 _LLM_VERIFIED["models"] = result
+                _LLM_VERIFIED["active"] = m
+                _LLM_VERIFIED["error"] = None
             return result
         bad.append(m)
         print(f"  modello LLM non raggiungibile: {m}", flush=True)
@@ -190,7 +270,80 @@ def resolve_llm_models(candidates, force=False):
     with _LLM_VERIFIED_LOCK:
         _LLM_VERIFIED["at"] = time.time()
         _LLM_VERIFIED["models"] = []
+        _LLM_VERIFIED["active"] = None
+        _LLM_VERIFIED["error"] = "nessun modello ha risposto al probe"
     return []
+
+
+def llm_probe_status():
+    """Stato ultimo probe (per UI/diagnostica)."""
+    with _LLM_VERIFIED_LOCK:
+        snap = dict(_LLM_VERIFIED)
+        metrics = dict(_LLM_METRICS)
+        hist = list(metrics.get("history") or [])
+        if not hist:
+            hist = _llm_history_load()
+            _LLM_METRICS["history"] = hist
+        metrics["history"] = hist[-10:]
+    snap["ttl"] = _LLM_VERIFY_TTL
+    snap["configured"] = LLM_MODEL or "comboact"
+    snap["probe_timeout"] = _probe_timeout()
+    try:
+        snap["history_max_kb"] = int(CONFIG.get("llm_history_max_kb", 256))
+    except Exception:
+        snap["history_max_kb"] = 256
+    try:
+        snap["audit_max_kb"] = int(CONFIG.get("llm_audit_max_kb", 256))
+    except Exception:
+        snap["audit_max_kb"] = 256
+    # aggregati rapidi
+    hist_all = list(metrics.get("history") or [])
+    agg = {"probe_ok": 0, "probe_fail": 0, "fallback_refresh": 0, "categories": {}}
+    for ev in hist_all[-30:]:
+        if ev.get("kind") == "fallback_refresh":
+            agg["fallback_refresh"] += 1
+        elif ev.get("kind") == "probe":
+            if ev.get("ok"): agg["probe_ok"] += 1
+            else: agg["probe_fail"] += 1
+            for r in (ev.get("results") or []):
+                c = r.get("category")
+                if c: agg["categories"][c] = agg["categories"].get(c, 0) + 1
+    metrics["aggregate"] = agg
+    snap["metrics"] = metrics
+    return snap
+
+
+def probe_llm_candidates(force=True):
+    """Probe dettagliato per-candidato (per UI)."""
+    catena = CONFIG.get("llm_modelli_fallback")
+    if not isinstance(catena, list) or not catena:
+        catena = ["comboact"]
+    cand = []
+    for m in [LLM_MODEL or "comboact", *catena, "comboact"]:
+        if m and m not in cand:
+            cand.append(m)
+    available = set(available_llm_models())
+    results = []
+    active = None
+    for m in cand:
+        present = (not available) or (m in available)
+        if not present:
+            results.append({"model": m, "ok": False, "ms": 0, "reply": "", "error": "non presente in /v1/models"})
+            continue
+        ok, detail = probe_llm_model_detail(m)
+        results.append(detail)
+        if ok and active is None:
+            active = m
+    with _LLM_VERIFIED_LOCK:
+        _LLM_VERIFIED["at"] = time.time()
+        _LLM_VERIFIED["models"] = ([active] + [m for m in cand if m != active]) if active else []
+        _LLM_VERIFIED["active"] = active
+        _LLM_VERIFIED["error"] = None if active else "nessun modello ha risposto al probe"
+    _llm_history_add({"kind": "probe", "active": active, "ok": bool(active),
+                      "models": [r.get("model") for r in results],
+                      "results": results})
+    return {"active": active, "configured": LLM_MODEL or "comboact", "ttl": _LLM_VERIFY_TTL,
+            "results": results}
 
 
 def pick_model():
@@ -888,6 +1041,21 @@ def _llm_json(prompt, models, max_tokens=None, timeout=None):
                     if _errore_trasporto(str(e)) or not _is_retryable(str(e)):
                         break
         if _LLM_MORTE and len(_LLM_MORTE) >= len(models):
+            # fallback automatico: riseleziona un modello attivo e riprova
+            freschi = []
+            try:
+                freschi = resolve_llm_models(models, force=True)
+            except Exception:
+                freschi = []
+            if freschi and any(m not in _LLM_MORTE for m in freschi):
+                print(f"  fallback automatico: modelli attivi {freschi[:3]}", flush=True)
+                with _LLM_MORTE_LOCK:
+                    _LLM_MORTE.clear()
+                models = list(dict.fromkeys(freschi + models))
+                _LLM_METRICS["fallback_refresh"] = _LLM_METRICS.get("fallback_refresh", 0) + 1
+                _llm_history_add({"kind": "fallback_refresh", "active": freschi[0] if freschi else None,
+                                  "models": freschi[:5]})
+                continue
             raise RuntimeError("tutte le rotte LLM non disponibili o in cooldown "
                                f"({', '.join(sorted(_LLM_MORTE))}): {ultimo}")
         if time.time() - t0 < LLM_TOTAL_DEADLINE:

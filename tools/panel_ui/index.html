@@ -293,13 +293,31 @@
     <h2>Assistenza rapida</h2>
     <div class="uprow">
       <button class="mini" id="btnDiagnostica" type="button">🔍 Controlla computer e rete</button>
+      <button class="mini ghost" id="btnDiagRapida" type="button" title="Diagnostica rapida: rete + LLM + check_env">⚡ Diagnostica rapida</button>
       <select id="logsFilter" class="mini ghost" title="Filtra i log scaricati">
         <option value="tutto">Tutti i log</option>
         <option value="errori">Solo errori</option>
         <option value="recenti">Solo recenti (100 righe)</option>
       </select>
       <button class="mini ghost" id="btnLogsDl" type="button">⬇ Scarica log per assistenza</button>
+      <label class="mini">Report <select id="diagMode" class="mini"><option value="tech">Solo tecnico</option><option value="full">Con log redatti</option></select></label>
+      <button class="mini ghost" id="btnDiagReport" type="button" title="Scarica un report diagnostico (tecnico o con log redatti)">🩺 Report diagnostico</button>
     </div>
+    <p class="upmsg" id="llmStatus" aria-live="polite">Stato LLM: controllo in corso…</p>
+    <div class="uprow">
+      <label class="mini">Modello LLM <select id="llmModel" class="mini"></select></label>
+      <button class="mini ghost" id="btnLlmModels" type="button" title="Ricarica elenco modelli da 9router">↻ Modelli</button>
+      <label class="mini">TTL probe (s) <input id="llmTtl" class="mini" type="number" min="30" max="3600"></label>
+      <label class="mini">Timeout probe (s) <input id="llmProbeTimeout" class="mini" type="number" min="3" max="30"></label>
+      <label class="mini">Storico max KB <input id="llmHistoryMaxKb" class="mini" type="number" min="32" max="2048"></label>
+      <label class="mini">Audit max KB <input id="llmAuditMaxKb" class="mini" type="number" min="32" max="2048"></label>
+      <button class="mini ghost" id="btnLlmSave" type="button">Salva LLM</button>
+      <button class="mini ghost" id="btnLlmProbe" type="button" title="Prova ora i modelli configurati e mostra l'esito per candidato">⚡ Prova modello ora</button>
+      <button class="mini ghost" id="btnLlmClearHistory" type="button" title="Svuota storico probe locale">Svuota storico</button>
+    </div>
+    <p class="upmsg" id="llmWarn" hidden></p>
+    <div id="llmProbeOut" class="probeOut" hidden></div>
+    <pre id="llmHistory" hidden></pre>
     <pre id="diagnostica" hidden></pre>
     <noscript><p class="upmsg err">Per la diagnostica serve JavaScript.
       Con il pannello aperto su questo computer, apri direttamente
