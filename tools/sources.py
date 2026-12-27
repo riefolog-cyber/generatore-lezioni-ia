@@ -35,7 +35,7 @@ _WHISPER_MODEL = None
 _WHISPER_BACKEND = None
 # Cache dei modelli caricati. E' una dict mutata da piu' thread: vedi
 # new_lesson._LLM_MORTE per il motivo del lock.
-_WHISPER_MODELS = {}
+_WHISPER_MODELS: dict = {}
 _WHISPER_MODELS_LOCK = threading.Lock()
 _WHISPER_CACHE_DIR = Path(__file__).resolve().parent.parent / ".whisper_cache"
 _TRANSCRIBE_CANCEL = threading.Event()

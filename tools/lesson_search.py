@@ -13,7 +13,7 @@ import threading
 import unicodedata
 from pathlib import Path
 
-_CACHE = {}
+_CACHE: dict = {}
 _CACHE_LOCK = threading.Lock()
 _MAX_CHARS_SLIDE = 20000
 _MAX_TERMS = 6

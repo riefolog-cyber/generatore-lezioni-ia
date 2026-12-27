@@ -300,3 +300,40 @@ def test_build_senza_link_utilizzabili_rifiuta(server, avvio_falso):
     status, j = _build(server, {"sources": ["non-e-un-link"]})
     assert status == 400
     assert j["started"] is False and j["reason"]
+
+# ------------------------------------------------- endpoint sensibili (GET)
+_GET_SENSIBILI = (
+    "/api/export_single?lesson=..%2F..%2Fetc",
+    "/api/export_zip?lesson=..%2F..%2Fetc",
+    "/api/logs_download",
+    "/api/qr?url=http%3A%2F%2F127.0.0.1%3A1%2F",
+)
+
+
+@pytest.mark.parametrize("path", _GET_SENSIBILI)
+def test_get_sensibili_rifiutano_host_esterno(server, path):
+    status, _ = _req(server, "GET", path, headers={"Host": "attaccante.example"})
+    assert status == 403
+
+
+@pytest.mark.parametrize("path", _GET_SENSIBILI)
+def test_get_sensibili_rifiutano_origine_cross_site(server, path):
+    status, _ = _req(server, "GET", path, headers={"Origin": "https://attaccante.example"})
+    assert status == 403
+
+
+def test_get_sensibili_con_host_locale(server):
+    """Con host/origine leciti: ZIP dei log, PNG del QR e 400 sul traversal."""
+    status, body = _req(server, "GET", "/api/logs_download")
+    assert status == 200
+    assert body[:2] == b"PK"
+
+    status, body = _req(server, "GET", "/api/qr?url=http%3A%2F%2F127.0.0.1%3A1%2F")
+    assert status == 200
+    assert body[:8] == b"\x89PNG\r\n\x1a\n"
+
+    for path in ("/api/export_single?lesson=..%2F..%2Fetc",
+                 "/api/export_zip?lesson=..%2F..%2Fetc"):
+        status, body = _req(server, "GET", path)
+        assert status == 400, (path, status, body)
+        assert json.loads(body)["ok"] is False

@@ -22,6 +22,8 @@ jobs:
       - name: lint (ruff, policy F)
         # Stessa policy di pyflakes (ruff.toml: select=F) per avere un solo segnale.
         run: python -m ruff check .
+      - name: type-check graduale (mypy)
+        run: python -m mypy .
 
   browser:
     # I test di rendering (il foglio di stile che il browser applica davvero,
@@ -47,7 +49,7 @@ jobs:
           $found = $paths | Where-Object { Test-Path $_ }
           if (-not $found) { throw "Nessun Chrome/Edge: i test di rendering non girerebbero" }
           Write-Host "Browser: $found"
-      - name: test di rendering
+      - name: test di rendering e E2E browser
         env:
           CI_BROWSER_REQUIRED: "1"
-        run: python -m pytest tests/test_player_css.py tests/test_grading.py -q
+        run: python -m pytest tests/test_player_css.py tests/test_grading.py tests/test_browser_e2e.py tests/test_ui_a11y_smoke.py -q

@@ -36,6 +36,7 @@ import base64
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import random
 import re
@@ -55,7 +56,7 @@ sys.path.insert(0, str(BASE / "tools"))
 # "✓" dentro ensure_llm() con UnicodeEncodeError: l'avvio automatico di
 # 9router partiva e subito dopo il crash cancellava il messaggio di successo.
 try:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
 except Exception:
     pass
 from common import (load_config, setup_logging, validate_lesson,
@@ -950,8 +951,10 @@ def llm_structure(ext, use_cache=True, profilo=None, primo_contenuto=None):
         try:
             struct = _complete_modules(testo, struct, nmin, profilo)
             nm = len(struct.get("moduli", []))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            logging.getLogger(__name__).warning(
+                "completamento moduli non riuscito: %s: %s",
+                type(e).__name__, str(e)[:160])
     # L'autorità è il range del PROFILO richiesto: il minimo globale
     # (config num_moduli_min) vale per il profilo standard ma NON deve
     # scartare una risposta conforme a "breve" (3-4 moduli) o "approfondita".
@@ -2407,8 +2410,8 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
           f'Classifica: {stats.get("classifica", 0)} | Quaderno: {stats.get("workbook", 0)}')
     if errs:
         print("ERRORI:")
-        for e in errs:
-            print(" -", e)
+        for err in errs:
+            print(" -", err)
     else:
         print("VALIDAZIONE OK")
     _set_progress("validazione", 95)
@@ -2426,8 +2429,8 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
         write_report(out_dir, errs, stats, extra)
         print(f"  report scritto in {out_dir.name}/report.html")
         print(f"  {tempi}")
-    except Exception:
-        pass
+    except Exception as e:  # noqa: BLE001
+        log.warning("report non scritto: %s: %s", type(e).__name__, str(e)[:160])
     print(f"→ LEZIONE PRONTA: {out_dir}  ({time.time() - t0:.0f}s)\n")
     _set_progress("completata", 100, out_dir.name)
     if not ok:
@@ -2776,8 +2779,10 @@ def save_lesson(out_dir, payload):
         pass
     try:
         write_player(out, str(payload.get("titolo") or "Lezione"), tema=tema)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001
+        logging.getLogger(__name__).warning(
+            "rigenerazione player non riuscita: %s: %s",
+            type(e).__name__, str(e)[:160])
     bust_cache(out)
     try:
         from export_single import export_single
@@ -2789,10 +2794,14 @@ def save_lesson(out_dir, payload):
         for single in copie:
             try:
                 export_single(out, out_path=single)
-            except Exception:  # noqa: BLE001
-                pass
-    except Exception:  # noqa: BLE001
-        pass
+            except Exception as e:  # noqa: BLE001
+                logging.getLogger(__name__).warning(
+                    "aggiornamento HTML singolo non riuscito (%s): %s: %s",
+                    single.name, type(e).__name__, str(e)[:160])
+    except Exception as e:  # noqa: BLE001
+        logging.getLogger(__name__).warning(
+            "aggiornamento export singoli non riuscito: %s: %s",
+            type(e).__name__, str(e)[:160])
 
 
 def dumps_js(data):
@@ -2931,12 +2940,40 @@ def add_slide(lesson_dir, title, narration):
 build_from_docx = build_from_source
 preview_from_docx = preview_from_source
 
+def _parse_cli(argv):
+    """Parsing puro degli argomenti CLI: nessun effetto collaterale.
+
+    Ritorna (posizionali, topic, getter delle opzioni `--chiave=valore`, flag).
+    Conserva la semantica storica: `--topic` e `--topic=` sono entrambi validi,
+    e i valori delle opzioni non compaiono tra gli argomenti posizionali.
+    """
+    args = [a for a in argv if not a.startswith("--")]
+    topic = None
+    for a in argv:
+        if a.startswith("--topic="):
+            topic = a.split("=", 1)[1]
+    if topic is None and "--topic" in argv:
+        i = argv.index("--topic")
+        if i + 1 < len(argv):
+            topic = argv[i + 1]
+
+    def opt(name):
+        for a in argv:
+            if a.startswith(name + "="):
+                return a.split("=", 1)[1]
+        return None
+
+    flags = {name: ("--" + name) in argv
+             for name in ("force", "bozza", "no-cache", "single", "keep-folder")}
+    return args, topic, opt, flags
+
+
 def main():
     try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except Exception:
         pass
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    args, _topic, _opt, _flags = _parse_cli(sys.argv[1:])
     log = setup_logging()
 
     def need_file(p, label):
@@ -2945,15 +2982,6 @@ def main():
             print(f"✗ {label}: file non trovato: {p}")
             sys.exit(1)
         return f
-
-    _topic = None
-    for _a in sys.argv:
-        if _a.startswith("--topic="):
-            _topic = _a.split("=", 1)[1]
-    if _topic is None and "--topic" in sys.argv:
-        _i = sys.argv.index("--topic")
-        if _i + 1 < len(sys.argv):
-            _topic = sys.argv[_i + 1]
 
     if len(args) >= 1 and args[0] == "watch":
         watch()
@@ -2965,18 +2993,13 @@ def main():
         else:
             f = need_file(args[1], "Genera lezione")
         try:
-            def _opt(name):
-                for a in sys.argv:
-                    if a.startswith(name + "="):
-                        return a.split("=", 1)[1]
-                return None
             from common import normalize_profilo as _npc
             _cli_prof = _npc({"durata": _opt("--durata"), "livello": _opt("--livello"),
                               "obiettivo": _opt("--obiettivo")})
-            _kw = dict(force="--force" in sys.argv, bozza="--bozza" in sys.argv,
-                       no_cache="--no-cache" in sys.argv,
-                       single="--single" in sys.argv,
-                       keep_folder="--keep-folder" in sys.argv,
+            _kw = dict(force=_flags["force"], bozza=_flags["bozza"],
+                       no_cache=_flags["no-cache"],
+                       single=_flags["single"],
+                       keep_folder=_flags["keep-folder"],
                        profilo=_cli_prof)
             if _topic is not None:
                 build_from_topic(_topic, **_kw)

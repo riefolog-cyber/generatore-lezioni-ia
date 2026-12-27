@@ -36,7 +36,7 @@ from common import write_text_atomic
 # export_single() come libreria, senza passare da main(), e su una console
 # cp1252 un messaggio con caratteri non-ASCII moriva con UnicodeEncodeError.
 try:
-    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')  # type: ignore[union-attr]
 except Exception:
     pass
 
@@ -497,7 +497,7 @@ def rebuild_single_from_file(path, out_path=None):
 
 def main():
     try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except Exception:
         pass
     args = sys.argv[1:]

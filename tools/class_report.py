@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:  # importato come tools.class_report
     from .report_style import BRAND_MARK, page_head
 except ImportError:  # eseguito come script: tools/ in sys.path
-    from report_style import BRAND_MARK, page_head
+    from report_style import BRAND_MARK, page_head  # type: ignore[no-redef]
 from classifica_score import ordina, punta  # noqa: E402
 
 

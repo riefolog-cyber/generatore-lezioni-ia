@@ -155,7 +155,7 @@ HISTORY_FILE = BASE / "job_history.json"
 # rate-limit build: max 60 build/ora per IP (rete scolastica / click multipli)
 # 20/ora era SOTTO l'uso naturale ("Carica e genera tutto" con 10 file ne fa
 # 10) e il dict cresceva senza eviction per ogni IP visto.
-_RATE = {}
+_RATE: dict = {}
 _RATE_LOCK = threading.Lock()
 RATE_MAX = 60
 RATE_WINDOW = 3600
@@ -181,7 +181,7 @@ def _rate_ok(ip):
 # PIN docente: dopo PIN_MAX_FAILS tentativi sbagliati lo stesso indirizzo
 # resta fermo per PIN_LOCK_SECS secondi. Senza, un ciclo locale poteva
 # provare tutti i PIN a quattro cifre finche' non trovava quello giusto.
-_PIN_FAILS = {}
+_PIN_FAILS: dict = {}
 _PIN_LOCK = threading.Lock()
 PIN_MAX_FAILS = 5
 PIN_LOCK_SECS = 60
@@ -246,8 +246,8 @@ def _history_append(kind, source, ok, secs):
                          "source": str(source)[:160], "ok": bool(ok),
                          "secs": round(secs or 0, 1)})
             write_text_atomic(HISTORY_FILE, json.dumps(hist[-100:], ensure_ascii=False))
-    except Exception:
-        pass
+    except Exception as e:  # noqa: BLE001
+        _flog(f"cronologia non salvata: {type(e).__name__}: {str(e)[:160]}")
 
 
 _HISTORY_LOCK = threading.Lock()
@@ -543,7 +543,7 @@ def _lesson_for(filename):
 # Solo upload: niente più scansione della cartella progetto.
 # I materiali generabili sono SOLO quelli caricati dal pannello in questa
 # sessione (drag&drop / Sfoglia). I file già presenti su disco non compaiono.
-UPLOADED = {}
+UPLOADED: dict = {}
 _UPLOADS_LOCK = threading.Lock()
 
 
@@ -640,7 +640,7 @@ def _single_files():
     return out
 
 
-_LESSON_INFO_CACHE = {}   # name -> (mtime_max, info)
+_LESSON_INFO_CACHE: dict = {}   # name -> (mtime_max, info)
 _LESSON_INFO_CACHE_LOCK = threading.Lock()
 
 

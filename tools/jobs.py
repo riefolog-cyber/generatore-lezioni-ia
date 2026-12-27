@@ -224,8 +224,9 @@ class JobManager:
                 try:
                     from sources import begin_transcription
                     begin_transcription()
-                except Exception:
-                    pass
+                except Exception as e:  # noqa: BLE001
+                    self.file_log(f"begin_transcription non riuscito: "
+                                  f"{type(e).__name__}: {str(e)[:160]}\n")
                 writer = LogWriter(self.log)
                 # NB: contextlib.redirect_stdout è GLOBALE al processo, non
                 # thread-local. Per tutta la durata della generazione (minuti)
@@ -264,8 +265,9 @@ class JobManager:
                         nxt = self._arm_locked(*self.queue.popleft())
                 try:
                     self.history_append(j_kind, j_source, j_ok, j_done - j_started)
-                except Exception:
-                    pass
+                except Exception as e:  # noqa: BLE001
+                    self.file_log(f"cronologia non salvata: "
+                                  f"{type(e).__name__}: {str(e)[:160]}\n")
                 self.invalidate_cache()
                 if nxt is not None:
                     self._spawn(nxt)

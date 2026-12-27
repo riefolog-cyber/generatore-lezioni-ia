@@ -12,6 +12,7 @@ import html
 import http.server
 import io
 import ipaddress
+import logging
 import os
 import re
 import socket
@@ -155,7 +156,7 @@ def _lesson_host_ok(handler):
 # cambiato. La chiave include mtime_ns e dimensione, quindi una lezione
 # rigenerata invalida da sola le voci vecchie; il tetto evita di tenere in RAM
 # tutto il catalogo.
-_GZ_CACHE = OrderedDict()
+_GZ_CACHE: OrderedDict = OrderedDict()
 _GZ_LOCK = threading.Lock()
 _GZ_MAX_BYTES = 8 * 1024 * 1024
 _GZ_MAX_ENTRIES = 64
@@ -874,7 +875,7 @@ class _HubBaseHandler(_QuietHandler):
     """Hub: pagina indice in memoria + solo file del player nelle lezioni."""
 
     hub_html = ""
-    allowed = frozenset()
+    allowed: frozenset = frozenset()
 
     @staticmethod
     def _is_hub_path(path):
@@ -943,8 +944,10 @@ def serve(lesson_dir=None, port=None):
     try:
         import rigenera_player
         rigenera_player.ensure_updated(BASE, log=print)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001
+        logging.getLogger(__name__).warning(
+            "riallineamento player non riuscito: %s: %s",
+            type(e).__name__, str(e)[:160])
     if lesson_dir is None:
         lessons = list_lessons()
         if not lessons:
@@ -1040,7 +1043,7 @@ def serve(lesson_dir=None, port=None):
 
 if __name__ == "__main__":
     try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except Exception:
         pass
     args = sys.argv[1:]

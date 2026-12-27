@@ -19,7 +19,7 @@ from pathlib import Path
 try:  # importato come tools.common (test, pannello)
     from .report_style import BRAND_MARK, REPORT_CSS, page_head
 except ImportError:  # tools/ e' in sys.path: import di primo livello
-    from report_style import BRAND_MARK, REPORT_CSS, page_head
+    from report_style import BRAND_MARK, REPORT_CSS, page_head  # type: ignore[no-redef]
 
 BASE = Path(__file__).resolve().parent.parent
 

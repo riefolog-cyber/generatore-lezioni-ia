@@ -120,7 +120,7 @@ def diagnose(port=None):
 if __name__ == "__main__":
     import json
     try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except Exception:
         pass
     print(json.dumps(diagnose(), indent=2, ensure_ascii=False))

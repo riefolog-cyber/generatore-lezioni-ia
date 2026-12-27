@@ -9,3 +9,6 @@ pytest>=8.0.0,<10
 pyflakes>=3.0.0,<4
 # Policy lint: ruff configurato in ruff.toml (solo regole F = pyflakes-equivalenti).
 ruff>=0.8.0,<1
+# Type-check graduale (mypy.ini): annotazioni e attributi su union, senza
+# richiedere l'annotazione di ogni funzione esistente.
+mypy>=1.10,<2

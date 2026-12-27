@@ -19,7 +19,7 @@ from pathlib import Path
 # finale per far esplodere export() con UnicodeEncodeError DOPO aver creato
 # lo ZIP: l'utente vedeva un'eccezione invece di "Export OK".
 try:
-    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')  # type: ignore[union-attr]
 except Exception:
     pass
 
@@ -156,7 +156,7 @@ def main():
 
 if __name__ == "__main__":
     try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except Exception:
         pass
     main()
@@ -293,7 +293,7 @@ def export(lesson_name=None):
 
 if __name__ == '__main__':
     try:
-        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')  # type: ignore[union-attr]
     except Exception:
         pass
     if len(sys.argv) > 1 and sys.argv[1] in ('--list', '-l'):

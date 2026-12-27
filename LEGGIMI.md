@@ -248,7 +248,7 @@ rigenera_player.py   riscrive il player (grafica e script) delle lezioni già
 requirements.txt     python-docx (documenti .docx)
 requirements.lock    versioni esatte testate (pip install -r requirements.lock)
 requirements-extra.txt  pypdf (.pdf) e YouTube (trascrizioni video)
-requirements-dev.txt    pytest (test unitari)
+requirements-dev.txt    pytest, pyflakes, ruff, mypy (test e controlli CI)
 tools/               common, report_style (livrea dei report),
                      player_template (player autogenerato),
                      sources (fonti e Whisper), export_zip, export_single,
@@ -314,6 +314,12 @@ tools/               common, report_style (livrea dei report),
 - `check_env.py` distingue i blocchi veri (Python/python-docx) dagli avvisi:
   una dipendenza facoltativa mancante (pypdf, Whisper) NON impedisce di
   generare: `avvia.py` prosegue e segnala.
+- **Policy dipendenze**: `requirements.lock` fissa le versioni runtime testate
+  (più pytest) e si aggiorna solo a mano, dopo una suite verde completa e un
+  controllo `check_env.py`; gli strumenti di qualità stanno in
+  `requirements-dev.txt` e non entrano nel lock. Nessun aggiornamento
+  automatico delle versioni: un cambio di major/minor richiede decisione
+  esplicita e verifica in CI (`pytest`, `pyflakes`, `ruff`, `mypy`, browser).
 - L'export ZIP (`tools/export_zip.py`) ora include `start_lesson.bat` +
   `avvia_qui.py` funzionanti: il destinatario estrae, fa doppio clic sul .bat
   (o apre `index.html`) e la lezione parte senza installare nulla.
