@@ -124,7 +124,10 @@ class _Silenzioso(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(corpo)))
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(corpo)
+            try:
+                self.wfile.write(corpo)
+            except OSError:
+                pass
 
 
 def _c(code, s):

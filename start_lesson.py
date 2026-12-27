@@ -552,12 +552,15 @@ class _RangeHandler(_QuietHandler):
             self.end_headers()
             if self.command != "HEAD":
                 remaining = end - start + 1
-                while remaining > 0:
-                    chunk = f.read(min(65536, remaining))
-                    if not chunk:
-                        break
-                    self.wfile.write(chunk)
-                    remaining -= len(chunk)
+                try:
+                    while remaining > 0:
+                        chunk = f.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+                except ConnectionError:
+                    self.close_connection = True
 
 
 def _is_safe_request_path(path, allowed_names):
@@ -900,7 +903,10 @@ class _HubBaseHandler(_QuietHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(payload)
+            try:
+                self.wfile.write(payload)
+            except ConnectionError:
+                self.close_connection = True
 
     def do_GET(self):
         if not _lesson_host_ok(self):

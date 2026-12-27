@@ -1098,12 +1098,15 @@ class PanelHandler(_RangeHandler):
         except Exception as e:  # noqa: BLE001
             self._json({"error": f"QR non creato: {e}"}, 500)
             return
-        self.send_response(200)
-        self.send_header("Content-Type", "image/png")
-        self.send_header("Cache-Control", "no-cache, no-store")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Cache-Control", "no-cache, no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except ConnectionError:
+            self.close_connection = True
 
     def _logs_download(self, tipo="tutto"):
         """Un unico ZIP con i log utili per assistenza, senza dati degli alunni.
@@ -1138,14 +1141,17 @@ class PanelHandler(_RangeHandler):
             z.writestr("diagnostica.json", json.dumps(
                 _state(), ensure_ascii=False, indent=2).encode("utf-8"))
         body = buf.getvalue()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/zip")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Disposition",
-                         'attachment; filename="log-generatore.zip"')
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Disposition",
+                             'attachment; filename="log-generatore.zip"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except ConnectionError:
+            self.close_connection = True
 
     def _lesson_action(self, action, data):
         name = str(data.get("lesson") or "")
@@ -1377,14 +1383,17 @@ class PanelHandler(_RangeHandler):
             return
         safe = re.sub(r"[^A-Za-z0-9._-]", "_", lesson.name) + "_export.zip"
         quoted = urllib.parse.quote(lesson.name + "_export.zip")
-        self.send_response(200)
-        self.send_header("Content-Type", "application/zip")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Disposition",
-                         f'attachment; filename="{safe}"; filename*=UTF-8\'\'{quoted}')
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Disposition",
+                             f'attachment; filename="{safe}"; filename*=UTF-8\'\'{quoted}')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except ConnectionError:
+            self.close_connection = True
 
     def _progress(self):
         try:
@@ -1628,7 +1637,11 @@ class PanelHandler(_RangeHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         if not head:
-            self.wfile.write(payload)
+            try:
+                self.wfile.write(payload)
+            except ConnectionError:
+                self.close_connection = True
+                return True
         return True
 
     def do_GET(self):
