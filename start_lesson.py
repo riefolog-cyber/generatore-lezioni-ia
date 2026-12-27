@@ -406,13 +406,18 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         # keep-alive quei byte resterebbero nella socket e la richiesta
         # successiva leggerebbe spazzatura. Chiudere è la via sicura.
         self.close_connection = True
-        self.send_response(code, reason)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Connection", "close")
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(body)
+        try:
+            self.send_response(code, reason)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+        except (ConnectionError, OSError):
+            # client disconnesso (es. richiesta malformata chiusa subito): non
+            # c'e' nulla da inviare e non va fatto rumore nei log del test/server.
+            self.close_connection = True
 
     def send_head(self):
         """Comprime i tipi testuali se il client accetta gzip.
@@ -435,10 +440,14 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         return super().send_head()
 
     def copyfile(self, source, outputfile):
-        if getattr(self, "_gz", None) is not None:
-            outputfile.write(self._gz)
-            return
-        super().copyfile(source, outputfile)
+        try:
+            if getattr(self, "_gz", None) is not None:
+                outputfile.write(self._gz)
+                return
+            super().copyfile(source, outputfile)
+        except ConnectionError:
+            # client disconnesso a meta' trasferimento: non e' un errore del server.
+            pass
 
     def _file_for_gzip(self):
         """File che SimpleHTTPRequestHandler servirebbe, senza leggerlo.

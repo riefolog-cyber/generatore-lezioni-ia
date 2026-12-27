@@ -236,25 +236,25 @@ def import_lesson_zip(base, zip_data, filename="", tema="dark"):
 
             dest = _dest_libero(base, f"{slug}_lesson")
             idx = staging / "index.html"
-            try:
-                html = idx.read_text(encoding="utf-8")
-                html = html.replace(
-                    "window.LESSON_DIR = " + json.dumps(staging.name) + ";",
-                    "window.LESSON_DIR = " + json.dumps(dest.name) + ";")
-                idx.write_text(html, encoding="utf-8")
-            except OSError:
-                pass
+            current_name = staging.name
+
+            def _scrivi_dir(nuovo):
+                nonlocal current_name
+                try:
+                    html = idx.read_text(encoding="utf-8")
+                    vecchio = "window.LESSON_DIR = " + json.dumps(current_name) + ";"
+                    nuovo_val = "window.LESSON_DIR = " + json.dumps(nuovo) + ";"
+                    if vecchio in html:
+                        idx.write_text(html.replace(vecchio, nuovo_val), encoding="utf-8")
+                except OSError:
+                    pass
+                current_name = nuovo
+
+            _scrivi_dir(dest.name)
             pt.bust_cache(staging)
             if dest.exists():
                 dest = _dest_libero(base, f"{slug}_lesson")
-                try:
-                    html = idx.read_text(encoding="utf-8")
-                    html = html.replace(
-                        "window.LESSON_DIR = " + json.dumps(staging.name) + ";",
-                        "window.LESSON_DIR = " + json.dumps(dest.name) + ";")
-                    idx.write_text(html, encoding="utf-8")
-                except OSError:
-                    pass
+                _scrivi_dir(dest.name)
                 pt.bust_cache(staging)
             staging.rename(dest)
             return {"name": dest.name, "title": titolo,

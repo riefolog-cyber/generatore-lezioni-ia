@@ -2480,7 +2480,10 @@ def build_from_text(text, title=None, force=False, bozza=False, no_cache=False,
     """
     import tempfile as _tf
     from sources import extract_text_raw
-    ext = extract_text_raw(text, title=title)
+    testo = str(text or "").strip()
+    if len(testo) < 10:
+        raise ValueError("Testo troppo breve (min 10 caratteri).")
+    ext = extract_text_raw(testo, title=title)
     stem = sanitize_stem(ext["title"])
     if not _lock_build():
         print("  ⚠ Un'altra generazione è già in corso: salto il testo incollato.")
@@ -2496,7 +2499,7 @@ def build_from_text(text, title=None, force=False, bozza=False, no_cache=False,
     tmp = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
+            f.write(testo)
         return _build_impl(str(tmp), force=force, bozza=bozza, no_cache=no_cache,
                            single=single, keep_folder=keep_folder, profilo=profilo)
     finally:

@@ -1,0 +1,16 @@
+# Policy lint: il controllo ufficiale in CI e' pyflakes (vedi .github/workflows/test.yml).
+# Questa config rende `ruff check .` allineato allo stesso segnale (errori reali:
+# nomi indefiniti, import inutilizzati, ecc.) senza imporre refactor di stile.
+target-version = "py310"
+extend-exclude = [
+  ".venv",
+  "__pycache__",
+  ".pytest_cache",
+  ".llm_cache",
+  ".whisper_cache",
+  "*_lesson",
+]
+
+[lint]
+select = ["F"]
+ignore = []

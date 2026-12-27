@@ -94,7 +94,11 @@ def main():
                 continue
             print(f"[3/4] Genero {out.name} da {d.name}…")
             try:
-                build_from_source(d, force=True)
+                risultato, ok = build_from_source(d, force=True)
+                if risultato is None:
+                    print(_c("31", f"✗ Generazione saltata per {d.name}: un'altra generazione è in corso."))
+                elif not ok:
+                    print(_c("33", f"○ {d.name}: generazione non completata (già esistente o saltata)."))
             except Exception as e:  # noqa: BLE001
                 print(_c("31", f"✗ Errore su {d.name}: {e}"))
                 log.error(f"avvia: {d.name}: {e}")
