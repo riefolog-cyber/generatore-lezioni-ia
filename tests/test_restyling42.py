@@ -73,7 +73,10 @@ def test_check_env_senza_colori_in_pipe():
                        capture_output=True, text=True, encoding="utf-8",
                        errors="replace", timeout=60, cwd=str(BASE))
     assert "\x1b[" not in r.stdout
-    assert "PRONTO" in r.stdout
+    # 9router è un requisito bloccante: su CI/macchine senza 9router l'esito
+    # è "MANCA...", su una macchina configurata è "PRONTO". In entrambi i casi
+    # lo status deve essere esplicito e senza codici colore.
+    assert ("PRONTO" in r.stdout) or ("MANCA QUALCOSA DI ESSENZIALE" in r.stdout)
 
 
 def test_colori_cli_solo_su_tty():
