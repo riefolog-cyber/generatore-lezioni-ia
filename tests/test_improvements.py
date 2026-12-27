@@ -478,6 +478,21 @@ def test_job_prints_with_flush_do_not_crash():
         w.fileno()
 
 
+def _struct_ok(titolo="Alpha"):
+    return {"titolo": titolo, "sottotitolo": "S", "intro": "I", "outro": "O",
+            "citazione": "C",
+            "moduli": [
+                {"titolo": f"M{i+1}", "testo": "Testo " * 20, "punti": ["p1","p2"],
+                 "keywords": ["k"], "narrazione": "N", "quiz_narrazione": "Qn",
+                 "quiz": {"domanda": f"D{i+1}?", "ok": "ok", "ko": "ko",
+                          "opzioni": [{"testo": "A", "corretta": True},
+                                      {"testo": "B", "corretta": False}]},
+                 "abbinamenti": [], "vero_falso": [], "sequenza": None,
+                 "compila": [], "scenari": None, "errori": [],
+                 "classificazione": None, "flashcards": [], "workbook": []}
+                for i in range(4)]}
+
+
 def test_lezione_incompleta_non_blocca_la_rigenerazione(tmp_path, monkeypatch):
     """Una cartella a meta' non e' una lezione: deve poter essere ricostruita.
 
@@ -493,13 +508,13 @@ def test_lezione_incompleta_non_blocca_la_rigenerazione(tmp_path, monkeypatch):
                         lambda src: {"title": "Alpha",
                                      "sections": [{"heading": "Uno",
                                                    "paras": ["testo alpha " * 30]}]})
+    monkeypatch.setattr(nl, "ensure_llm", lambda timeout=15: True)
+    monkeypatch.setattr(nl, "llm_structure", lambda ext, **kw: (_struct_ok(ext["title"]), "llm"))
     rotta = tmp_path / "Alpha_lesson"
     rotta.mkdir()
     (rotta / "index.html").write_text("<html>player</html>", encoding="utf-8")
 
-    out, _ok = nl.build_from_source("https://a.example/1", bozza=True)
-    # l'audio e' fittizio (generate_source finto): ok=False per i file audio
-    # mancanti. Quel che conta e' che la lezione sia STATA ricostruita.
+    out, _ok = nl.build_from_source("https://a.example/1")
     assert (rotta / "lesson-data.js").is_file()
     # il player a meta' e' stato sostituito, non lasciato com'era
     assert "player" not in (rotta / "index.html").read_text(encoding="utf-8")
@@ -507,7 +522,7 @@ def test_lezione_incompleta_non_blocca_la_rigenerazione(tmp_path, monkeypatch):
     # adesso che la lezione e' completa, senza --force il salto torna (ed e'
     # quello che il pannello deve segnalare come errore, non come successo)
     prima = (rotta / "lesson-data.js").read_text(encoding="utf-8")
-    out, ok = nl.build_from_source("https://a.example/1", bozza=True)
+    out, ok = nl.build_from_source("https://a.example/1")
     assert ok is False, "una lezione completa senza --force deve essere saltata"
     assert (rotta / "lesson-data.js").read_text(encoding="utf-8") == prima
 
@@ -553,8 +568,9 @@ def test_piu_fonti_producono_una_sola_lezione(tmp_path, monkeypatch):
         raise ValueError("link non raggiungibile")
 
     monkeypatch.setattr(sources, "extract_source", fake_extract)
-    out, _ok = nl.build_from_sources(["https://a.example/1", "https://b.example/2"],
-                                     bozza=True)
+    monkeypatch.setattr(nl, "ensure_llm", lambda timeout=15: True)
+    monkeypatch.setattr(nl, "llm_structure", lambda ext, **kw: (_struct_ok(ext["title"]), "llm"))
+    out, _ok = nl.build_from_sources(["https://a.example/1", "https://b.example/2"])
     lezioni = sorted(p.name for p in tmp_path.glob("*_lesson"))
     assert len(lezioni) == 1, f"una lezione sola per due fonti, trovate: {lezioni}"
     # il nome porta il titolo unito piu' l'impronta dell'insieme di link
@@ -562,8 +578,7 @@ def test_piu_fonti_producono_una_sola_lezione(tmp_path, monkeypatch):
     assert (tmp_path / lezioni[0] / "lesson-data.js").is_file()
 
     # una fonte irraggiungibile non annulla le altre: la lezione esce lo stesso
-    out, _ok = nl.build_from_sources(["https://a.example/1", "https://c.example/3"],
-                                     bozza=True)
+    out, _ok = nl.build_from_sources(["https://a.example/1", "https://c.example/3"])
     lezioni = sorted(p.name for p in tmp_path.glob("*_lesson"))
     assert len(lezioni) == 2, lezioni
 

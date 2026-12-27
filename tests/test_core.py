@@ -13,7 +13,7 @@ sys.path.insert(0, str(BASE))
 import new_lesson  # noqa: E402
 from new_lesson import (_accetta_moduli, _check_struct, _norm_opts,  # noqa: E402
                         _regole_adattive,
-                        build_slides, fallback_structure, parse_json,
+                        build_slides, parse_json,
                         profilo_moduli, sanitize_stem)
 from sources import (SUPPORTED_EXT, is_url, is_youtube,  # noqa: E402
                      extract_source, parse_html)
@@ -205,16 +205,11 @@ def test_regole_adattive_materiale_lungo():
     assert nmin >= 4 and nmax >= 5
 
 
-# ---------------------------------------------------------------- fallback_structure
-def test_fallback_structure_moduli_da_sezioni():
-    ext = {"title": "Titolo", "sections": [
-        {"heading": "Sezione 1", "paras": ["Testo uno.", "Testo due."]},
-        {"heading": "Sezione 2", "paras": ["Testo tre."]},
-    ]}
-    struct = fallback_structure(ext)
-    assert struct["titolo"] == "Titolo"
-    assert len(struct["moduli"]) == 2
-    assert struct["moduli"][0]["quiz"] is None
+# ---------------------------------------------------------------- no fallback BOZZA
+def test_fallback_structure_rimosso():
+    """Il progetto non genera piu' lezioni BOZZA/fallback: serve un LLM."""
+    import new_lesson
+    assert not hasattr(new_lesson, "fallback_structure")
 
 
 # ---------------------------------------------------------------- build_slides

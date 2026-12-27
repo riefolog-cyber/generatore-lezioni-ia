@@ -55,7 +55,7 @@ DEFAULT_CONFIG = {
     "llm_model": "comboact",
     "llm_api_key": "",
     # catena di riserva se il modello principale è in cooldown/quota esaurita
-    "llm_modelli_fallback": ["groq/openai/gpt-oss-120b", "comboact"],
+    "llm_modelli_fallback": ["comboact"],
     "llm_max_tokens": 8000,
     "llm_timeout": 120,
     "llm_deadline": 240,

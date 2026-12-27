@@ -107,7 +107,7 @@ def test_build_da_testo_rilascia_il_lock_se_mkstemp_fallisce(tmp_path, monkeypat
 # ---------------------------------------------------------------- follow-up
 def test_pannello_ricorda_le_opzioni_avanzate():
     assert "const OPT_KEY = 'panel-opzioni';" in PANEL_JS
-    assert "const OPT_IDS = ['forceAll', 'bozzaAll', 'singleAll', 'whisperAudio'];" in PANEL_JS
+    assert "const OPT_IDS = ['forceAll', 'singleAll', 'whisperAudio'];" in PANEL_JS
     assert "function _caricaOpzioni()" in PANEL_JS
     assert "function _salvaOpzioni()" in PANEL_JS
     assert "_caricaOpzioni();" in PANEL_JS

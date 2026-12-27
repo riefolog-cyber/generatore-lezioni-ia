@@ -223,13 +223,22 @@ def test_anteprima_non_salta_su_normalize_profilo(monkeypatch, tmp_path):
     preview_from_source() usava `normalize_profilo` col nome semplice, ma quella
     funzione vive in tools/common.py e NON e' fra gli import in testa al modulo:
     l'anteprima moriva subito con "name 'normalize_profilo' is not defined".
-    Non lo prendeva nessun test perche' la funzione viene esercitata solo a
-    runtime. Qui si chiama davvero, con l'LLM sostituito.
+    Qui si chiama davvero, con LLM mockato (il gate LLM e' obbligatorio).
     """
     src = tmp_path / "materiale.txt"
     src.write_text("Il cervello governa il corpo. La memoria conserva. "
                    "Le sinapsi trasmettono. I neuroni comunicano.", encoding="utf-8")
-    monkeypatch.setattr(new_lesson, "ensure_llm", lambda timeout=0: False)
+    monkeypatch.setattr(new_lesson, "ensure_llm", lambda timeout=0: True)
+    struct_ok = {"titolo": "T", "sottotitolo": "S", "intro": "I", "outro": "O",
+                 "citazione": "C",
+                 "moduli": [{"titolo": f"M{i+1}", "testo": "Testo", "punti": ["p"],
+                             "keywords": ["k"], "narrazione": "N",
+                             "quiz_narrazione": "Qn", "quiz": None,
+                             "abbinamenti": [], "vero_falso": [], "sequenza": None,
+                             "compila": [], "scenari": None, "errori": [],
+                             "classificazione": None, "flashcards": [], "workbook": []}
+                            for i in range(4)]}
+    monkeypatch.setattr(new_lesson, "llm_structure", lambda ext, **kw: (struct_ok, "llm"))
     out = new_lesson.preview_from_source(str(src), out_name=str(tmp_path / "ant.json"))
     assert out and out.exists(), "l'anteprima non ha prodotto nessun file"
     struct = json.loads(out.read_text(encoding="utf-8"))

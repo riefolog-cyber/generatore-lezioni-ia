@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Test delle nuove funzionalità (nessuna rete, nessun LLM)."""
 import sys
+import pytest
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
@@ -434,23 +435,19 @@ def test_estrazione_immagine(tmp_path, monkeypatch):
     assert "foto_gatto.png" in ext["sections"][0]["paras"][0]
 
 
-def test_build_immagine_senza_llm_incorpora_la_foto(tmp_path, monkeypatch):
-    """Senza 9router la lezione ridotta contiene comunque la foto in
-    data-URI (niente file esterni da portare dietro)."""
+def test_build_immagine_senza_llm_si_blocca(tmp_path, monkeypatch):
+    """Senza LLM la generazione deve bloccarsi: nessuna lezione BOZZA."""
     monkeypatch.setattr(new_lesson, "BASE", tmp_path)
-    monkeypatch.setattr(new_lesson, "ensure_llm", lambda: False)
+    monkeypatch.setattr(new_lesson, "ensure_llm", lambda timeout=15: False)
     p = _png_finta(tmp_path / "foto_gatto.png")
-    out, _creata = new_lesson.build_from_source(str(p), force=True)
-    dati = (out / "lesson-data.js").read_text(encoding="utf-8")
-    assert "data:image/png;base64," in dati
-    assert '"img"' in dati
+    with pytest.raises(new_lesson.LLMIndisponibile):
+        new_lesson.build_from_source(str(p), force=True)
 
 
-def test_build_immagine_visione_in_fallback_se_llm_fallisce(tmp_path, monkeypatch):
-    """9router raggiungibile ma LLM in errore sulla visione: la build non
-    muore, ripiega sulla struttura ridotta e incorpora la foto."""
+def test_build_immagine_errore_llm_si_blocca(tmp_path, monkeypatch):
+    """LLM in errore sulla visione: la build si blocca (niente fallback)."""
     monkeypatch.setattr(new_lesson, "BASE", tmp_path)
-    monkeypatch.setattr(new_lesson, "ensure_llm", lambda: True)
+    monkeypatch.setattr(new_lesson, "ensure_llm", lambda timeout=15: True)
     monkeypatch.setattr(new_lesson, "_vision_models", lambda: ["comboact"])
     monkeypatch.setattr(new_lesson, "pick_model", lambda: "comboact")
 
@@ -459,9 +456,8 @@ def test_build_immagine_visione_in_fallback_se_llm_fallisce(tmp_path, monkeypatc
 
     monkeypatch.setattr(new_lesson, "_llm_json", _boom)
     p = _png_finta(tmp_path / "schema_rombo.jpg")
-    out, _creata = new_lesson.build_from_source(str(p), force=True)
-    dati = (out / "lesson-data.js").read_text(encoding="utf-8")
-    assert "data:image/jpeg;base64," in dati
+    with pytest.raises(new_lesson.LLMIndisponibile):
+        new_lesson.build_from_source(str(p), force=True)
 
 
 def test_inserisci_immagine_dopo_il_titolo(tmp_path):

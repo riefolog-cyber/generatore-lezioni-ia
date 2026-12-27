@@ -8,7 +8,7 @@ Uso:
   python new_lesson.py build <file.pdf|.txt|.md|.html>
   python new_lesson.py build https://esempio.it/pagina
   python new_lesson.py build https://www.youtube.com/watch?v=...
-  python new_lesson.py build <file.docx> --bozza  # senza LLM (struttura dal docx)
+  # Generazione completa: richiede un LLM funzionante (9router); senza si blocca.
   python new_lesson.py build <file.docx> --no-cache  # salta la cache LLM (nuovi contenuti)
   python new_lesson.py build <file.docx> --single  # SOLO file HTML unico (senza cartella)
   python new_lesson.py build <file.docx> --single --keep-folder  # file unico + cartella
@@ -71,6 +71,17 @@ STATE = BASE / "_generated.json"
 LOCK = BASE / ".generazione.lock"      # blocco anti-concorrenza tra build
 FLATTEN_LIMIT = int(CONFIG.get("llm_contesto_caratteri", 18000))
 LLM_API_KEY = CONFIG.get("llm_api_key") or ""
+
+
+class LLMIndisponibile(RuntimeError):
+    """Nessun LLM funzionante: la generazione si blocca, senza lezioni BOZZA."""
+
+
+def _check_no_bozza(bozza):
+    if bozza:
+        raise ValueError(
+            "Modalità BOZZA disattivata: sono richieste lezioni complete "
+            "generate da un LLM funzionante. Rimuovi --bozza / l'opzione bozza.")
 
 MIN_MODULI = int(CONFIG.get("num_moduli_min", 4))
 MAX_MODULI = int(CONFIG.get("num_moduli_max", 7))
@@ -812,8 +823,8 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
     di token di molte rotte gratuite: il modello risponde troncato (o con un
     solo modulo) e la risposta va buttata. Chiedendo le attività di UN modulo
     per volta ogni risposta resta piccola e completa; le chiamate viaggiano in
-    parallelo, quindi il tempo complessivo non cresce. Se un modulo fallisce,
-    la lezione resta valida senza quelle attività."""
+    parallelo, quindi il tempo complessivo non cresce. Se un modulo fallisce
+    la generazione si blocca: non si consegnano lezioni incomplete."""
     moduli = [m for m in struct.get("moduli", []) if isinstance(m, dict)]
     if not moduli:
         return
@@ -824,6 +835,8 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
     istruzioni = profilo_istruzioni(profilo)
     reuse = CONFIG.get("llm_cache_attivita", True)
     n_cache = 0
+
+    errori = []
 
     def una(posizione, modulo):
         nonlocal n_cache
@@ -857,9 +870,11 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
             profilo_istruzioni=istruzioni,
             contesto=_contesto_modulo(testo, modulo, posizione, len(moduli)))
         try:
-            att, _m = _llm_json(prompt, models, max_tokens=min(LLM_MAX_TOKENS, 4000))
+            att, _m = _llm_json(prompt, models, max_tokens=LLM_MAX_TOKENS)
         except Exception as e:  # noqa: BLE001
-            print(f"  attività modulo {posizione + 1} non generate: {str(e)[:80]}", flush=True)
+            msg = f"modulo {posizione + 1}: {str(e)[:100]}"
+            errori.append(msg)
+            print(f"  attività {msg} non generate", flush=True)
             return
         # successo parziale persiste: un retry non rifà i moduli già OK
         if key:
@@ -870,6 +885,10 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
 
     with ThreadPoolExecutor(max_workers=LLM_PARALLEL) as pool:
         list(pool.map(lambda p: una(*p), list(enumerate(moduli))))
+    if errori:
+        raise LLMIndisponibile(
+            "Attività LLM non completate per tutti i moduli (lezione bloccata, "
+            "nessuna bozza): " + "; ".join(errori))
     print(f"  attività per {len(moduli)} moduli "
           f"(quiz: {sum(1 for m in moduli if m.get('quiz'))}"
           + (f", {n_cache} dalla cache" if n_cache else "") + ")", flush=True)
@@ -952,9 +971,8 @@ def llm_structure(ext, use_cache=True, profilo=None, primo_contenuto=None):
             struct = _complete_modules(testo, struct, nmin, profilo)
             nm = len(struct.get("moduli", []))
         except Exception as e:  # noqa: BLE001
-            logging.getLogger(__name__).warning(
-                "completamento moduli non riuscito: %s: %s",
-                type(e).__name__, str(e)[:160])
+            raise LLMIndisponibile(
+                f"completamento moduli non riuscito: {type(e).__name__}: {str(e)[:160]}") from e
     # L'autorità è il range del PROFILO richiesto: il minimo globale
     # (config num_moduli_min) vale per il profilo standard ma NON deve
     # scartare una risposta conforme a "breve" (3-4 moduli) o "approfondita".
@@ -1300,36 +1318,6 @@ def _llm_cache_prune():
                     pass
     except Exception:
         pass
-
-
-def fallback_structure(ext):
-    """Senza LLM: moduli dai titoli delle sezioni, senza quiz (lezione ridotta)."""
-    moduli = []
-    for i, s in enumerate(ext["sections"]):
-        tit = s["heading"] or f"Sezione {i + 1}"
-        paras = s["paras"] or ["Contenuto della sezione."]
-        # flashcards di riserva: dal titolo e dai primi punti della sezione
-        fc = []
-        for j, p in enumerate(paras[:2]):
-            pw = p.strip().split()
-            if len(pw) >= 3:
-                fc.append({"termine": (tit if j == 0 else " ".join(pw[:4])).strip()[:40],
-                           "definizione": p.strip()[:110]})
-        moduli.append({
-            "titolo": tit[:60], "testo": " ".join(paras)[:900],
-            "punti": [p[:140] for p in paras[:5]],
-            "keywords": [], "frase_chiave": tit[:55],
-            "narrazione": " ".join(paras)[:300] or f"Parliamo di {tit}.",
-            "quiz_narrazione": f"Ora verifica le tue conoscenze sulla sezione {i + 1}.",
-            "quiz": None, "abbinamenti": [], "flashcards": fc,
-        })
-    return {"titolo": ext["title"], "sottotitolo": "Percorso interattivo basato sul documento.",
-            "intro": f"Benvenuti. In questo percorso esploreremo {ext['title']}.",
-            "outro": "Hai completato il percorso: ricorda i concetti principali.",
-            "citazione": "La conoscenza cresce quando la condividi e la verifichi.",
-            "moduli": [{**m, "vero_falso": [], "sequenza": None, "compila": [],
-                        "scenari": None, "errori": [], "classificazione": None,
-                        "workbook": []} for m in moduli]}
 
 
 # ================================================================== 3. slide
@@ -2026,6 +2014,7 @@ def build_from_source(path, force=False, bozza=False, no_cache=False,
     single=True: resta UN SOLO file HTML completo e la cartella temporanea
     viene rimossa (keep_folder=True la conserva).
     profilo: dict {durata, livello, obiettivo} (validato)."""
+    _check_no_bozza(bozza)
     if not _lock_build():
         print(f"  ⚠ Un'altra generazione è già in corso ({LOCK.name} presente): salto {path}.")
         return None, False
@@ -2082,6 +2071,7 @@ def build_from_sources(sources, force=False, bozza=False, no_cache=False,
     sono piu' di uno: i materiali vengono letti uno alla volta (cosi' il
     log dice quale link sta leggendo) e poi uniti in un solo documento.
     """
+    _check_no_bozza(bozza)
     sources = [str(s) for s in (sources or []) if str(s or "").strip()]
     if not sources:
         raise ValueError("Nessuna fonte da generare.")
@@ -2129,13 +2119,10 @@ def _espandi_argomento(testo):
 
     Il resto della pipeline lavora su materiali esistenti: senza questo
     passaggio il modello strutturerebbe le poche righe del docente cosi'
-    come sono, invece di sviluppare l'argomento. None se il modello non
-    risponde: il chiamante usa la descrizione cosi' com'e' (bozza skeleton).
+    come sono, invece di sviluppare l'argomento. Solleva LLMIndisponibile
+    se il modello non risponde: nessuna lezione ridotta.
     """
-    if not ensure_llm(timeout=15):
-        print("  9router non raggiungibile: uso la descrizione cosi' com'e'",
-              flush=True)
-        return None
+    require_llm(timeout=15)
     prompt = (
         "Scrivi un breve testo di studio (600-900 parole) sull'argomento "
         "seguente, adatto a studenti: definizioni chiare, spiegazioni passo "
@@ -2153,12 +2140,11 @@ def _espandi_argomento(testo):
                 print(f"  argomento espanso in {len(espanso)} caratteri "
                       f"di materiale ({model})", flush=True)
                 return espanso
-            print(f"  espansione troppo corta su {model}: uso la descrizione",
-                  flush=True)
+            print(f"  espansione troppo corta su {model}", flush=True)
         except Exception as e:  # noqa: BLE001
             print(f"  espansione argomento fallita su {model}: {str(e)[:80]}",
                   flush=True)
-    return None
+    raise LLMIndisponibile("espansione dell'argomento non riuscita con alcun modello")
 
 
 def build_from_topic(topic, force=False, bozza=False, no_cache=False,
@@ -2167,9 +2153,10 @@ def build_from_topic(topic, force=False, bozza=False, no_cache=False,
 
     Il docente scrive cosa vuole (tema, livello, focus): il modello prima
     espande il briefing in testo di studio, poi la pipeline normale lo
-    struttura in moduli e attivita'. In bozza (o senza LLM) la struttura
-    nasce dalla descrizione stessa: scheletro ridotto, banner BOZZA.
+    struttura in moduli e attivita'. Richiede un LLM funzionante: senza
+    si blocca, senza generare bozze.
     """
+    _check_no_bozza(bozza)
     testo = str(topic or "").strip()
     if len(testo) < 10:
         raise ValueError("Descrizione troppo breve (min 10 caratteri): "
@@ -2188,7 +2175,7 @@ def build_from_topic(topic, force=False, bozza=False, no_cache=False,
         return None, False
     try:
         _set_progress("argomento", 5, titolo)
-        espanso = None if bozza else _espandi_argomento(testo)
+        espanso = _espandi_argomento(testo)
         est = {"title": titolo,
                "sections": [{"heading": titolo, "paras": [espanso or testo]}]}
         return _build_impl(None, force=force, bozza=bozza, no_cache=no_cache,
@@ -2333,27 +2320,24 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
     _set_progress("strutturazione LLM", 15,
                   "il modello struttura i contenuti: può durare qualche minuto")
     t_llm = time.time()
-    if bozza:
-        print("[2/6] Modalità BOZZA: salto LLM, struttura dal docx (senza quiz).")
-        struct, via_llm = fallback_structure(ext), False
-    elif ensure_llm():
-        print("[2/6] 9router raggiungibile: strutturazione contenuti (LLM)…")
-        try:
-            if ext.get("image"):
-                parti = _parti_contenuto_immagine(ext, profilo)
-                struct, _via = llm_structure(ext, use_cache=False, profilo=profilo,
-                                             primo_contenuto=parti)
-            else:
-                struct, _via = llm_structure(ext, use_cache=not no_cache, profilo=profilo)
-            via_llm = True
-            if _via == "cache":
-                print("  (struttura dalla cache LLM: stessa fonte e modello)", flush=True)
-        except Exception as e:  # noqa: BLE001
-            print(f"  ⚠ LLM fallito ({str(e)[:120]}): uso struttura ridotta dal docx")
-            struct, via_llm = fallback_structure(ext), False
-    else:
-        print(f"[2/6] ⚠ 9router non raggiungibile ({LLM_URL}). Uso struttura ridotta (senza quiz).")
-        struct, via_llm = fallback_structure(ext), False
+    _check_no_bozza(bozza)
+    require_llm()
+    print("[2/6] 9router raggiungibile: strutturazione contenuti (LLM)…")
+    try:
+        if ext.get("image"):
+            parti = _parti_contenuto_immagine(ext, profilo)
+            struct, _via = llm_structure(ext, use_cache=False, profilo=profilo,
+                                         primo_contenuto=parti)
+        else:
+            struct, _via = llm_structure(ext, use_cache=not no_cache, profilo=profilo)
+        via_llm = True
+        if _via == "cache":
+            print("  (struttura dalla cache LLM: stessa fonte e modello)", flush=True)
+    except LLMIndisponibile:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise LLMIndisponibile(
+            f"strutturazione LLM fallita: {type(e).__name__}: {str(e)[:160]}") from e
     _times["llm"] = round(time.time() - t_llm, 1)
 
     moduli = struct.get("moduli", [])
@@ -2416,16 +2400,13 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
         print("VALIDAZIONE OK")
     _set_progress("validazione", 95)
     try:
-        extra = None
-        if not via_llm:
-            extra = "BOZZA senza quiz: avvia 9router e rigenera per la versione completa."
         # livelli Bloom dichiarati per modulo (mostrati nel report al docente)
         stats["bloom_per_modulo"] = {i: v for i, v in enumerate(
             f"{i + 1}: {_bloom_valido(m.get('bloom')) or 'n.d.'}"
             for i, m in enumerate(moduli))}
         rub = bloom_rubric_text(profilo, stats)
         tempi = "Tempi fasi (s): " + ", ".join(f"{k}={v}" for k, v in _times.items())
-        extra = ((extra + " ") if extra else "") + rub + " " + tempi
+        extra = rub + " " + tempi
         write_report(out_dir, errs, stats, extra)
         print(f"  report scritto in {out_dir.name}/report.html")
         print(f"  {tempi}")
@@ -2481,6 +2462,7 @@ def build_from_text(text, title=None, force=False, bozza=False, no_cache=False,
     Inoltre il lock ora viene preso PRIMA di scrivere: prima era preso dentro
     build_from_docx, quindi la scrittura avveniva fuori da qualunque lock.
     """
+    _check_no_bozza(bozza)
     import tempfile as _tf
     from sources import extract_text_raw
     testo = str(text or "").strip()
@@ -2531,14 +2513,13 @@ def preview_from_source(path, out_name=None, no_cache=False, profilo=None):
     # usata solo a runtime, quindi nessun test la copriva).
     from common import normalize_profilo as _np_preview
     profilo = _np_preview({**CONFIG, **(profilo or {})})
-    if ensure_llm(timeout=15):
-        try:
-            struct, via = llm_structure(ext, use_cache=not no_cache, profilo=profilo)
-            via = "cache LLM" if via == "cache" else "LLM 9router"
-        except Exception as e:  # noqa: BLE001
-            struct, via = fallback_structure(ext), f"fallback (LLM errore: {e})"
-    else:
-        struct, via = fallback_structure(ext), "fallback (9router non raggiungibile)"
+    require_llm(timeout=15)
+    try:
+        struct, _via = llm_structure(ext, use_cache=not no_cache, profilo=profilo)
+        via = "cache LLM" if _via == "cache" else "LLM 9router"
+    except Exception as e:  # noqa: BLE001
+        raise LLMIndisponibile(
+            f"anteprima LLM fallita: {type(e).__name__}: {str(e)[:160]}") from e
     slides = build_slides(struct)
     stem = sanitize_stem(ext["title"])
     out = BASE / (out_name or f"{stem}_anteprima.json")
@@ -2643,6 +2624,19 @@ def start_9router():
     finally:
         if log is not None:
             log.close()
+
+
+def require_llm(timeout=NINE_ROUTER_START_TIMEOUT):
+    """Gate obbligatorio di generazione: senza LLM raggiungibile si blocca.
+
+    Non ripiega mai su strutture ridotte/BOZZA: l'utente deve avere una
+    lezione completa o un errore esplicito che dice come riattivare 9router.
+    """
+    if not ensure_llm(timeout=timeout):
+        raise LLMIndisponibile(
+            "LLM non disponibile: generazione bloccata (nessuna lezione BOZZA). "
+            "Avvia 9router (comando: 9router; dettagli in .9router.log), "
+            "controlla il modello in config.json e riprova.")
 
 
 def ensure_llm(timeout=NINE_ROUTER_START_TIMEOUT):

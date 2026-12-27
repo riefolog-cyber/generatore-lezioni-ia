@@ -2,7 +2,8 @@
 """Controllo ambiente prima di generare/avviare lezioni.
 Uso: python check_env.py  (exit 0 = pronto, 1 = manca qualcosa di grave)
 
-Bloccanti (senza questi non si parte):  Python >= 3.10, python-docx.
+Bloccanti (senza questi non si parte):  Python >= 3.10, python-docx,
+9router (LLM funzionante per le lezioni complete).
 Avvisi (il flusso continua, con qualità ridotta): PDF, YouTube, Whisper.
 """
 import importlib.metadata
@@ -136,10 +137,8 @@ try:
 except Exception:
     reachable = False
     _ids = []
-_msg9 = ("✓ 9router raggiungibile" if reachable else
-         "○ 9router non raggiungibile: verrà avviato in automatico quando "
-         "serve (build, anteprima, osservazione cartella)")
-print(_c("32" if reachable else "33", _msg9))
+bloccante("9router raggiungibile (LLM per le lezioni complete)", reachable,
+           "avvialo: comando 9router")
 if reachable and cfg.get("llm_model"):
     avviso(f"Modello 9router configurato: {cfg['llm_model']}", cfg["llm_model"] in _ids,
            "modello non tra quelli di 9router: controlla llm_model in config.json")

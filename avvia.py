@@ -69,13 +69,16 @@ def main():
             sys.exit(1)
     print("[1/4] python-docx OK")
 
-    # 2. 9router: lo avvio davvero se manca, altrimenti la lezione esce in
-    # bozza (senza quiz). Prima qui c'era solo un messaggio che prometteva
-    # "lo avvio se serve" senza avviarlo: la lezione partiva ridotta.
-    from new_lesson import ensure_llm
-    print("[2/4] " + ("9router raggiungibile (lezione completa)" if ensure_llm(timeout=45)
-                      else "○ 9router non disponibile: lezione in modalità ridotta, "
-                           "senza attività (avvialo a mano con: 9router)"))
+    # 2. 9router: obbligatorio. Se non è raggiungibile (dopo il tentativo di
+    # avvio automatico) il programma SI BLOCCA: non si generano più lezioni
+    # BOZZA senza quiz/attività.
+    from new_lesson import require_llm
+    try:
+        require_llm(timeout=45)
+    except RuntimeError as e:
+        print(_c("31", f"✗ [2/4] {e}"))
+        sys.exit(1)
+    print("[2/4] 9router raggiungibile (lezione completa)")
 
     # 3. genera le lezioni mancanti (una sola alla volta: blocco anti-concorrenza)
     from new_lesson import sanitize_stem, build_from_source

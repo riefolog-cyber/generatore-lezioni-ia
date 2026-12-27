@@ -566,11 +566,11 @@ window.addEventListener('storage', e => {
   if (e.key === PROF_KEY) _caricaProfilo();
 });
 
-// Anche le opzioni avanzate della generazione (forza, bozza, file unico,
+// Anche le opzioni avanzate della generazione (forza, file unico,
 // Whisper) restano memorizzate: il docente le sceglie una volta e le ritrova
 // a ogni riapertura del pannello, come per il profilo.
 const OPT_KEY = 'panel-opzioni';
-const OPT_IDS = ['forceAll', 'bozzaAll', 'singleAll', 'whisperAudio'];
+const OPT_IDS = ['forceAll', 'singleAll', 'whisperAudio'];
 function _caricaOpzioni() {
   try {
     const p = JSON.parse(localStorage.getItem(OPT_KEY) || 'null') || {};
@@ -605,7 +605,7 @@ async function gen(name) {
     return;
   }
   startJob('build', { source: name, force: $('#forceAll').checked,
-                      bozza: $('#bozzaAll').checked, single: $('#singleAll').checked,
+                      single: $('#singleAll').checked,
                       whisper: $('#whisperAudio').checked, profilo: profilo() });
 }
 
@@ -823,7 +823,7 @@ $('#btnText').onclick = async () => {
   const t = $('#txtBody').value.trim();
   if (t.length < 50) { await dlgMsg('Incolla almeno 50 caratteri di testo.'); return; }
   startJob('build_text', { text: t, title: $('#txtTitle').value.trim() || 'Materiale incollato',
-    force: $('#forceAll').checked, bozza: $('#bozzaAll').checked,
+    force: $('#forceAll').checked, 
     single: $('#singleAll').checked, profilo: profilo() });
 };
 
@@ -878,7 +878,7 @@ $('#btnTopic').onclick = async () => {
   }
   if (tm) tm.hidden = true;
   const ok = await startJob('build_topic', { topic,
-    force: $('#forceAll').checked, bozza: $('#bozzaAll').checked,
+    force: $('#forceAll').checked, 
     single: $('#singleAll').checked, profilo: profilo() });
   if (ok) $('#topicText').value = '';
 };
@@ -1167,7 +1167,7 @@ async function doUpload(andGenerate) {
       for (const name of names) {
         const res = await pfetch('/api/build', { method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({ source: name, force: $('#forceAll').checked,
-            bozza: $('#bozzaAll').checked, single: $('#singleAll').checked,
+            single: $('#singleAll').checked,
             whisper: $('#whisperAudio').checked, profilo: profilo() }) });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -1263,7 +1263,7 @@ $('#btnUrl').onclick = async () => {
     return;
   }
   if (um) um.hidden = true;
-  const opts = { force: $('#forceAll').checked, bozza: $('#bozzaAll').checked,
+  const opts = { force: $('#forceAll').checked, 
                  single: $('#singleAll').checked, profilo: profilo() };
   if (urls.length > 1) {
     if (!await dlgConferma(urls.length + ' link: verrà generata UNA lezione che ne unisce i contenuti.\nProcedere?', "Genera un'unica lezione")) return;

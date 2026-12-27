@@ -53,8 +53,9 @@ il **pannello di controllo** (pagina grafica), con cui puoi:
    (conoscenza/comprensione/applicazione/analisi) e accessibilità
    (standard oppure **BES/DSA**, con meno opzioni e meno attività);
 4. impostare le **opzioni**: rigenera anche le lezioni esistenti (--force),
-   bozza senza LLM (--bozza), generare come **file HTML unico** (senza
-   cartella) e attivare la **trascrizione audio locale con Whisper**;
+   generare come **file HTML unico** (senza cartella) e attivare la
+   **trascrizione audio locale con Whisper**; la generazione richiede sempre
+   un LLM funzionante (niente modalità BOZZA senza IA);
 5. **mostrare in classe**: scegli la lezione con «Scegli la lezione da mostrare»;
 6. usare le **impostazioni** del pannello per porta, limite upload,
    modello Whisper, IP e PIN docente. Su schermo largo il pannello si dispone
@@ -262,8 +263,8 @@ tools/               common, report_style (livrea dei report),
 - **9router** si avvia da solo quando apri il pannello (o generando da
   riga di comando) e resta attivo anche chiudendo il pannello; se è già
   attivo non viene riavviato. Se non parte, l'errore e' in `.9router.log`.
-  Senza di lui la lezione
-  esce in modalità ridotta (banner BOZZA, senza quiz).
+  Senza di lui la generazione delle lezioni si **blocca** con errore esplicito
+  (nessuna lezione BOZZA incompleta): avvialo e riprova.
 - **LLM in due fasi** (default `llm_modo: "due_fasi"`): prima la struttura
   (titolo, testi e scaletta dei moduli), poi le attività **modulo per modulo in
   parallelo** (`llm_parallel`, default 4). Chiedere tutto in una richiesta sola
@@ -532,7 +533,7 @@ tools/               common, report_style (livrea dei report),
   volta alla volta in un temporaneo univoco, riattende il figlio dopo il kill
   e chiude lo stderr; la build da testo incollato rilascia il lock se
   `mkstemp` fallisce. Il pannello ora ricorda anche le opzioni avanzate di
-  generazione (forza, bozza, file unico, Whisper). Test: `tests/test_restyling92.py`.
+  generazione (forza, file unico, Whisper). Test: `tests/test_restyling92.py`.
 - **Giro 93 — Review service worker**: lo SW della lezione ora intercetta e
   mette in cache solo le richieste sotto lo scope della lezione, non più
   qualsiasi GET same-origin (es. `/api/state` del pannello). Test:

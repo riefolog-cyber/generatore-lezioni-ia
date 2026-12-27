@@ -25,7 +25,7 @@ def avvio_mock(monkeypatch):
         monkeypatch.setattr(sys, "argv", ["avvia.py"])
         monkeypatch.setattr(avvia, "have", lambda module: True)
         monkeypatch.setattr(avvia, "materiali_cartella", lambda: list(docs))
-        monkeypatch.setattr(new_lesson, "ensure_llm", lambda timeout=45: False)
+        monkeypatch.setattr(new_lesson, "ensure_llm", lambda timeout=45: True)
         monkeypatch.setattr(new_lesson, "build_from_source", build)
         monkeypatch.setattr(common, "setup_logging",
                             lambda *a, **k: logging.getLogger("test_avvia_failfast"))
@@ -76,6 +76,24 @@ def test_apre_lezione_esistente_se_non_ci_sono_materiali(avvio_mock):
 
 def test_esce_con_errore_se_non_esiste_alcuna_lezione(avvio_mock):
     aperti = avvio_mock([], lambda *a, **k: None, [])
+    with pytest.raises(SystemExit) as e:
+        avvia.main()
+    assert e.value.code == 1
+    assert aperti == []
+
+def test_blocca_se_llm_non_disponibile(monkeypatch):
+    """Nuovo requisito: senza LLM funzionante non si genera nulla."""
+    aperti = []
+    monkeypatch.setattr(sys, "argv", ["avvia.py"])
+    monkeypatch.setattr(avvia, "have", lambda module: True)
+    monkeypatch.setattr(avvia, "materiali_cartella", lambda: [Path("Nuovo.docx")])
+    monkeypatch.setattr(new_lesson, "ensure_llm", lambda timeout=45: False)
+    monkeypatch.setattr(new_lesson, "build_from_source",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("non deve generare")))
+    monkeypatch.setattr(common, "setup_logging",
+                        lambda *a, **k: logging.getLogger("test_avvia_failfast"))
+    monkeypatch.setattr(start_lesson, "list_lessons", lambda: [])
+    monkeypatch.setattr(start_lesson, "serve", lambda name: aperti.append(name))
     with pytest.raises(SystemExit) as e:
         avvia.main()
     assert e.value.code == 1

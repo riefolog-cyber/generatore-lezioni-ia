@@ -40,13 +40,15 @@ def test_build_from_topic_valida_la_lunghezza():
         nl.build_from_topic("   ")
 
 
-def test_espandi_argomento_ripiega_senza_llm(monkeypatch):
+def test_espandi_argomento_fallisce_senza_llm(monkeypatch):
     import new_lesson as nl
+    import pytest
     monkeypatch.setattr(nl, "ensure_llm", lambda timeout=15: True)
     def boom(payload, timeout=None):
         raise RuntimeError("rete giu'")
     monkeypatch.setattr(nl, "_llm_richiesta", boom)
-    assert nl._espandi_argomento("Il ciclo dell'acqua per bambini") is None
+    with pytest.raises(nl.LLMIndisponibile):
+        nl._espandi_argomento("Il ciclo dell'acqua per bambini")
 
 
 def test_espandi_argomento_usa_la_risposta_del_modello(monkeypatch):
@@ -58,15 +60,10 @@ def test_espandi_argomento_usa_la_risposta_del_modello(monkeypatch):
     assert espanso is not None and len(espanso) >= 300
 
 
-def test_build_from_topic_bozza_produce_la_lezione(tmp_path, monkeypatch):
+def test_build_from_topic_bozza_rifiutata(tmp_path, monkeypatch):
     import new_lesson as nl
+    import pytest
     monkeypatch.setattr(nl, "BASE", tmp_path)
     monkeypatch.setattr(nl, "PROGRESS_FILE", tmp_path / ".progress.json")
-    out, _ok = nl.build_from_topic(
-        "Il ciclo dell'acqua spiegato a ragazzi di 11 anni, "
-        "con esempi quotidiani ed esperimenti semplici da descrivere.",
-        bozza=True)
-    assert out is not None and (out / "lesson-data.js").is_file()
-    assert out.name.endswith("_lesson")
-    dati = (out / "lesson-data.js").read_text(encoding="utf-8")
-    assert "ciclo" in dati.lower()
+    with pytest.raises(ValueError):
+        nl.build_from_topic("Il ciclo dell'acqua per bambini di 11 anni", bozza=True)

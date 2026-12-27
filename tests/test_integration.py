@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Test integrazione senza rete/LLM: fallback -> slide -> validazione.
+"""Test integrazione: struttura valida -> slide -> validazione (LLM obbligatorio).
 
 Esegui:  python -m pytest tests/ -q
 """
@@ -11,7 +11,7 @@ sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE))
 
 import new_lesson
-from new_lesson import _flatten, build_slides, fallback_structure
+from new_lesson import _flatten, build_slides
 from common import validate_lesson
 
 
@@ -22,11 +22,32 @@ def _ext_fake():
     ]}
 
 
-def test_pipeline_fallback_slides(tmp_path):
-    ext = _ext_fake()
-    struct = fallback_structure(ext)
-    assert len(struct["moduli"]) == 2
-    slides = build_slides(struct, draft=True)
+def test_pipeline_struttura_valida_a_slides(tmp_path):
+    """Senza fallback: una struttura completa (come prodotta da LLM) deve
+    generare slide valide."""
+    struct = {"titolo": "Lezione prova", "sottotitolo": "Sottotitolo",
+              "intro": "Intro", "outro": "Outro", "citazione": "Cit.",
+              "moduli": [
+                  {"titolo": "M1", "testo": "Testo uno.", "punti": ["p1"],
+                   "keywords": ["k"], "narrazione": "N",
+                   "quiz_narrazione": "Qn",
+                   "quiz": {"domanda": "D?", "ok": "ok", "ko": "ko",
+                            "opzioni": [{"testo": "A", "corretta": True},
+                                        {"testo": "B", "corretta": False}]},
+                   "abbinamenti": [], "vero_falso": [], "sequenza": None,
+                   "compila": [], "scenari": None, "errori": [],
+                   "classificazione": None, "flashcards": [], "workbook": []},
+                  {"titolo": "M2", "testo": "Testo due.", "punti": ["p2"],
+                   "keywords": ["k2"], "narrazione": "N2",
+                   "quiz_narrazione": "Qn2",
+                   "quiz": {"domanda": "D2?", "ok": "ok", "ko": "ko",
+                            "opzioni": [{"testo": "A", "corretta": True},
+                                        {"testo": "B", "corretta": False}]},
+                   "abbinamenti": [], "vero_falso": [], "sequenza": None,
+                   "compila": [], "scenari": None, "errori": [],
+                   "classificazione": None, "flashcards": [], "workbook": []},
+              ]}
+    slides = build_slides(struct, draft=False)
     assert slides[0]["title"] == "Apertura"
     assert slides[-1]["title"] == "Conclusione"
     out = tmp_path / "Lezione_lesson"

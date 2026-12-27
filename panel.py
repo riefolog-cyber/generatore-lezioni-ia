@@ -2036,8 +2036,8 @@ def main():
             if new_lesson.ensure_llm(timeout=90):
                 _log("✓ 9router avviato: lezioni complete disponibili.")
             else:
-                _log("○ 9router non disponibile: lezioni in modalità ridotta "
-                     "(dettagli in .9router.log; si avvia da solo dal pannello).")
+                _log("✗ 9router non disponibile: generazione BLOCCATA finché "
+                     "non parte (dettagli in .9router.log; comando: 9router).")
         except Exception as e:  # noqa: BLE001 - il pannello deve partire comunque
             _log(f"○ avvio automatico di 9router non riuscito: {e}")
 
