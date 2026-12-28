@@ -33,6 +33,7 @@ PUBLIC_FIELDS = {
     "llm_probe_timeout": ("number", 3, 30, 12),
     "llm_history_max_kb": ("number", 32, 2048, 256),
     "llm_audit_max_kb": ("number", 32, 2048, 256),
+    "diag_check_timeout": ("number", 5, 60, 20),
 }
 
 
