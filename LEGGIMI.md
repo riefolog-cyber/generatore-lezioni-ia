@@ -590,8 +590,8 @@ tools/               common, report_style (livrea dei report),
 
 ## Diagnostica LLM (pannello)
 
-- Il pannello mostra lo stato LLM (modello attivo/configurato, ultimo probe, timeout/TTL, storico e fallback).
-- "Prova modello ora" esegue un probe per-candidato (OK/errore/categoria) e salva lo storico locale.
+- Il pannello mostra lo stato LLM (modello attivo/configurato, ultimo probe, timeout/TTL, budget, riepilogo categorie, storico e fallback).
+- "Prova modello ora" esegue un probe per-candidato (OK/errore/categoria: timeout, auth, modello assente, risposta vuota, router down) e salva lo storico locale; il budget globale (`llm_probe_budget_s`, 10-120s) limita la durata totale del probe multi-modello.
 - "Report diagnostico" esporta un JSON redatto (solo tecnico o con log redatti) per supporto.
 - "Diagnostica rapida" aggrega rete + stato LLM + esito `check_env`.
 - La generazione resta bloccata se nessun modello LLM risponde; in caso di degrado prova fallback automatico su modello attivo.

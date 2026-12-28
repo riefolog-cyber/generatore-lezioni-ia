@@ -61,4 +61,4 @@ jobs:
         env:
           CI_BROWSER_REQUIRED: "1"
           MINDSMITH_LLM_NO_PROBE: "1"
-        run: python -m pytest tests/test_player_css.py tests/test_grading.py tests/test_browser_e2e.py tests/test_ui_a11y_smoke.py tests/test_panel_llm_ui_e2e.py tests/test_panel_llm_ui_flow_e2e.py tests/test_panel_llm_badges_e2e.py tests/test_panel_llm_clear_history_e2e.py tests/test_panel_diag_rapida_e2e.py tests/test_panel_copy_summary_e2e.py -q
+        run: python -m pytest tests/test_player_css.py tests/test_grading.py tests/test_browser_e2e.py tests/test_ui_a11y_smoke.py tests/test_panel_llm_ui_e2e.py tests/test_panel_llm_ui_flow_e2e.py tests/test_panel_llm_badges_e2e.py tests/test_panel_llm_clear_history_e2e.py tests/test_panel_diag_rapida_e2e.py tests/test_panel_diag_last_e2e.py tests/test_panel_copy_summary_e2e.py -q

@@ -67,3 +67,5 @@ config.json
 
 # log di avvio di 9router (diagnostica)
 .9router.log
+llm_probe_history.json
+llm_audit.log

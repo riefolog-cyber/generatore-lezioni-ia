@@ -956,7 +956,7 @@ class PanelHandler(_RangeHandler):
                 timeout_s = max(5, min(timeout_s, 60))
                 r = subprocess.run([_sys.executable, str(BASE / "check_env.py"), "--allow-no-llm"],
                                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout_s, cwd=str(BASE))
-                out["check_env"] = {"exit_code": r.returncode, "output_tail": redact_sensitive_text((r.stdout or "")[-2000:])}
+                out["check_env"] = {"exit_code": r.returncode, "output_tail": redact_sensitive_text((r.stdout or "")[-1200:])[-1600:]}
             except Exception as e:  # noqa: BLE001
                 out["check_env"] = {"error": str(e)[:120]}
         out["duration_ms"] = int((time.time() - t0) * 1000)
@@ -1368,7 +1368,8 @@ class PanelHandler(_RangeHandler):
             c = load_config()
             for k in ("llm_url", "llm_model", "llm_modelli_fallback", "llm_modo",
                       "llm_max_tokens", "llm_timeout", "llm_deadline", "theme",
-                      "porta", "profilo_durata", "profilo_livello", "profilo_obiettivo"):
+                      "llm_verify_ttl", "llm_probe_timeout", "llm_probe_budget_s",
+                      "diag_check_timeout", "porta", "profilo_durata", "profilo_livello", "profilo_obiettivo"):
                 if k in c:
                     safe_cfg[k] = c.get(k)
             safe_cfg["llm_api_key_configurata"] = bool(c.get("llm_api_key"))

@@ -989,7 +989,7 @@ function _renderDiagRapida(d) {
   if (d.net) lines.push('ip=' + (d.net.ip || '-') + '  porta=' + (d.net.port || '-') + (d.net.qr ? '  qr=ok' : ''));
   lines.push('');
   lines.push('[LLM]');
-  if (d.llm) lines.push('attivo=' + (d.llm.active || '-') + '  configurato=' + (d.llm.configured || '-') + '  probe_timeout=' + (d.llm.probe_timeout || '-') + 's');
+  if (d.llm) lines.push('attivo=' + (d.llm.active || '-') + '  configurato=' + (d.llm.configured || '-') + '  probe_timeout=' + (d.llm.probe_timeout || '-') + 's  budget=' + (d.llm.probe_budget_s || '-') + 's');
   const agg = d.llm && d.llm.metrics && d.llm.metrics.aggregate;
   if (agg) lines.push('probe ok/fail=' + (agg.probe_ok||0) + '/' + (agg.probe_fail||0) + '  fallback=' + (agg.fallback_refresh||0));
   lines.push('');

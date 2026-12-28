@@ -100,6 +100,31 @@ def test_llm_config_post_and_pin(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_llm_config_probe_budget(monkeypatch, tmp_path):
+    import panel
+    import new_lesson as nl
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        from tools import panel_settings
+        monkeypatch.setattr(panel_settings, "update_public", lambda values, path=None: {**panel.CONFIG, **values})
+        code, j = _post(base + "/api/llm_config", {"llm_model": "comboact", "llm_verify_ttl": 300, "llm_probe_budget_s": 60})
+        assert code == 200 and j["ok"] is True, j
+        assert j["llm_probe_budget_s"] == 60
+        assert nl.CONFIG["llm_probe_budget_s"] == 60
+        code, st, body = _get(base + "/api/llm_status")
+        assert code == 200
+        assert json.loads(body)["probe_budget_s"] == 60
+        code, j = _post(base + "/api/llm_config", {"llm_model": "comboact", "llm_verify_ttl": 300, "llm_probe_budget_s": 5})
+        assert code == 200 and j["ok"] is False
+        assert "Budget" in j["error"]
+        code, j = _post(base + "/api/llm_config", {"llm_model": "comboact", "llm_verify_ttl": 300, "llm_probe_budget_s": 999})
+        assert code == 200 and j["ok"] is False
+    finally:
+        nl.CONFIG.pop("llm_probe_budget_s", None)
+        panel.CONFIG.pop("llm_probe_budget_s", None)
+        srv.shutdown()
+
+
 def test_llm_endpoints_security(monkeypatch, tmp_path):
     import panel
     import new_lesson as nl
