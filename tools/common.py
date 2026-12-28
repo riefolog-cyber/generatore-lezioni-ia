@@ -186,6 +186,22 @@ LEGACY_STATO = ("_generated.json", ".generazione.lock", "llm_probe_history.json"
                 "lezione_in_classe.json")
 
 
+def verifica_struttura(base=None):
+    """Controlla che il launcher sia nella cartella completa del progetto e
+    prepara le cartelle runtime (logs/, stato/)."""
+    base = Path(base) if base else BASE
+    mancanti = [rel for rel in ("AVVIA.bat", "src/panel.py",
+                                "config/requirements.txt", "tools")
+                if not (base / rel).exists()]
+    if mancanti:
+        raise RuntimeError(
+            "Struttura del progetto incompleta (mancano: " + ", ".join(mancanti)
+            + "). Tieni AVVIA.bat nella cartella del progetto, accanto a "
+              "src/, config/ e tools/.")
+    (base / "logs").mkdir(parents=True, exist_ok=True)
+    (base / "stato").mkdir(parents=True, exist_ok=True)
+
+
 def migrate_runtime_files(base=None):
     """Sposta i file runtime delle versioni precedenti dalla radice a logs/
     e stato/. Non sovrascrive file già presenti e ignora file in uso (es.

@@ -16,7 +16,6 @@ import re
 import subprocess
 import sys
 import threading
-import urllib.parse
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
@@ -97,19 +96,10 @@ def test_e2e_import_zip_dal_pannello_nel_browser(tmp_path, monkeypatch):
     harness_html = eh.harness_html(panel_ui, script)
     harness_csp = eh.harness_csp(panel_ui, script)
 
-    class HarnessHandler(panel.PanelHandler):
-        def do_GET(self):
-            if urllib.parse.urlparse(self.path).path == "/harness.html":
-                body = harness_html.encode("utf-8")
-                self._csp_override = harness_csp
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-                return
-            return super().do_GET()
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, harness_html, harness_csp, cache_control=True)
 
     monkeypatch.setattr(panel, "BASE", base)
     monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
@@ -118,7 +108,7 @@ def test_e2e_import_zip_dal_pannello_nel_browser(tmp_path, monkeypatch):
                         lambda: {p.name for p in base.glob("*_lesson")})
     monkeypatch.setattr(panel, "_allowed_single_names", lambda: set())
     panel._invalidate_lessons_cache()
-    handler = functools.partial(HarnessHandler, directory=str(base))
+    handler = functools.partial(H, directory=str(base))
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     httpd.daemon_threads = True
     port = httpd.server_address[1]

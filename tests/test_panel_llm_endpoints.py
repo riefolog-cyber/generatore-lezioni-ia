@@ -350,3 +350,36 @@ def test_schema_api_state_diagnostica_rapida_e_report(monkeypatch, tmp_path):
         assert {"at", "duration_ms", "cached", "skip_check_env", "cache_age_s"} <= entry.keys()
     finally:
         srv.shutdown()
+
+
+def test_diagnostic_report_redazione_logs_in_sottocartella(monkeypatch, tmp_path):
+    """I log spostati in logs/ vengono redatti prima di finire nel report."""
+    import subprocess
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        logs = tmp_path / "logs"
+        logs.mkdir(exist_ok=True)
+        (logs / "panel_errors.log").write_text(
+            "Authorization: Bearer sk-LOGSECRET1234567890\napi_key=PANELSECRET\n",
+            encoding="utf-8")
+        (logs / "generazione.log").write_text(
+            "llm_api_key=GENSECRET token=Bearer ABCDEF1234567890\n",
+            encoding="utf-8")
+
+        def fake_run(*a, **k):
+            class R: returncode = 0; stdout = "OK"; stderr = ""
+            return R()
+        monkeypatch.setattr(subprocess, "run", fake_run)
+
+        status, ct, body = _get(base + "/api/diagnostic_report?mode=full")
+        assert status == 200
+        text = body.decode("utf-8")
+        for segreto in ("sk-LOGSECRET1234567890", "PANELSECRET",
+                        "GENSECRET", "ABCDEF1234567890"):
+            assert segreto not in text, segreto
+        assert "<redatto>" in text
+        rep = json.loads(text)
+        assert "Authorization=<redatto>" in rep["logs_tail"]["panel_errors.log"]
+        assert "api_key=<redatto>" in rep["logs_tail"]["generazione.log"]
+    finally:
+        srv.shutdown()

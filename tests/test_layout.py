@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Regressioni sulla riorganizzazione in cartelle: radice con solo AVVIA.bat."""
 from pathlib import Path
+import pytest
 
 BASE = Path(__file__).resolve().parent.parent
 
@@ -54,6 +55,11 @@ def test_log_e_stato_in_sottocartelle():
     assert (BASE / "stato").is_dir()
     import new_lesson as nl
     import panel
+    from common import LEGACY_LOGS, LEGACY_STATO
+    for name in LEGACY_LOGS + LEGACY_STATO:
+        # .9router.log puo' essere temporaneamente bloccato da un 9router aperto
+        if name != ".9router.log":
+            assert not (BASE / name).exists(), name
     assert nl.PROGRESS_FILE.parts[-2:] == ("stato", ".progress.json")
     assert nl._LLM_HISTORY_FILE.parts[-2:] == ("stato", "llm_probe_history.json")
     assert panel.HISTORY_FILE.parts[-2:] == ("stato", "job_history.json")
@@ -74,6 +80,38 @@ def test_cache_whisper_fuori_dal_progetto(monkeypatch, tmp_path):
     monkeypatch.delenv("MINDSMITH_WHISPER_CACHE")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     assert whisper_cache_dir() == tmp_path / "GeneratoreLezioni" / "whisper_cache"
+
+
+def test_whisper_cache_env_check_env_e_modello(tmp_path):
+    """MINDSMITH_WHISPER_CACHE governa check_env.py e il caricamento modelli."""
+    import os
+    import subprocess
+    import sys
+    cache = tmp_path / "wcache"
+    env = dict(os.environ)
+    env["MINDSMITH_WHISPER_CACHE"] = str(cache)
+
+    r = subprocess.run([sys.executable, str(BASE / "src" / "check_env.py"),
+                        "--allow-no-llm"], env=env, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    assert r.returncode == 0
+    assert str(cache) in r.stdout
+
+    (cache / "ggml").mkdir(parents=True)
+    (cache / "ggml" / "ggml-tiny.bin").write_bytes(b"FAKE_MODEL")
+    tools_dir = repr(str(BASE / "tools"))
+    codice = (
+        "import sys\n"
+        f"sys.path.insert(0, {tools_dir})\n"
+        "import whisper_cpp, sources\n"
+        "assert whisper_cpp.CACHE_DIR == sources._WHISPER_CACHE_DIR\n"
+        "print(whisper_cpp.model_path('tiny'))\n"
+    )
+    r2 = subprocess.run([sys.executable, "-c", codice], env=env,
+                        capture_output=True, text=True, encoding="utf-8",
+                        errors="replace")
+    assert r2.returncode == 0, r2.stderr
+    assert r2.stdout.strip() == str(cache / "ggml" / "ggml-tiny.bin")
 
 
 def test_migrazione_file_runtime_legacy(tmp_path):
@@ -106,6 +144,22 @@ def test_migrazione_ignora_file_bloccato(tmp_path, monkeypatch):
     common.migrate_runtime_files(tmp_path)
     assert (tmp_path / ".9router.log").read_text(encoding="utf-8") == "in uso"
     assert (tmp_path / "stato" / "job_history.json").read_text(encoding="utf-8") == "[]"
+
+
+def test_verifica_struttura(tmp_path):
+    """L'avvio segnala una struttura incompleta e prepara logs/ e stato/."""
+    from common import verifica_struttura
+    with pytest.raises(RuntimeError, match="Struttura del progetto incompleta"):
+        verifica_struttura(tmp_path)
+    (tmp_path / "AVVIA.bat").write_text("@echo off", encoding="utf-8")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "panel.py").write_text("", encoding="utf-8")
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "requirements.txt").write_text("", encoding="utf-8")
+    (tmp_path / "tools").mkdir()
+    verifica_struttura(tmp_path)
+    assert (tmp_path / "logs").is_dir()
+    assert (tmp_path / "stato").is_dir()
 
 
 def test_setup_logging_scrive_in_logs_con_rotazione(tmp_path, monkeypatch):

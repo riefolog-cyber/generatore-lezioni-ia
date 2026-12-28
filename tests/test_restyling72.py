@@ -33,6 +33,7 @@ def _porta_libera():
 
 
 def _copia_minima(dst):
+    shutil.copy2(BASE / "AVVIA.bat", dst / "AVVIA.bat")
     (dst / "src").mkdir(exist_ok=True)
     for p in (BASE / "src").glob("*.py"):
         if p.name in ("app.py", "avvia.py", "check_env.py"):

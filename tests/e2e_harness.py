@@ -65,7 +65,8 @@ def harness_csp(panel_ui, script):
     return panel_ui.PANEL_CSP.replace("script-src 'self' ", "script-src 'self' '" + hash_script + "' ", 1)
 
 
-def install_harness_handler(H, harness_html, harness_csp, extra_get=None, req_log=None):
+def install_harness_handler(H, harness_html, harness_csp, extra_get=None,
+                            req_log=None, cache_control=False):
     """do_GET per /harness.html; ogni altra richiesta passa al comportamento di
     default, ma `extra_get(self)` può gestire una rotta specifica e restituire
     True se ha già risposto. Se `req_log` è una lista, registra le richieste."""
@@ -78,6 +79,8 @@ def install_harness_handler(H, harness_html, harness_csp, extra_get=None, req_lo
             self._csp_override = harness_csp
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            if cache_control:
+                self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
