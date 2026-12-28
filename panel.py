@@ -920,14 +920,22 @@ class PanelHandler(_RangeHandler):
         from tools.netdiag import diagnose
         return self._json(diagnose(RUNTIME_PORT))
 
-    _DIAG_RAPIDA_CACHE = {"at": 0.0, "data": None}
+    _DIAG_RAPIDA_CACHE = {}
 
     def _api_diagnostica_rapida(self, query):
         now = time.time()
+        raw_skip = (query or {}).get("skip_check_env")
+        if isinstance(raw_skip, list): raw_skip = raw_skip[0] if raw_skip else ""
+        skip_check = str(raw_skip or "").lower() in ("1", "true", "yes")
         cache = PanelHandler._DIAG_RAPIDA_CACHE
-        if cache.get("data") and now - cache.get("at", 0.0) < 30:
-            return self._json(cache["data"])
-        out = {"ok": True}
+        cache_key = "no_check" if skip_check else "full"
+        cdata = cache.get(cache_key)
+        if cdata and now - cdata.get("at", 0.0) < 30:
+            data = dict(cdata["data"])
+            data["cached"] = True
+            return self._json(data)
+        t0 = time.time()
+        out = {"ok": True, "cached": False, "skip_check_env": skip_check}
         try:
             from tools.netdiag import diagnose
             out["net"] = diagnose(RUNTIME_PORT)
@@ -938,16 +946,20 @@ class PanelHandler(_RangeHandler):
             out["llm"] = new_lesson.llm_probe_status()
         except Exception as e:  # noqa: BLE001
             out["llm"] = {"error": str(e)[:120]}
-        try:
-            import subprocess, sys as _sys
-            timeout_s = int(CONFIG.get("diag_check_timeout", 20))
-            timeout_s = max(5, min(timeout_s, 60))
-            r = subprocess.run([_sys.executable, str(BASE / "check_env.py"), "--allow-no-llm"],
-                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout_s, cwd=str(BASE))
-            out["check_env"] = {"exit_code": r.returncode, "output_tail": redact_sensitive_text((r.stdout or "")[-2000:])}
-        except Exception as e:  # noqa: BLE001
-            out["check_env"] = {"error": str(e)[:120]}
-        PanelHandler._DIAG_RAPIDA_CACHE = {"at": now, "data": out}
+        if skip_check:
+            out["check_env"] = {"skipped": True}
+        else:
+            try:
+                import subprocess, sys as _sys
+                timeout_s = int(CONFIG.get("diag_check_timeout", 20))
+                timeout_s = max(5, min(timeout_s, 60))
+                r = subprocess.run([_sys.executable, str(BASE / "check_env.py"), "--allow-no-llm"],
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout_s, cwd=str(BASE))
+                out["check_env"] = {"exit_code": r.returncode, "output_tail": redact_sensitive_text((r.stdout or "")[-2000:])}
+            except Exception as e:  # noqa: BLE001
+                out["check_env"] = {"error": str(e)[:120]}
+        out["duration_ms"] = int((time.time() - t0) * 1000)
+        cache[cache_key] = {"at": now, "data": dict(out)}
         return self._json(out)
 
     def _api_llm_status(self, query):
@@ -1113,7 +1125,9 @@ class PanelHandler(_RangeHandler):
             return self._json({"ok": False, "error": f"{type(e).__name__}: {str(e)[:160]}"})
 
     def _api_diagnostic_report(self, query):
-        mode = str((query or {}).get("mode") or "tech").lower()
+        raw_mode = (query or {}).get("mode")
+        if isinstance(raw_mode, list): raw_mode = raw_mode[0] if raw_mode else ""
+        mode = str(raw_mode or "tech").lower()
         return self._diagnostic_report_download(include_logs=(mode == "full"))
 
     def _api_logs_download(self, query):

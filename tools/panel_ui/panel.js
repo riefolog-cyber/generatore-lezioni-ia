@@ -988,17 +988,23 @@ async function runDiagRapida() {
   if (box) { box.hidden = false; box.textContent = 'Diagnostica rapida in corso...'; }
   if (btn) btn.disabled = true;
   try {
-    const d = await api('diagnostica_rapida');
+    const skip = $('#diagSkipCheck')?.checked ? '?skip_check_env=1' : '';
+    const d = await api('diagnostica_rapida' + skip);
     const lines = [];
     lines.push('[RETE]');
     if (d.net) lines.push('ip=' + (d.net.ip || '-') + '  porta=' + (d.net.port || '-') + (d.net.qr ? '  qr=ok' : ''));
     lines.push('');
     lines.push('[LLM]');
     if (d.llm) lines.push('attivo=' + (d.llm.active || '-') + '  configurato=' + (d.llm.configured || '-') + '  probe_timeout=' + (d.llm.probe_timeout || '-') + 's');
+    const agg = d.llm && d.llm.metrics && d.llm.metrics.aggregate;
+    if (agg) lines.push('probe ok/fail=' + (agg.probe_ok||0) + '/' + (agg.probe_fail||0) + '  fallback=' + (agg.fallback_refresh||0));
     lines.push('');
     lines.push('[CHECK_ENV]');
-    lines.push(((d.check_env && d.check_env.exit_code) === 0 ? 'OK' : ('exit=' + (d.check_env && d.check_env.exit_code))));
+    if (d.check_env && d.check_env.skipped) lines.push('saltato');
+    else lines.push(((d.check_env && d.check_env.exit_code) === 0 ? 'OK' : ('exit=' + (d.check_env && d.check_env.exit_code))));
     if (d.check_env && d.check_env.output_tail) { lines.push(''); lines.push(d.check_env.output_tail); }
+    lines.push('');
+    lines.push('durata=' + (d.duration_ms || 0) + 'ms' + (d.cached ? ' (cache)' : ''));
     if (box) box.textContent = lines.join('\n');
   } catch (e) {
     if (box) box.textContent = 'Diagnostica rapida non disponibile: ' + e.message;
@@ -1008,6 +1014,23 @@ async function runDiagRapida() {
 }
 const _btnDrp = $('#btnDiagRapida');
 if (_btnDrp) _btnDrp.onclick = runDiagRapida;
+const _btnCd = $('#btnCopyDiag');
+if (_btnCd) _btnCd.onclick = async () => {
+  try {
+    const d = await api('diagnostica_rapida?skip_check_env=1');
+    const lines = [
+      'LLM attivo=' + (d.llm && d.llm.active || '-'),
+      'LLM configurato=' + (d.llm && d.llm.configured || '-'),
+      'Probe timeout=' + (d.llm && d.llm.probe_timeout || '-') + 's',
+      'Rete ip=' + (d.net && d.net.ip || '-') + ' porta=' + (d.net && d.net.port || '-'),
+      'Durata=' + (d.duration_ms || 0) + 'ms'
+    ];
+    await navigator.clipboard.writeText(lines.join('\n'));
+    const st = $('#llmStatus'); if (st) { st.textContent = 'Riepilogo diagnostico copiato.'; st.className='upmsg ok'; }
+  } catch (e) {
+    const st = $('#llmStatus'); if (st) { st.textContent = 'Copia riepilogo non riuscita: ' + e.message; st.className='upmsg err'; }
+  }
+};
 
 async function runDiagnostica() {
   const box = $('#diagnostica');

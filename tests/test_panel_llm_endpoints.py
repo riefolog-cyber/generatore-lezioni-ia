@@ -15,7 +15,7 @@ def _start_server(monkeypatch, tmp_path):
     panel._RATE.clear()
     panel.PanelHandler._LLM_PROBE_LAST = 0.0
     panel.PanelHandler._LLM_CLEAR_LAST = 0.0
-    panel.PanelHandler._DIAG_RAPIDA_CACHE = {"at": 0.0, "data": None}
+    panel.PanelHandler._DIAG_RAPIDA_CACHE = {}
     srv = ThreadingHTTPServer(("127.0.0.1", 0), panel.PanelHandler)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
@@ -187,6 +187,40 @@ def test_diagnostica_rapida_and_probe_poll(monkeypatch, tmp_path):
         assert "llm" in j
         assert "net" in j
         assert "check_env" in j
+    finally:
+        srv.shutdown()
+
+
+def test_diagnostica_rapida_skip_cache(monkeypatch, tmp_path):
+    import subprocess
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        import tools.netdiag as netdiag
+        monkeypatch.setattr(netdiag, "diagnose", lambda port: {"ip": "127.0.0.1", "port": port, "qr": True})
+        calls = {"n": 0}
+        def fake_run(*a, **k):
+            calls["n"] += 1
+            class R: returncode=0; stdout="token=SECRET123"; stderr=""
+            return R()
+        monkeypatch.setattr(subprocess, "run", fake_run)
+        status, ct, body = _get(base + "/api/diagnostica_rapida")
+        assert status == 200
+        j = json.loads(body)
+        assert j["net"]["ip"] == "127.0.0.1"
+        assert "llm" in j
+        assert j["check_env"]["exit_code"] == 0
+        assert "SECRET123" not in json.dumps(j)
+        assert j["cached"] is False
+        assert "duration_ms" in j
+        # cached
+        status, ct, body = _get(base + "/api/diagnostica_rapida")
+        j2 = json.loads(body)
+        assert j2["cached"] is True
+        assert calls["n"] == 1
+        # skip_check_env
+        status, ct, body = _get(base + "/api/diagnostica_rapida?skip_check_env=1")
+        j3 = json.loads(body)
+        assert j3["check_env"]["skipped"] is True
     finally:
         srv.shutdown()
 

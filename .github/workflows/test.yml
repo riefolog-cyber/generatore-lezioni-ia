@@ -4,8 +4,8 @@ jobs:
   test:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           # allineato alla versione di sviluppo (3.15): suite verde anche su
           # 3.13; su 3.11 la suite passava ma il progetto girava su 3.12
@@ -41,8 +41,8 @@ jobs:
     # windows-latest ha Edge preinstallato.
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
       - run: pip install -r requirements.txt -r requirements-extra.txt -r requirements-dev.txt
