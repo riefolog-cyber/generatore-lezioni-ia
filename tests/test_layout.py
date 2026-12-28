@@ -27,7 +27,7 @@ def test_avvia_bat_punta_alle_nuove_cartelle():
 def test_ci_usa_i_nuovi_percorsi():
     ci = (BASE / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
     assert "python -m pytest tests/ -q" in ci
-    assert "Layout radice (solo AVVIA.bat e dotfile)" in ci
+    assert "Layout radice (no file stato/log sparsi)" in ci
     assert "permissions:\n  contents: read" in ci
     assert "timeout-minutes: 30" in ci
     assert "-r config/requirements.txt -r config/requirements-extra.txt -r config/requirements-dev.txt" in ci

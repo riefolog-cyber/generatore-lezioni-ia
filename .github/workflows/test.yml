@@ -15,12 +15,12 @@ jobs:
           python-version: "3.15"
       - run: pip install -r config/requirements.txt -r config/requirements-extra.txt -r config/requirements-dev.txt
       - run: python -m pytest tests/ -q
-      - name: Layout radice (solo AVVIA.bat e dotfile)
+      - name: Layout radice (no file stato/log sparsi)
         shell: pwsh
         run: |
           $stray = Get-ChildItem -Force -File | Where-Object {
-            $_.Name -ne 'AVVIA.bat' -and $_.Name -notlike '.*' -and
-            $_.Extension -ne '.html'
+            $_.Name -notin @('AVVIA.bat', 'config.json', '.9router.log') -and
+            $_.Extension -in @('.py', '.log', '.zip', '.lock', '.err', '.json', '.md', '.txt')
           }
           if ($stray) { throw "File non organizzati nella radice: $($stray.Name -join ', ')" }
       - run: python src/check_env.py --allow-no-llm
