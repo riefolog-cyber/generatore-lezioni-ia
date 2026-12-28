@@ -1025,7 +1025,12 @@ if (_btnCd) _btnCd.onclick = async () => {
       'Rete ip=' + (d.net && d.net.ip || '-') + ' porta=' + (d.net && d.net.port || '-'),
       'Durata=' + (d.duration_ms || 0) + 'ms'
     ];
-    await navigator.clipboard.writeText(lines.join('\n'));
+    const text = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_e) {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+    }
     const st = $('#llmStatus'); if (st) { st.textContent = 'Riepilogo diagnostico copiato.'; st.className='upmsg ok'; }
   } catch (e) {
     const st = $('#llmStatus'); if (st) { st.textContent = 'Copia riepilogo non riuscita: ' + e.message; st.className='upmsg err'; }
