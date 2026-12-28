@@ -15,6 +15,7 @@ __pycache__/
 .mypy_cache/
 .kilo/
 .freebuff/
+.cloud-attachments/
 *.pyc
 *.lock
 !requirements.lock
