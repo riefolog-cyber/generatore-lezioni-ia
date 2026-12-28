@@ -241,6 +241,7 @@ def test_diagnostica_rapida_skip_cache(monkeypatch, tmp_path):
         status, ct, body = _get(base + "/api/diagnostica_rapida")
         j2 = json.loads(body)
         assert j2["cached"] is True
+        assert isinstance(j2.get("cache_age_s"), int) and j2["cache_age_s"] >= 0
         assert calls["n"] == 1
         # skip_check_env
         status, ct, body = _get(base + "/api/diagnostica_rapida?skip_check_env=1")

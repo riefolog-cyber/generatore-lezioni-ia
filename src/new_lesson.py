@@ -18,7 +18,8 @@ Uso:
 Flusso di build:
   1. estrae il contenuto dalla fonte (docx/pdf/txt/md/html/URL/YouTube)
   2. 9router (LLM) struttura il materiale in moduli, quiz e abbinamenti (JSON)
-     con retry su più modelli; fallback strutturale senza LLM
+     con retry su più modelli e fallback automatico tra modelli attivi
+     (senza LLM funzionante la generazione si blocca, senza BOZZA)
   3. costruisce le SLIDE della lezione: ogni slide ha DENTRO la sua narrazione,
      che resta come testo da leggere (📖 Spiegazione)
   4. scrive il player autogenerato (player_template.py: tema e palette si

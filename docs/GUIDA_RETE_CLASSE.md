@@ -37,7 +37,7 @@
 
 ## 6. Fix già applicati al codice (non toccare)
 - `tools/player_template.py`: `window.LESSON_DIR` senza escaping HTML (era `&quot;` → SyntaxError); pulsante "🏁 Fine" ora scorre ai risultati
-- `panel.py` + `tools/common.py`: `lan_ip_fisso` in config; pulsante "🗑 Svuota" per la cronologia generazioni (`/api/clear_history`, solo localhost)
+- `src/panel.py` + `tools/common.py`: `lan_ip_fisso` in config; pulsante "🗑 Svuota" per la cronologia generazioni (`/api/clear_history`, solo localhost)
 
 ## 7. Se qualcosa non va (diagnosi rapida)
 - `ping 192.168.0.1` OK ma pagina chiusa → usare `http://`, finestra anonima, VPN/proxy off, avviso certificato → "procedi comunque"

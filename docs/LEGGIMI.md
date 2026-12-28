@@ -42,8 +42,8 @@ il **pannello di controllo** (pagina grafica), con cui puoi:
    cambiare; la scelta si ricorda). Con **Da argomento** descrivi tu il tema
    (anche poche righe: livello, focus, esempi desiderati): il modello prima
    espande la descrizione in un testo di studio, poi costruisce moduli e
-   attività come dagli altri metodi — in bozza senza IA resta una struttura
-   ridotta dal solo briefing; sotto il campo ci sono esempi cliccabili per
+   attività come dagli altri metodi — senza un LLM funzionante la generazione
+   si blocca con errore esplicito; sotto il campo ci sono esempi cliccabili per
    partire (con contatore dei caratteri, max 2000);
 2. generare da **link** (sito web o video YouTube): ne puoi incollare **più di
    uno**, uno per riga, e allora viene generata **una sola lezione che ne unisce

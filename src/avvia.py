@@ -63,7 +63,7 @@ def main():
     if not have("docx"):
         print("[1/4] Installo dipendenze mancanti (python-docx)…")
         subprocess.run([sys.executable, "-m", "pip", "install", "-r",
-                        str(BASE / "config" / "config/requirements.txt")], check=False)
+                        str(BASE / "config" / "requirements.txt")], check=False)
         if not have("docx"):
             print(_c("31", "✗ python-docx ancora mancante. Esegui a mano: pip install -r config/requirements.txt"))
             sys.exit(1)

@@ -28,7 +28,6 @@ job_history.json
 _incollato_*.txt
 .opencode/
 lezione_in_classe.json
-archivio_backup/
 
 # log di generazione/avvio
 *.log
@@ -45,6 +44,11 @@ archivio_backup/
 *.mp3
 *.m4a
 *.wav
+*.zip
+
+# cartelle/zip generati dagli archivi e export
+archivio_lezioni/
+archivio_backup/
 
 # file HTML unici generati (così non finiscono in git: si rigenerano al volo)
 *_singola.html

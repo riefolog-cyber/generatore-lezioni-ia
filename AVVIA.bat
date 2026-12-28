@@ -3,6 +3,11 @@ chcp 65001 >nul
 set PYTHONUTF8=1
 title Generatore lezioni - Pannello di controllo
 cd /d "%~dp0"
+if not exist "src\panel.py" (
+  echo ERRORE: AVVIA.bat deve restare nella cartella del progetto, accanto a src\ e config\.
+  pause >nul
+  exit /b 1
+)
 if exist "%ProgramFiles%\nodejs\node.exe" set "PATH=%ProgramFiles%\nodejs;%PATH%"
 for /d %%d in ("%LOCALAPPDATA%\Programs\*\resources\node") do if exist "%%d\node.exe" set "PATH=%%d;%PATH%"
 

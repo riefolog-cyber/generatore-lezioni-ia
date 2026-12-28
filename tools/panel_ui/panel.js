@@ -998,7 +998,7 @@ function _renderDiagRapida(d) {
   else lines.push(((d.check_env && d.check_env.exit_code) === 0 ? 'OK' : ('exit=' + (d.check_env && d.check_env.exit_code))));
   if (d.check_env && d.check_env.output_tail) { lines.push(''); lines.push(d.check_env.output_tail); }
   lines.push('');
-  lines.push('durata=' + (d.duration_ms || 0) + 'ms' + (d.cached ? ' (cache)' : ''));
+  lines.push('durata=' + (d.duration_ms || 0) + 'ms' + (d.cached ? ' (cache)' + (d.cache_age_s != null ? ' ' + d.cache_age_s + 's fa' : '') : ''));
   if (box) { box.hidden = false; box.textContent = lines.join('\n'); }
 }
 async function runDiagRapida() {

@@ -935,6 +935,7 @@ class PanelHandler(_RangeHandler):
         if cdata and now - cdata.get("at", 0.0) < 30:
             data = dict(cdata["data"])
             data["cached"] = True
+            data["cache_age_s"] = max(0, int(now - cdata["at"]))
             return self._json(data)
         t0 = time.time()
         out = {"ok": True, "cached": False, "skip_check_env": skip_check}
