@@ -142,6 +142,9 @@ def _llm_history_max():
 def _llm_history_add(event):
     try:
         ev = dict(event)
+        for k in ("error", "reply"):
+            if isinstance(ev.get(k), str) and len(ev[k]) > 160:
+                ev[k] = ev[k][:160]
         ev.setdefault("at", time.time())
         limit = _llm_history_max()
         with _LLM_VERIFIED_LOCK:
@@ -289,6 +292,10 @@ def llm_probe_status():
     snap["ttl"] = _LLM_VERIFY_TTL
     snap["configured"] = LLM_MODEL or "comboact"
     snap["probe_timeout"] = _probe_timeout()
+    try:
+        snap["probe_budget_s"] = max(10, min(int(CONFIG.get("llm_probe_budget_s", 45)), 120))
+    except Exception:
+        snap["probe_budget_s"] = 45
     try:
         snap["history_max_kb"] = int(CONFIG.get("llm_history_max_kb", 256))
     except Exception:

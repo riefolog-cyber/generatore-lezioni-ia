@@ -120,3 +120,28 @@ def test_probe_empty_reply_category(monkeypatch):
     ok, detail = nl.probe_llm_model_detail("comboact", timeout=3)
     assert ok is False
     assert detail["category"] == "empty_reply"
+
+
+def test_probe_budget_exhausted(monkeypatch):
+    monkeypatch.setenv("MINDSMITH_LLM_NO_PROBE", "0")
+    import new_lesson as nl
+    monkeypatch.setattr(nl, "available_llm_models", lambda timeout=4: ["a", "b", "c"])
+    monkeypatch.setattr(nl, "probe_llm_model_detail", lambda model, timeout=None: (False, {"model": model, "ok": False, "ms": 1, "reply": "", "error": "x", "category": "timeout"}))
+    # t0=100, loop checks: 100 (ok) then 200 (budget exceeded) for rest
+    times = iter([100.0, 100.0, 100.0, 200.0, 200.0, 200.0, 200.0, 200.0, 200.0])
+    monkeypatch.setattr(nl.time, "time", lambda: next(times))
+    old_model = nl.LLM_MODEL
+    old_fb = nl.CONFIG.get("llm_modelli_fallback")
+    old_budget = nl.CONFIG.get("llm_probe_budget_s")
+    nl.LLM_MODEL = "a"
+    nl.CONFIG["llm_modelli_fallback"] = ["b", "c"]
+    nl.CONFIG["llm_probe_budget_s"] = 10
+    try:
+        r = nl.probe_llm_candidates(force=True)
+    finally:
+        nl.LLM_MODEL = old_model
+        if old_fb is None: nl.CONFIG.pop("llm_modelli_fallback", None)
+        else: nl.CONFIG["llm_modelli_fallback"] = old_fb
+        if old_budget is None: nl.CONFIG.pop("llm_probe_budget_s", None)
+        else: nl.CONFIG["llm_probe_budget_s"] = old_budget
+    assert any(x.get("error") == "budget probe esaurito" for x in r["results"])

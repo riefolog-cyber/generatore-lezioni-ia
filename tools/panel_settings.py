@@ -34,6 +34,7 @@ PUBLIC_FIELDS = {
     "llm_history_max_kb": ("number", 32, 2048, 256),
     "llm_audit_max_kb": ("number", 32, 2048, 256),
     "diag_check_timeout": ("number", 5, 60, 20),
+    "llm_probe_budget_s": ("number", 10, 120, 45),
 }
 
 

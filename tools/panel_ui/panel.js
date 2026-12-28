@@ -982,6 +982,25 @@ document.addEventListener('keydown', e => {
   }
 });
 $('#btnLan').onclick = loadLan;
+function _renderDiagRapida(d) {
+  const box = $('#diagnostica');
+  const lines = [];
+  lines.push('[RETE]');
+  if (d.net) lines.push('ip=' + (d.net.ip || '-') + '  porta=' + (d.net.port || '-') + (d.net.qr ? '  qr=ok' : ''));
+  lines.push('');
+  lines.push('[LLM]');
+  if (d.llm) lines.push('attivo=' + (d.llm.active || '-') + '  configurato=' + (d.llm.configured || '-') + '  probe_timeout=' + (d.llm.probe_timeout || '-') + 's');
+  const agg = d.llm && d.llm.metrics && d.llm.metrics.aggregate;
+  if (agg) lines.push('probe ok/fail=' + (agg.probe_ok||0) + '/' + (agg.probe_fail||0) + '  fallback=' + (agg.fallback_refresh||0));
+  lines.push('');
+  lines.push('[CHECK_ENV]');
+  if (d.check_env && d.check_env.skipped) lines.push('saltato');
+  else lines.push(((d.check_env && d.check_env.exit_code) === 0 ? 'OK' : ('exit=' + (d.check_env && d.check_env.exit_code))));
+  if (d.check_env && d.check_env.output_tail) { lines.push(''); lines.push(d.check_env.output_tail); }
+  lines.push('');
+  lines.push('durata=' + (d.duration_ms || 0) + 'ms' + (d.cached ? ' (cache)' : ''));
+  if (box) { box.hidden = false; box.textContent = lines.join('\n'); }
+}
 async function runDiagRapida() {
   const box = $('#diagnostica');
   const btn = $('#btnDiagRapida');
@@ -990,22 +1009,7 @@ async function runDiagRapida() {
   try {
     const skip = $('#diagSkipCheck')?.checked ? '?skip_check_env=1' : '';
     const d = await api('diagnostica_rapida' + skip);
-    const lines = [];
-    lines.push('[RETE]');
-    if (d.net) lines.push('ip=' + (d.net.ip || '-') + '  porta=' + (d.net.port || '-') + (d.net.qr ? '  qr=ok' : ''));
-    lines.push('');
-    lines.push('[LLM]');
-    if (d.llm) lines.push('attivo=' + (d.llm.active || '-') + '  configurato=' + (d.llm.configured || '-') + '  probe_timeout=' + (d.llm.probe_timeout || '-') + 's');
-    const agg = d.llm && d.llm.metrics && d.llm.metrics.aggregate;
-    if (agg) lines.push('probe ok/fail=' + (agg.probe_ok||0) + '/' + (agg.probe_fail||0) + '  fallback=' + (agg.fallback_refresh||0));
-    lines.push('');
-    lines.push('[CHECK_ENV]');
-    if (d.check_env && d.check_env.skipped) lines.push('saltato');
-    else lines.push(((d.check_env && d.check_env.exit_code) === 0 ? 'OK' : ('exit=' + (d.check_env && d.check_env.exit_code))));
-    if (d.check_env && d.check_env.output_tail) { lines.push(''); lines.push(d.check_env.output_tail); }
-    lines.push('');
-    lines.push('durata=' + (d.duration_ms || 0) + 'ms' + (d.cached ? ' (cache)' : ''));
-    if (box) box.textContent = lines.join('\n');
+    _renderDiagRapida(d);
   } catch (e) {
     if (box) box.textContent = 'Diagnostica rapida non disponibile: ' + e.message;
   } finally {
@@ -1014,6 +1018,15 @@ async function runDiagRapida() {
 }
 const _btnDrp = $('#btnDiagRapida');
 if (_btnDrp) _btnDrp.onclick = runDiagRapida;
+const _btnDl = $('#btnDiagLast');
+if (_btnDl) _btnDl.onclick = async () => {
+  try {
+    const d = await api('diagnostica_rapida');
+    _renderDiagRapida(d);
+  } catch (e) {
+    const box = $('#diagnostica'); if (box) { box.hidden=false; box.textContent = 'Nessun risultato disponibile: ' + e.message; }
+  }
+};
 const _btnCd = $('#btnCopyDiag');
 if (_btnCd) _btnCd.onclick = async () => {
   try {
@@ -1573,7 +1586,7 @@ const _btnLs = $('#btnLlmSave');
 if (_btnLs) _btnLs.onclick = async () => {
   const msg = $('#llmStatus');
   try {
-    const body = {llm_model: ($('#llmModel')?.value || '').trim(), llm_verify_ttl: Number($('#llmTtl')?.value || 300), llm_probe_timeout: Number($('#llmProbeTimeout')?.value || 12), llm_history_max_kb: Number($('#llmHistoryMaxKb')?.value || 256), llm_audit_max_kb: Number($('#llmAuditMaxKb')?.value || 256)};
+    const body = {llm_model: ($('#llmModel')?.value || '').trim(), llm_verify_ttl: Number($('#llmTtl')?.value || 300), llm_probe_timeout: Number($('#llmProbeTimeout')?.value || 12), llm_probe_budget_s: Number($('#llmProbeBudget')?.value || 45), llm_history_max_kb: Number($('#llmHistoryMaxKb')?.value || 256), llm_audit_max_kb: Number($('#llmAuditMaxKb')?.value || 256)};
     const j = await teacherPost('llm_config', body);
     if (j.ok === false) throw new Error(j.error || 'salvataggio fallito');
     const warn = $('#llmWarn');
@@ -1596,11 +1609,14 @@ async function refreshLlmStatus() {
     const ok = !!s.active;
     const agg = (s.metrics && s.metrics.aggregate) ? s.metrics.aggregate : null;
     const fr = (s.metrics && s.metrics.fallback_refresh) ? (' · fallback: ' + s.metrics.fallback_refresh) : '';
-    const ag = agg ? (' · probe ok/fail: ' + (agg.probe_ok||0) + '/' + (agg.probe_fail||0)) : '';
+    const cats = (s.metrics && s.metrics.history) ? s.metrics.history.filter(x=>x && x.kind==='probe' && x.category).reduce((acc,x)=>{acc[x.category]=(acc[x.category]||0)+1; return acc;},{}) : {};
+    const catStr = Object.keys(cats).length ? (' · categorie: ' + Object.keys(cats).map(k=>_catLabel(k)+'='+cats[k]).join(', ')) : '';
+    const ag = agg ? (' · probe ok/fail: ' + (agg.probe_ok||0) + '/' + (agg.probe_fail||0) + catStr) : '';
     const mismatch = s.active && s.configured && s.active !== s.configured;
     const mIn = $('#llmModel'); if (mIn && !mIn.value) { if (mIn.tagName === 'SELECT') { const o=document.createElement('option'); o.value=s.configured||''; o.textContent=s.configured||'-'; mIn.appendChild(o); mIn.value=s.configured||''; } else { mIn.value = s.configured || ''; } }
     const tIn = $('#llmTtl'); if (tIn && !tIn.value) tIn.value = s.ttl || 300;
     const pIn = $('#llmProbeTimeout'); if (pIn && !pIn.value) pIn.value = s.probe_timeout || 12;
+    const bIn = $('#llmProbeBudget'); if (bIn && !bIn.value) bIn.value = s.probe_budget_s || 45;
     const hmk = $('#llmHistoryMaxKb'); if (hmk && !hmk.value) hmk.value = (s.history_max_kb || 256);
     const amk = $('#llmAuditMaxKb'); if (amk && !amk.value) amk.value = (s.audit_max_kb || 256);
     el.textContent = 'Stato LLM: ' + (ok ? 'attivo' : 'non verificato') + ' · modello: ' + mod + (mismatch ? ' (configurato: ' + s.configured + ')' : '') + ' · ultimo probe: ' + when + ' · TTL: ' + (s.ttl || 300) + 's · timeout probe: ' + (s.probe_timeout || 12) + 's' + fr + ag;

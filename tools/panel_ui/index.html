@@ -295,6 +295,7 @@
       <button class="mini" id="btnDiagnostica" type="button">🔍 Controlla computer e rete</button>
       <button class="mini ghost" id="btnDiagRapida" type="button" title="Diagnostica rapida: rete + LLM + check_env">⚡ Diagnostica rapida</button>
       <label class="mini"><input type="checkbox" id="diagSkipCheck"> Salta check_env</label>
+      <button class="mini ghost" id="btnDiagLast" type="button" title="Mostra ultimo risultato diagnostica rapida (cache)">Ultimo risultato</button>
       <select id="logsFilter" class="mini ghost" title="Filtra i log scaricati">
         <option value="tutto">Tutti i log</option>
         <option value="errori">Solo errori</option>
@@ -311,6 +312,7 @@
       <button class="mini ghost" id="btnLlmModels" type="button" title="Ricarica elenco modelli da 9router">↻ Modelli</button>
       <label class="mini">TTL probe (s) <input id="llmTtl" class="mini" type="number" min="30" max="3600"></label>
       <label class="mini">Timeout probe (s) <input id="llmProbeTimeout" class="mini" type="number" min="3" max="30"></label>
+      <label class="mini">Budget probe (s) <input id="llmProbeBudget" class="mini" type="number" min="10" max="120"></label>
       <label class="mini">Storico max KB <input id="llmHistoryMaxKb" class="mini" type="number" min="32" max="2048"></label>
       <label class="mini">Audit max KB <input id="llmAuditMaxKb" class="mini" type="number" min="32" max="2048"></label>
       <button class="mini ghost" id="btnLlmSave" type="button">Salva LLM</button>

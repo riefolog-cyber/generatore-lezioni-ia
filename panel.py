@@ -1063,6 +1063,7 @@ class PanelHandler(_RangeHandler):
         model = str(data.get("llm_model") or "").strip()
         ttl = data.get("llm_verify_ttl")
         pto = data.get("llm_probe_timeout", 12)
+        budget = data.get("llm_probe_budget_s", CONFIG.get("llm_probe_budget_s", 45))
         hmax = data.get("llm_history_max_kb", CONFIG.get("llm_history_max_kb", 256))
         amax = data.get("llm_audit_max_kb", CONFIG.get("llm_audit_max_kb", 256))
         if not model:
@@ -1080,6 +1081,12 @@ class PanelHandler(_RangeHandler):
         if pto_n < 3 or pto_n > 30:
             return self._json({"ok": False, "error": "Timeout probe deve essere tra 3 e 30 secondi."})
         try:
+            budget_n = int(budget)
+        except Exception:
+            budget_n = 45
+        if budget_n < 10 or budget_n > 120:
+            return self._json({"ok": False, "error": "Budget probe deve essere tra 10 e 120 secondi."})
+        try:
             hmax_n = int(hmax)
         except Exception:
             hmax_n = 256
@@ -1092,15 +1099,17 @@ class PanelHandler(_RangeHandler):
         try:
             from tools.panel_settings import update_public
             import new_lesson
-            values = update_public({"llm_model": model, "llm_verify_ttl": ttl_n, "llm_probe_timeout": pto_n, "llm_history_max_kb": hmax_n, "llm_audit_max_kb": amax_n})
+            values = update_public({"llm_model": model, "llm_verify_ttl": ttl_n, "llm_probe_timeout": pto_n, "llm_probe_budget_s": budget_n, "llm_history_max_kb": hmax_n, "llm_audit_max_kb": amax_n})
             # aggiorna runtime
             new_lesson.LLM_MODEL = model
             new_lesson.CONFIG["llm_model"] = model
             new_lesson._LLM_VERIFY_TTL = ttl_n
             new_lesson.CONFIG["llm_verify_ttl"] = ttl_n
             new_lesson.CONFIG["llm_probe_timeout"] = pto_n
+            new_lesson.CONFIG["llm_probe_budget_s"] = budget_n
             new_lesson.CONFIG["llm_history_max_kb"] = hmax_n
             new_lesson.CONFIG["llm_audit_max_kb"] = amax_n
+            CONFIG["llm_probe_budget_s"] = budget_n
             CONFIG["llm_history_max_kb"] = hmax_n
             CONFIG["llm_audit_max_kb"] = amax_n
             with new_lesson._LLM_VERIFIED_LOCK:
@@ -1117,7 +1126,7 @@ class PanelHandler(_RangeHandler):
                             warning = f"Probe fallito per '{model}': {detail.get('error') or 'nessuna risposta'}"
                 except Exception as _e:  # noqa: BLE001
                     warning = f"Verifica modello non completata: {type(_e).__name__}"
-            res = {"ok": True, "llm_model": values.get("llm_model", model), "llm_verify_ttl": values.get("llm_verify_ttl", ttl_n), "llm_probe_timeout": values.get("llm_probe_timeout", pto_n), "llm_history_max_kb": values.get("llm_history_max_kb", hmax_n), "llm_audit_max_kb": values.get("llm_audit_max_kb", amax_n)}
+            res = {"ok": True, "llm_model": values.get("llm_model", model), "llm_verify_ttl": values.get("llm_verify_ttl", ttl_n), "llm_probe_timeout": values.get("llm_probe_timeout", pto_n), "llm_probe_budget_s": values.get("llm_probe_budget_s", budget_n), "llm_history_max_kb": values.get("llm_history_max_kb", hmax_n), "llm_audit_max_kb": values.get("llm_audit_max_kb", amax_n)}
             if warning:
                 res["warning"] = warning
             self._audit_llm("config_save", f"model={model} ttl={ttl_n} timeout={pto_n} warning={'yes' if warning else 'no'}")
