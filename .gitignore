@@ -49,6 +49,8 @@ archivio_backup/
 # file HTML unici generati (così non finiscono in git: si rigenerano al volo)
 *_singola.html
 
+# la cache Whisper (binari + modelli) sta fuori dal progetto:
+# %LOCALAPPDATA%\GeneratoreLezioni\whisper_cache (o MINDSMITH_WHISPER_CACHE)
 .whisper_cache/
 
 # script di prova temporanei usati per il debug

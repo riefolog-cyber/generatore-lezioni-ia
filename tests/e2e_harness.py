@@ -47,11 +47,13 @@ def harness_csp(panel_ui, script):
     return panel_ui.PANEL_CSP.replace("script-src 'self' ", "script-src 'self' '" + hash_script + "' ", 1)
 
 
-def install_harness_handler(H, harness_html, harness_csp, extra_get=None):
+def install_harness_handler(H, harness_html, harness_csp, extra_get=None, req_log=None):
     """do_GET per /harness.html; ogni altra richiesta passa al comportamento di
     default, ma `extra_get(self)` può gestire una rotta specifica e restituire
-    True se ha già risposto."""
+    True se ha già risposto. Se `req_log` è una lista, registra le richieste."""
     def do_GET(self):
+        if req_log is not None:
+            req_log.append(("GET", self.path))
         p = urllib.parse.urlparse(self.path).path
         if p == "/harness.html":
             body = harness_html.encode("utf-8")
@@ -69,9 +71,12 @@ def install_harness_handler(H, harness_html, harness_csp, extra_get=None):
     H.do_GET = do_GET
 
 
-def install_done_handler(H, done):
-    """do_POST per /__done (salva il payload nel dict) e log_message silenzioso."""
+def install_done_handler(H, done, extra_post=None, req_log=None):
+    """do_POST per /__done (salva il payload nel dict) e log_message silenzioso.
+    `extra_post(self)` puo' gestire una rotta POST specifica restituendo True."""
     def do_POST(self):
+        if req_log is not None:
+            req_log.append(("POST", self.path))
         p = urllib.parse.urlparse(self.path).path
         if p == "/__done":
             ln = int(self.headers.get("Content-Length") or 0)
@@ -83,6 +88,8 @@ def install_done_handler(H, done):
             self.end_headers()
             self.wfile.write(body)
             return
+        if extra_post is not None and extra_post(self):
+            return
         return super(H, self).do_POST()
 
     def log_message(self, *a):
@@ -90,6 +97,11 @@ def install_done_handler(H, done):
 
     H.do_POST = do_POST
     H.log_message = log_message
+    if req_log is not None:
+        def do_HEAD(self):
+            req_log.append(("HEAD", self.path))
+            return super(H, self).do_HEAD()
+        H.do_HEAD = do_HEAD
 
 
 def run_chrome(url, timeout_ms=20000, wait_s=15.0):

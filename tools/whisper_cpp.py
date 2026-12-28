@@ -33,7 +33,11 @@ from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 _ROOT = _HERE.parent
-CACHE_DIR = _ROOT / ".whisper_cache"
+try:  # importato come tools.whisper_cpp
+    from .whisper_paths import whisper_cache_dir
+except ImportError:  # tools/ e' in sys.path
+    from whisper_paths import whisper_cache_dir  # type: ignore[no-redef]
+CACHE_DIR = whisper_cache_dir()
 BIN_DIR = CACHE_DIR / "whisper-cpp"
 MODEL_DIR = CACHE_DIR / "ggml"
 
@@ -199,7 +203,9 @@ class WhisperCppModel:
         if not self._exe:
             raise RuntimeError(
                 "whisper.cpp non trovato. Scarica la build per questa CPU e "
-                "estraila in .whisper_cache\\whisper-cpp\\ tenendo l'eseguibile "
+                "estraila in %LOCALAPPDATA%\\GeneratoreLezioni\\whisper_cache"
+                "\\whisper-cpp\\ (o nella cartella MINDSMITH_WHISPER_CACHE) "
+                "tenendo l'eseguibile "
                 "INSIEME alle sue DLL (whisper.dll, ggml*.dll, libomp140.*.dll): "
                 "Windows ARM64 -> whisper-bin-win-cpu-arm64.zip "
                 "(l'estratto contiene una cartella Release: copia tutto il "

@@ -30,6 +30,11 @@ from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
+try:  # importato come tools.sources (test, pannello)
+    from .whisper_paths import whisper_cache_dir
+except ImportError:  # tools/ e' in sys.path: import di primo livello
+    from whisper_paths import whisper_cache_dir  # type: ignore[no-redef]
+
 # Whisper viene caricato solo al primo audio trascritto e riusato per gli altri.
 _WHISPER_MODEL = None
 _WHISPER_BACKEND = None
@@ -37,7 +42,7 @@ _WHISPER_BACKEND = None
 # new_lesson._LLM_MORTE per il motivo del lock.
 _WHISPER_MODELS: dict = {}
 _WHISPER_MODELS_LOCK = threading.Lock()
-_WHISPER_CACHE_DIR = Path(__file__).resolve().parent.parent / ".whisper_cache"
+_WHISPER_CACHE_DIR = whisper_cache_dir()
 _TRANSCRIBE_CANCEL = threading.Event()
 _TRANSCRIBE_PROGRESS = None
 _TRANSCRIBE_PROGRESS_LOCK = threading.Lock()
@@ -48,8 +53,9 @@ _NESSUNA_TRASCRIZIONE = (
     "Trascrizione audio non disponibile: serve Whisper (motore locale).\n"
     "  x64:  pip install faster-whisper (su Python 3.15 non e' ancora "
     "installabile: usa whisper.cpp come su ARM)\n"
-    "  ARM:  scarica whisper-bin-win-cpu-arm64.zip ed estraila in "
-    ".whisper_cache\\whisper-cpp\\ (copia TUTTA la cartella Release: "
+    "  ARM:  scarica whisper-bin-win-cpu-arm64.zip ed estraila nella cartella "
+    "%LOCALAPPDATA%\\GeneratoreLezioni\\whisper_cache\\whisper-cpp\\ "
+    "(oppure MINDSMITH_WHISPER_CACHE): copia TUTTA la cartella Release: "
     "l'eseguibile va tenuto insieme alle sue DLL)"
 )
 

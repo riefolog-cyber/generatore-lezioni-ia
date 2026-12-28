@@ -1,24 +1,14 @@
 # -*- coding: utf-8 -*-
 """Flow browser reale pannello LLM con mock 9router locale (Chrome/Edge headless)."""
-import base64, hashlib, http.server, json, os, subprocess, sys, threading, urllib.parse
+import http.server
+import json
 from pathlib import Path
-import pytest
+import sys
+import threading
+import time
+import e2e_harness as eh
 
 BASE = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE / "src"))
-from tools.selftest import _find_chrome, chrome_args  # noqa: E402
-
-CHROME = _find_chrome()
-CI_BROWSER = os.environ.get("CI_BROWSER_REQUIRED") == "1"
-
-
-def _browser():
-    if not CHROME and CI_BROWSER:
-        pytest.fail("CI_BROWSER_REQUIRED=1 ma nessun Chrome/Edge trovato")
-    if not CHROME:
-        pytest.skip("Chrome/Edge non trovato")
-    return CHROME
 
 
 class MockRouter(http.server.BaseHTTPRequestHandler):
@@ -37,7 +27,7 @@ class MockRouter(http.server.BaseHTTPRequestHandler):
 
 
 def test_panel_llm_flow(monkeypatch, tmp_path):
-    _browser()
+    eh.browser_or_skip()
     import panel, panel_ui, new_lesson as nl, common
 
     router = http.server.ThreadingHTTPServer(("127.0.0.1", 0), MockRouter)
@@ -86,48 +76,25 @@ window.addEventListener('load', async () => {
   }
 });
 """
-    harness_html = panel_ui.build_html().replace("</body>", "<script>" + script + "</script></body>")
-    hash_script = "sha256-" + base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
-    harness_csp = panel_ui.PANEL_CSP.replace("script-src 'self' ", "script-src 'self' '" + hash_script + "' ", 1)
-
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
     req_log = []
+
     class H(panel.PanelHandler):
-        def do_GET(self):
-            req_log.append(("GET", self.path))
-            if urllib.parse.urlparse(self.path).path == "/harness.html":
-                body = harness_html.encode("utf-8")
-                self._csp_override = harness_csp
-                self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
-            return super().do_GET()
-        def do_POST(self):
-            req_log.append(("POST", self.path))
-            if urllib.parse.urlparse(self.path).path == "/__done":
-                ln = int(self.headers.get("Content-Length") or 0)
-                done.update(json.loads(self.rfile.read(ln).decode("utf-8")))
-                body=b"{}"; self.send_response(200); self.send_header("Content-Type","application/json"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
-            return super().do_POST()
-        def do_HEAD(self):
-            req_log.append(("HEAD", self.path))
-            return super().do_HEAD()
-        def log_message(self, *a): pass
+        pass
+
+    eh.install_harness_handler(H, html, csp, req_log=req_log)
+    eh.install_done_handler(H, done, req_log=req_log)
 
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
     panel.RUNTIME_PORT = srv.server_port
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_port}/harness.html"
-    proc = subprocess.Popen(chrome_args(30000, ["--window-size=1280,900", "--disable-gpu", url]), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
-        import time as _t
-        for _ in range(60):
-            if done:
-                break
-            _t.sleep(0.5)
+        eh.run_chrome(url, timeout_ms=30000, wait_s=30.0)
     finally:
-        try: proc.terminate()
-        except Exception: pass
-        try: proc.wait(timeout=3)
-        except Exception: pass
-        srv.shutdown(); router.shutdown()
+        srv.shutdown()
+        router.shutdown()
 
     assert done.get("ok") is True, (done, req_log[-30:])
     assert done["reportStatus"] == 200
@@ -141,7 +108,7 @@ window.addEventListener('load', async () => {
             probe = dict(panel.PanelHandler._LLM_PROBE_JOB)
         if probe.get("started_at") and not probe.get("running"):
             break
-        _t.sleep(0.25)
+        time.sleep(0.25)
     assert probe is not None
     assert probe.get("running") is False
     assert (probe.get("result") or {}).get("active") == "comboact"

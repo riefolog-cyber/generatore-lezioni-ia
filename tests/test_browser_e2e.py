@@ -8,7 +8,6 @@
 """
 import base64
 import functools
-import hashlib
 import html as _html
 import http.server
 import json
@@ -20,24 +19,16 @@ import threading
 import urllib.parse
 from pathlib import Path
 
-import pytest
-
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE / "src"))
 
 from tools.selftest import _find_chrome, chrome_args  # noqa: E402
+import e2e_harness as eh  # noqa: E402
 
 CHROME = _find_chrome()
 CI_BROWSER = os.environ.get("CI_BROWSER_REQUIRED") == "1"
-
-
-def _browser():
-    if not CHROME and CI_BROWSER:
-        pytest.fail("CI_BROWSER_REQUIRED=1 ma nessun Chrome/Edge trovato")
-    if not CHROME:
-        pytest.skip("Chrome/Edge non trovato")
-    return CHROME
+_browser = eh.browser_or_skip
 
 
 def _zip_lezione(tmp_path):
@@ -103,12 +94,8 @@ def test_e2e_import_zip_dal_pannello_nel_browser(tmp_path, monkeypatch):
     },100);
   });
 })();""" % json.dumps(b64)
-    harness_html = panel_ui.build_html().replace(
-        "</body>", "<script>" + script + "</script></body>")
-    hash_script = "sha256-" + base64.b64encode(
-        hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
-    harness_csp = panel_ui.PANEL_CSP.replace(
-        "script-src 'self' ", "script-src 'self' '" + hash_script + "' ", 1)
+    harness_html = eh.harness_html(panel_ui, script)
+    harness_csp = eh.harness_csp(panel_ui, script)
 
     class HarnessHandler(panel.PanelHandler):
         def do_GET(self):

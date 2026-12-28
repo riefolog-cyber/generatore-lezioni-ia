@@ -2297,6 +2297,8 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
+    from common import migrate_runtime_files
+    migrate_runtime_files()
 
     # dipendenze base: auto-install se mancanti (come AVVIA.bat)
     def have(m):

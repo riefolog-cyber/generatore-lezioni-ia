@@ -89,7 +89,7 @@ _check_modulo("youtube_transcript_api", "youtube-transcript-api",
 _ver_fw = _check_modulo("faster_whisper", "faster-whisper",
                         "Whisper locale (faster-whisper)")
 if not _ver_fw:
-    from whisper_cpp import MODEL_DIR, find_binary
+    from whisper_cpp import CACHE_DIR, MODEL_DIR, find_binary
     _bin = find_binary()
     if _bin:
         _modelli = sorted(p.stem.replace("ggml-", "")
@@ -102,11 +102,12 @@ if not _ver_fw:
         avviso("Whisper locale (faster-whisper oppure whisper.cpp)", False,
                "x64: pip install faster-whisper (su Python 3.15 usa whisper.cpp) | "
                "ARM: scarica "
-               "whisper-bin-win-cpu-arm64.zip in .whisper_cache\\whisper-cpp\\ "
+               "whisper-bin-win-cpu-arm64.zip in "
+               "%LOCALAPPDATA%\\GeneratoreLezioni\\whisper_cache\\whisper-cpp\\ "
                "(copia tutta la cartella Release: exe + DLL) — serve per MP3/M4A/WAV")
 
 cfg = load_config()
-avviso(f"Whisper: modello {cfg.get('whisper_model', 'base')}; cache in .whisper_cache/",
+avviso(f"Whisper: modello {cfg.get('whisper_model', 'base')}; cache in {CACHE_DIR}",
        cfg.get("whisper_model") in ("tiny", "base", "small"),
        "modello non valido: usa tiny, base o small")
 

@@ -26,6 +26,8 @@ def test_avvia_bat_punta_alle_nuove_cartelle():
 
 def test_ci_usa_i_nuovi_percorsi():
     ci = (BASE / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+    assert "python -m pytest tests/ -q" in ci
+    assert "Layout radice (solo AVVIA.bat e dotfile)" in ci
     assert "permissions:\n  contents: read" in ci
     assert "timeout-minutes: 30" in ci
     assert "-r config/requirements.txt -r config/requirements-extra.txt -r config/requirements-dev.txt" in ci
@@ -58,3 +60,48 @@ def test_log_e_stato_in_sottocartelle():
     for name in ("job_history.json", ".progress.json", ".player_update.json",
                  "lezione_in_classe.json", "panel_errors.log", "generazione.log"):
         assert not (BASE / name).exists(), name
+
+
+def test_cache_whisper_fuori_dal_progetto(monkeypatch, tmp_path):
+    """Binari e modelli Whisper non vivono piu' nella cartella del progetto."""
+    import whisper_cpp
+    import sources
+    from whisper_paths import whisper_cache_dir
+    assert not (BASE / ".whisper_cache").exists()
+    assert whisper_cpp.CACHE_DIR == sources._WHISPER_CACHE_DIR
+    monkeypatch.setenv("MINDSMITH_WHISPER_CACHE", str(tmp_path / "cache_utente"))
+    assert whisper_cache_dir() == tmp_path / "cache_utente"
+    monkeypatch.delenv("MINDSMITH_WHISPER_CACHE")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert whisper_cache_dir() == tmp_path / "GeneratoreLezioni" / "whisper_cache"
+
+
+def test_migrazione_file_runtime_legacy(tmp_path):
+    """I file di stato/log delle versioni precedenti confluiscono in logs/ e stato/."""
+    from common import migrate_runtime_files
+    (tmp_path / "generazione.log").write_text("vecchio", encoding="utf-8")
+    (tmp_path / "job_history.json").write_text("[]", encoding="utf-8")
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "generazione.log").write_text("nuovo", encoding="utf-8")
+    migrate_runtime_files(tmp_path)
+    assert (tmp_path / "logs" / "generazione.log").read_text(encoding="utf-8") == "nuovo"
+    assert not (tmp_path / "generazione.log").exists()
+    assert (tmp_path / "stato" / "job_history.json").read_text(encoding="utf-8") == "[]"
+    assert not (tmp_path / "job_history.json").exists()
+
+
+def test_setup_logging_scrive_in_logs_con_rotazione(tmp_path, monkeypatch):
+    """Il log di generazione ruota dentro logs/, non nella radice."""
+    import common
+    monkeypatch.setattr(common, "BASE", tmp_path)
+    log = common.setup_logging(name="test_layout_rot", max_bytes=1024, backup=1)
+    try:
+        for i in range(50):
+            log.info("riga %03d " % i + "x" * 80)
+        assert (tmp_path / "logs" / "generazione.log").is_file()
+        assert (tmp_path / "logs" / "generazione.log.1").is_file()
+        assert not (tmp_path / "generazione.log").exists()
+    finally:
+        for h in list(log.handlers):
+            h.close()
+            log.removeHandler(h)

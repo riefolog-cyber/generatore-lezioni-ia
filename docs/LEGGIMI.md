@@ -347,7 +347,9 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   Usa il modello Whisper `base` con accelerazione multi-core: la qualità
   resta invariata, ma su computer con 8 core la trascrizione è circa 7 volte
   più rapida. Il modello si cambia in **Impostazioni** (`tiny`, `base`, `small`).
-  La trascrizione viene salvata in `.whisper_cache/`: rigenerare lo stesso
+  La trascrizione viene salvata nella cache Whisper fuori dal progetto
+  (`%LOCALAPPDATA%\GeneratoreLezioni\whisper_cache`, o nella cartella
+  indicata da `MINDSMITH_WHISPER_CACHE`): rigenerare lo stesso
   file con lo stesso modello la riutilizza immediatamente. Durante il lavoro
   il pannello mostra percentuale e tempo residuo stimato e permette di
   annullare la trascrizione.

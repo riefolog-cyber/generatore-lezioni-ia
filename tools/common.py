@@ -12,6 +12,7 @@ import logging
 import re
 import logging.handlers
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -178,7 +179,38 @@ def load_config():
     return dict(cfg)
 
 
+LEGACY_LOGS = ("generazione.log", "panel_errors.log", "llm_audit.log",
+               "panel_req_debug.log", ".9router.log")
+LEGACY_STATO = ("_generated.json", ".generazione.lock", "llm_probe_history.json",
+                ".progress.json", ".player_update.json", "job_history.json",
+                "lezione_in_classe.json")
+
+
+def migrate_runtime_files(base=None):
+    """Sposta i file runtime delle versioni precedenti dalla radice a logs/
+    e stato/. Non sovrascrive file già presenti e ignora file in uso (es.
+    .9router.log con il processo 9router ancora aperto: verrà spostato al
+    riavvio successivo)."""
+    base = Path(base) if base else BASE
+    for folder, names in (("logs", LEGACY_LOGS), ("stato", LEGACY_STATO)):
+        for name in names:
+            src = base / name
+            dst = base / folder / name
+            if not src.is_file():
+                continue
+            try:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                if dst.exists():
+                    # la copia nuova e' gia' presente: elimina il vecchio duplicato
+                    src.unlink()
+                else:
+                    shutil.move(str(src), str(dst))
+            except OSError:
+                pass
+
+
 def setup_logging(name="lezioni", max_bytes=2 * 1024 * 1024, backup=3):
+    migrate_runtime_files()
     logs_dir = BASE / "logs"
     logfile = logs_dir / "generazione.log"
     logger = logging.getLogger(name)
