@@ -9,7 +9,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 PANEL_JS = (BASE / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
 PANEL_HTML = (BASE / "tools" / "panel_ui" / "index.html").read_text(encoding="utf-8")
@@ -105,7 +105,7 @@ def test_innerhtml_player_solo_svuotamenti_o_letterali():
 
 # --------------------------------------------------------------- hub + lock
 def test_hub_con_ricerca():
-    src = (BASE / "start_lesson.py").read_text(encoding="utf-8")
+    src = (BASE / "src" / "start_lesson.py").read_text(encoding="utf-8")
     corpo = src.split("def _hub_page():")[1].split("\ndef serve(")[0]
     assert 'id="hubq"' in corpo and "addEventListener('input'" in corpo
     css = (BASE / "tools" / "hub.css").read_text(encoding="utf-8")
@@ -113,7 +113,7 @@ def test_hub_con_ricerca():
 
 
 def test_lockfile_senza_edge_tts():
-    lock = (BASE / "requirements.lock").read_text(encoding="utf-8")
+    lock = (BASE / "config" / "requirements.lock").read_text(encoding="utf-8")
     assert not re.search(r"^edge-tts==", lock, flags=re.M)
     assert "python-docx==1.2.0" in lock and "pypdf==" in lock
     # e nel codice non c'e' nessun import rimpianto

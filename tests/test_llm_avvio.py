@@ -19,7 +19,7 @@ import export_zip
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 import new_lesson  # noqa: E402
 from common import DEFAULT_CONFIG, load_config  # noqa: E402

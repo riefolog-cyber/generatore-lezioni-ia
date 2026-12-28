@@ -21,7 +21,7 @@ PLAYER_CSS = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding=
 PLAYER_JS = (BASE / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
 HUB_CSS = (BASE / "tools" / "hub.css").read_text(encoding="utf-8")
 PANEL_CSS = (BASE / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
-START = (BASE / "start_lesson.py").read_text(encoding="utf-8")
+START = (BASE / "src" / "start_lesson.py").read_text(encoding="utf-8")
 
 
 def _senza_commenti(css):

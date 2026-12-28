@@ -11,7 +11,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 from common import validate_lesson  # noqa: E402
 from export_single import export_single  # noqa: E402

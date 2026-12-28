@@ -23,7 +23,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 
 def _porta_libera():
@@ -33,12 +33,14 @@ def _porta_libera():
 
 
 def _copia_minima(dst):
-    for p in BASE.glob("*.py"):
+    (dst / "src").mkdir(exist_ok=True)
+    for p in (BASE / "src").glob("*.py"):
         if p.name in ("app.py", "avvia.py", "check_env.py"):
             continue
-        shutil.copy2(p, dst / p.name)
-    shutil.copytree(BASE / "tools", dst / "tools",
-                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copy2(p, dst / "src" / p.name)
+    for cartella in ("tools", "config", "docs"):
+        shutil.copytree(BASE / cartella, dst / cartella,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
 
 def _attendi_http(port, timeout=25.0):
@@ -66,7 +68,7 @@ def test_avvio_pannello_senza_browser_e_csp(tmp_path):
     env["LEZIONI_NO_BROWSER"] = "1"
     env["LLM_URL"] = "http://192.0.2.1:9/v1"   # host non locale: niente 9router
     env.pop("LEZIONI_LAN", None)
-    proc = subprocess.Popen([sys.executable, "panel.py", "--port", str(port)],
+    proc = subprocess.Popen([sys.executable, "src/panel.py", "--port", str(port)],
                             cwd=str(tmp_path), env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:
@@ -94,7 +96,7 @@ def test_avvio_pannello_senza_browser_e_csp(tmp_path):
 
 def test_guardia_no_browser_negli_entrypoint():
     for nome in ("panel.py", "start_lesson.py"):
-        src = (BASE / nome).read_text(encoding="utf-8")
+        src = (BASE / "src" / nome).read_text(encoding="utf-8")
         assert 'os.environ.get("LEZIONI_NO_BROWSER") != "1"' in src, nome
 
 
@@ -102,6 +104,6 @@ def test_have_non_importa_le_librerie():
     """`have("docx")` usava __import__: eseguiva python-docx (~0,4 s) solo per
     sapere se c'e'. Ora usa find_spec (come _deps)."""
     for nome in ("panel.py", "avvia.py"):
-        src = (BASE / nome).read_text(encoding="utf-8")
+        src = (BASE / "src" / nome).read_text(encoding="utf-8")
         assert "__import__(m)" not in src and "__import__(module)" not in src, nome
         assert "find_spec" in src, nome

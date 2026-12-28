@@ -12,7 +12,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 
 def test_selftest_senza_chrome_avvisa_non_crasha(monkeypatch):
@@ -29,7 +29,7 @@ def test_selftest_senza_chrome_avvisa_non_crasha(monkeypatch):
 
 
 def test_history_clear_sotto_lock():
-    src = (BASE / "panel.py").read_text(encoding="utf-8")
+    src = (BASE / "src" / "panel.py").read_text(encoding="utf-8")
     blocco = src.split("def _history_clear")[1].split("\nclass ")[0]
     assert "with _HISTORY_LOCK:" in blocco
     assert "write_text_atomic(HISTORY_FILE" in blocco

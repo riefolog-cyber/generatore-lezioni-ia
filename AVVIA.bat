@@ -42,14 +42,14 @@ if not defined VENV_OK (
   )
   call .venv\Scripts\activate.bat
   python -m pip install --upgrade pip
-  python -m pip install -r requirements.txt -r requirements-extra.txt
+  python -m pip install -r config/requirements.txt -r config/requirements-extra.txt
 ) else (
   call .venv\Scripts\activate.bat
 )
 if /i "%~1"=="gui" (
-  python app.py
+  python src/app.py
 ) else (
-  python panel.py
+  python src/panel.py
 )
 echo.
 echo Finito. Premi un tasto per chiudere.

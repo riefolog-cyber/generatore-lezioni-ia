@@ -3,17 +3,17 @@
 nella cartella -> lezione interattiva completa.
 
 Uso:
-  python new_lesson.py watch                    # osserva la cartella e genera al volo
-  python new_lesson.py build <file.docx>        # genera da un singolo file
-  python new_lesson.py build <file.pdf|.txt|.md|.html>
-  python new_lesson.py build https://esempio.it/pagina
-  python new_lesson.py build https://www.youtube.com/watch?v=...
+  python src/new_lesson.py watch                    # osserva la cartella e genera al volo
+  python src/new_lesson.py build <file.docx>        # genera da un singolo file
+  python src/new_lesson.py build <file.pdf|.txt|.md|.html>
+  python src/new_lesson.py build https://esempio.it/pagina
+  python src/new_lesson.py build https://www.youtube.com/watch?v=...
   # Generazione completa: richiede un LLM funzionante (9router); senza si blocca.
-  python new_lesson.py build <file.docx> --no-cache  # salta la cache LLM (nuovi contenuti)
-  python new_lesson.py build <file.docx> --single  # SOLO file HTML unico (senza cartella)
-  python new_lesson.py build <file.docx> --single --keep-folder  # file unico + cartella
-  python new_lesson.py build --topic "<descrizione argomento>"  # da briefing, senza materiale
-  python new_lesson.py preview <file|URL>       # anteprima struttura (senza LLM)
+  python src/new_lesson.py build <file.docx> --no-cache  # salta la cache LLM (nuovi contenuti)
+  python src/new_lesson.py build <file.docx> --single  # SOLO file HTML unico (senza cartella)
+  python src/new_lesson.py build <file.docx> --single --keep-folder  # file unico + cartella
+  python src/new_lesson.py build --topic "<descrizione argomento>"  # da briefing, senza materiale
+  python src/new_lesson.py preview <file|URL>       # anteprima struttura (senza LLM)
 
 Flusso di build:
   1. estrae il contenuto dalla fonte (docx/pdf/txt/md/html/URL/YouTube)
@@ -48,7 +48,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
 # UTF-8 sul PRIMO import, non solo in main(): questo modulo viene importato
 # anche da panel.py e dai test, dove main() non passa. Senza, bastava una
@@ -3307,17 +3307,17 @@ def main():
             sys.exit(1)
     elif len(args) >= 1 and args[0] == "check":
         import runpy
-        runpy.run_path(str(BASE / "check_env.py"), run_name="__main__")
+        runpy.run_path(str(BASE / "src" / "check_env.py"), run_name="__main__")
     else:
         print(__doc__)
         print("Esempi:")
-        print("  python new_lesson.py watch")
-        print("  python new_lesson.py build 02_Regolamento_IA_Revisionato.docx")
-        print("  python new_lesson.py build https://it.wikipedia.org/wiki/Energia")
-        print("  python new_lesson.py build https://www.youtube.com/watch?v=VIDEO_ID")
-        print("  python new_lesson.py build --topic \"Il ciclo dell'acqua per ragazzi di 11 anni\"")
-        print("  python new_lesson.py preview 02_Regolamento_IA_Revisionato.docx")
-        print("  python new_lesson.py single <cartella_lesson>   # HTML unico, tutto incluso")
+        print("  python src/new_lesson.py watch")
+        print("  python src/new_lesson.py build 02_Regolamento_IA_Revisionato.docx")
+        print("  python src/new_lesson.py build https://it.wikipedia.org/wiki/Energia")
+        print("  python src/new_lesson.py build https://www.youtube.com/watch?v=VIDEO_ID")
+        print("  python src/new_lesson.py build --topic \"Il ciclo dell'acqua per ragazzi di 11 anni\"")
+        print("  python src/new_lesson.py preview 02_Regolamento_IA_Revisionato.docx")
+        print("  python src/new_lesson.py single <cartella_lesson>   # HTML unico, tutto incluso")
         sys.exit(1)
 
 

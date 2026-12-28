@@ -10,13 +10,9 @@ jobs:
           # allineato alla versione di sviluppo (3.15): suite verde anche su
           # 3.13; su 3.11 la suite passava ma il progetto girava su 3.12
           python-version: "3.15"
-      - run: pip install -r requirements.txt -r requirements-extra.txt -r requirements-dev.txt
+      - run: pip install -r config/requirements.txt -r config/requirements-extra.txt -r config/requirements-dev.txt
       - run: python -m pytest tests/ -q
-      - run: python check_env.py --allow-no-llm
-      - name: Test panel LLM (no probe)
-        env:
-          MINDSMITH_LLM_NO_PROBE: "1"
-        run: python -m pytest tests/test_llm_probe.py tests/test_panel_llm_endpoints.py -q
+      - run: python src/check_env.py --allow-no-llm
       - name: Test panel LLM (no probe)
         env:
           MINDSMITH_LLM_NO_PROBE: "1"
@@ -26,12 +22,12 @@ jobs:
         # crashano solo a runtime. Ne ha gia' scovati quattro (normalize_profilo
         # in preview, build_from_source in avvia.py, os in export_zip.py, e un
         # .format() con graffe non raddoppiate che moriva con KeyError).
-        run: python -m pyflakes new_lesson.py panel.py app.py avvia.py check_env.py start_lesson.py rigenera_player.py tools tests
+        run: python -m pyflakes src tools tests
       - name: lint (ruff, policy F)
         # Stessa policy di pyflakes (ruff.toml: select=F) per avere un solo segnale.
-        run: python -m ruff check .
+        run: python -m ruff check --config config/ruff.toml .
       - name: type-check graduale (mypy)
-        run: python -m mypy .
+        run: python -m mypy --config-file config/mypy.ini .
 
   browser:
     # I test di rendering (il foglio di stile che il browser applica davvero,
@@ -45,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
-      - run: pip install -r requirements.txt -r requirements-extra.txt -r requirements-dev.txt
+      - run: pip install -r config/requirements.txt -r config/requirements-extra.txt -r config/requirements-dev.txt
       - name: browser presente
         run: |
           $paths = @(

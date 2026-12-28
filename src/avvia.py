@@ -2,17 +2,17 @@
 """Avvio unico automatico: controlla ambiente -> installa dipendenze ->
 genera le lezioni mancanti dai .docx -> apre la lezione nel browser.
 
-Uso:  python avvia.py          (tutto in automatico)
-      python avvia.py gui      (apre la GUI invece del flusso automatico)
+Uso:  python src/avvia.py          (tutto in automatico)
+      python src/avvia.py gui      (apre la GUI invece del flusso automatico)
 """
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 
 def have(module):
@@ -63,9 +63,9 @@ def main():
     if not have("docx"):
         print("[1/4] Installo dipendenze mancanti (python-docx)…")
         subprocess.run([sys.executable, "-m", "pip", "install", "-r",
-                        str(BASE / "requirements.txt")], check=False)
+                        str(BASE / "config" / "config/requirements.txt")], check=False)
         if not have("docx"):
-            print(_c("31", "✗ python-docx ancora mancante. Esegui a mano: pip install -r requirements.txt"))
+            print(_c("31", "✗ python-docx ancora mancante. Esegui a mano: pip install -r config/requirements.txt"))
             sys.exit(1)
     print("[1/4] python-docx OK")
 
@@ -90,7 +90,7 @@ def main():
     if not docs:
         print("[3/4] Nessun file di materiale (.docx, .pdf, .txt, .md, .html): "
               "mettine uno in questa cartella e rilancia AVVIA. "
-              "Per un link (sito/YouTube) usa: python new_lesson.py build <URL>")
+              "Per un link (sito/YouTube) usa: python src/new_lesson.py build <URL>")
     else:
         for d in docs:
             out = BASE / f"{sanitize_stem(d.stem)}_lesson"

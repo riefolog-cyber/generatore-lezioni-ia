@@ -19,7 +19,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 BASE_CSS = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
 PANEL_JS = (BASE / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
@@ -45,13 +45,13 @@ def test_glossario_morto_rimosso_dal_pipeline():
     assert not hasattr(new_lesson, "build_glossary")
     assert not hasattr(new_lesson, "glossary_term_count")
     assert not hasattr(new_lesson, "_define_keyword")
-    src = (BASE / "new_lesson.py").read_text(encoding="utf-8")
+    src = (BASE / "src" / "new_lesson.py").read_text(encoding="utf-8")
     assert "def build_glossary" not in src
 
 
 # ------------------------------------------------------------------ socket
 def test_start_lesson_chiude_il_socket():
-    src = (BASE / "start_lesson.py").read_text(encoding="utf-8")
+    src = (BASE / "src" / "start_lesson.py").read_text(encoding="utf-8")
     assert "with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as _s:" in src
 
 

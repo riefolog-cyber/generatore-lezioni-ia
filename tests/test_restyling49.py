@@ -7,7 +7,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 PANEL_JS = (BASE / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
 
@@ -35,7 +35,7 @@ def test_rigenera_colori_solo_se_richiesti(tmp_path):
 
 
 def test_rigenera_docstring_senza_audio():
-    src = (BASE / "rigenera_player.py").read_text(encoding="utf-8")
+    src = (BASE / "src" / "rigenera_player.py").read_text(encoding="utf-8")
     assert "senza toccare audio" not in src.split('"""')[1]
 
 

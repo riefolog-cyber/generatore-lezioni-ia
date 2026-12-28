@@ -72,10 +72,10 @@ il **pannello di controllo** (pagina grafica), con cui puoi:
 10. **aprire** le lezioni generate (anche da tablet/telefono sulla stessa rete
     Wi-Fi: l'indirizzo LAN è mostrato nel pannello).
 
-AVVIA.bat gui` → vecchia GUI desktop (tkinter: anteprima, genera, esporta ZIP).
-`python avvia.py` → flusso automatico da terminale (senza pannello).
+`AVVIA.bat gui` → vecchia GUI desktop (tkinter: anteprima, genera, esporta ZIP).
+`python src/avvia.py` → flusso automatico da terminale (senza pannello).
 
-In alternativa al pannello, da terminale: `python new_lesson.py build <file|URL>`.
+In alternativa al pannello, da terminale: `python src/new_lesson.py build <file|URL>`.
 
 ## Fonti di partenza
 
@@ -88,22 +88,22 @@ La pipeline accetta qualsiasi di queste fonti (stessa struttura interna):
 - **Immagini**: `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif` (massimo 10 MB).
   La foto viene incorporata nella lezione e, con 9router attivo, il LLM la
   guarda con la visione e costruisce i contenuti su ciò che si vede
-  (oggetti, testi scritti, schemi); senza LLM resta una lezione ridotta con
-  la foto in evidenza. Vale anche da terminale:
-  `python new_lesson.py build foto.png`. Se la foto contiene testo
+  (oggetti, testi scritti, schemi); senza LLM la generazione si blocca con
+  errore esplicito. Vale anche da terminale:
+  `python src/new_lesson.py build foto.png`. Se la foto contiene testo
   (pagina scansionata, foto della lavagna) e **Tesseract** è installato,
   il testo viene letto con OCR e usato come materiale vero; si trova in
   automatico, oppure si indica con la variabile `TESSERACT_PATH`.
   Da terminale restano validi file locali e `watch`:
-  `python new_lesson.py build <file|URL>` (con `--durata= --livello=
+  `python src/new_lesson.py build <file|URL>` (con `--durata= --livello=
   --obiettivo=` per il profilo).
-- **Sito web**: `python new_lesson.py build https://esempio.it/pagina`
-- **Video YouTube**: `python new_lesson.py build https://www.youtube.com/watch?v=...`
+- **Sito web**: `python src/new_lesson.py build https://esempio.it/pagina`
+- **Video YouTube**: `python src/new_lesson.py build https://www.youtube.com/watch?v=...`
   (usa la trascrizione automatica via `youtube-transcript-api`; se manca o non
   è disponibile, ripiega su titolo + descrizione).
-- **Anteprima** veloce: `python new_lesson.py preview <file|URL>`.
+- **Anteprima** veloce: `python src/new_lesson.py preview <file|URL>`.
 
-Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extra.txt`.
+Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r config/requirements-extra.txt`.
 
 ## Cosa genera
 
@@ -171,7 +171,7 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
   di fabbrica del server.
 - **Self-test**: `python tools/selftest.py` verifica in un colpo solo file,
   dati, server e rendering headless (zero errori JS).
-- **File unico "HTML singolo"**: con `python new_lesson.py build <file> --single`
+- **File unico "HTML singolo"**: con `python src/new_lesson.py build <file> --single`
   (o la casella **"Genera come file HTML unico"** nel pannello) la build produce
   un solo `Nome_singola.html` auto-contenuto — CSS, script e dati incorporati —
   e rimuove la cartella: basta un doppio clic per aprirlo su
@@ -212,16 +212,18 @@ Dipendenze opzionali (PDF, YouTube e Whisper): `pip install -r requirements-extr
 ## Struttura
 
 ```
-AVVIA.bat            avvio unico (tutto automatico, o interfaccia con "gui")
-avvia.py             flusso automatico: dipendenze -> build mancanti -> serve
-panel.py             pannello di controllo web: upload materiale (solo upload,
-                      niente scansione cartella), profilo lezione,
-                      editor slide, genera da file/link, coda job, log live,
-                      apre le lezioni
-app.py               GUI: verifica, anteprima, genera, apri, esporta
+AVVIA.bat            unico file di lancio nella radice (tutto automatico, o
+                     "gui" per la vecchia GUI desktop)
+src/                 codice sorgente
+  avvia.py           flusso automatico: dipendenze -> build mancanti -> serve
+  panel.py           pannello di controllo web: upload materiale (solo upload,
+                     niente scansione cartella), profilo lezione,
+                     editor slide, genera da file/link, coda job, log live,
+                     apre le lezioni
+  app.py             GUI: verifica, anteprima, genera, apri, esporta
                      (tema scuro in livrea col pannello web)
-new_lesson.py        pipeline: watch | build | preview
-start_lesson.py      server locale con porta libera (8341-8350);
+  new_lesson.py      pipeline: watch | build | preview
+  start_lesson.py    server locale con porta libera (8341-8350);
                      senza argomenti serve la prima lezione, con più
                      lezioni apre l'indice per scegliere; serve solo i file
                      del player (non report.html, le copie *_singola.html
@@ -230,9 +232,32 @@ start_lesson.py      server locale con porta libera (8341-8350);
                      (altrimenti ascolta solo su 127.0.0.1). Con
                      LEZIONI_NO_BROWSER=1 non apre il browser all'avvio
                      (vale anche per il pannello: servizi, avvio automatico)
-check_env.py         controllo ambiente
-config.json          SOLO locale (non va su GitHub: puo' contenere chiave
-                     LLM e PIN). Per crearla: copia config.example.json
+  check_env.py       controllo ambiente
+  rigenera_player.py riscrive il player (grafica e script) delle lezioni già
+                     generate e riallinea gli HTML singoli (anche quelli
+                     rimasti senza cartella), senza toccare i contenuti.
+                     All'avvio di pannello/hub/GUI parte da solo se player o
+                     export sono cambiati (impronta in .player_update.json);
+                     a mano: pulsante «Aggiorna il player» o riga di comando.
+config/              configurazione e dipendenze
+  config.example.json  template della config locale
+  requirements.txt     python-docx (documenti .docx)
+  requirements.lock    versioni esatte testate (pip install -r config/requirements.lock)
+  requirements-extra.txt  pypdf (.pdf) e YouTube (trascrizioni video)
+  requirements-dev.txt    pytest, pyflakes, ruff, mypy (test e controlli CI)
+  mypy.ini, ruff.toml     configurazioni dei controlli statici
+docs/                LEGGIMI.md, GUIDA_RETE_CLASSE.md
+tools/               common, report_style (livrea dei report),
+                     player_template (player autogenerato),
+                     sources (fonti e Whisper), export_zip, export_single,
+                     class_report, selftest (QA), netdiag, qr, jobs,
+                     multipart, uploads, panel_ui, panel_settings,
+                     lesson_admin, http_safety
+tests/               suite pytest (unitaria, API e E2E browser)
+.github/workflows/   CI (test e rendering browser)
+
+config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
+                     LLM e PIN). Per crearla: copia config/config.example.json
                      e modifica la copia. Campi: llm_url, llm_model,
                      llm_api_key (opzionale), theme,
                      num_moduli_min/max, porta,
@@ -240,22 +265,6 @@ config.json          SOLO locale (non va su GitHub: puo' contenere chiave
                      llm_modo (due_fasi|unica),
                      llm_modelli_fallback, llm_max_tokens, llm_timeout,
                      llm_deadline, llm_parallel, llm_cache_attivita
-rigenera_player.py   riscrive il player (grafica e script) delle lezioni già
-                     generate e riallinea gli HTML singoli (anche quelli
-                     rimasti senza cartella), senza toccare i contenuti.
-                     All'avvio di pannello/hub/GUI parte da solo se player o
-                     export sono cambiati (impronta in .player_update.json);
-                     a mano: pulsante «Aggiorna il player» o riga di comando.
-requirements.txt     python-docx (documenti .docx)
-requirements.lock    versioni esatte testate (pip install -r requirements.lock)
-requirements-extra.txt  pypdf (.pdf) e YouTube (trascrizioni video)
-requirements-dev.txt    pytest, pyflakes, ruff, mypy (test e controlli CI)
-tools/               common, report_style (livrea dei report),
-                     player_template (player autogenerato),
-                     sources (fonti e Whisper), export_zip, export_single,
-                     class_report, selftest (QA), netdiag, qr, jobs,
-                     multipart, uploads, panel_ui, panel_settings,
-                     lesson_admin, http_safety
 ```
 
 ## Note
@@ -286,7 +295,7 @@ tools/               common, report_style (livrea dei report),
   rifare la chiamata LLM (risparmio di minuti). Con `--no-cache` si forza una
   nuova strutturazione. Autolimitata a 200 voci (le più vecchie vengono rimosse).
 - Log in `generazione.log`, errori API del pannello in `panel_errors.log`.
-  Rigenera con `python new_lesson.py build file.docx --force`.
+  Rigenera con `python src/new_lesson.py build file.docx --force`.
 - **Codice modulare**: `panel.py` contiene logica HTTP e compatibilità API;
   interfaccia, coda/job, upload, impostazioni e rete vivono in moduli
   `tools/` separati e testati.
@@ -324,10 +333,10 @@ tools/               common, report_style (livrea dei report),
 - L'export ZIP (`tools/export_zip.py`) ora include `start_lesson.bat` +
   `avvia_qui.py` funzionanti: il destinatario estrae, fa doppio clic sul .bat
   (o apre `index.html`) e la lezione parte senza installare nulla.
-- Anteprima veloce: `python new_lesson.py preview file.docx`.
+- Anteprima veloce: `python src/new_lesson.py preview file.docx`.
 - Rigenerare solo la grafica (dopo un cambio di tema in config.json):
-  `python rigenera_player.py`, oppure «Aggiorna il player» nel pannello.
-- File HTML unico senza cartella: `python new_lesson.py build file.docx --single`.
+  `python src/rigenera_player.py`, oppure «Aggiorna il player» nel pannello.
+- File HTML unico senza cartella: `python src/new_lesson.py build file.docx --single`.
 - **Trascrizione audio con Whisper**: carica un `.mp3`, `.m4a` o `.wav`,
   spunta l'opzione nel pannello e premi «Carica e genera». La trascrizione avviene
   localmente; il testo ottenuto crea la lezione con il flusso normale.

@@ -13,14 +13,14 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 PLAYER_CSS = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
 PANEL_CSS = (BASE / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
 HUB_CSS = (BASE / "tools" / "hub.css").read_text(encoding="utf-8")
 REPORT_CSS = (BASE / "tools" / "report_style.py").read_text(encoding="utf-8")
 PLAYER_JS = (BASE / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
-LEGGIMI = (BASE / "LEGGIMI.md").read_text(encoding="utf-8")
+LEGGIMI = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
 
 MARK = "restyling 91 — Velluto"
 
@@ -91,7 +91,7 @@ def test_upload_rifiuta_cartelle_e_collegamenti(tmp_path):
 
 
 def test_stamp_rigenera_atomico():
-    src = (BASE / "rigenera_player.py").read_text(encoding="utf-8")
+    src = (BASE / "src" / "rigenera_player.py").read_text(encoding="utf-8")
     assert "refresh_report, write_text_atomic" in src
     assert "write_text_atomic(\n            base / _STAMP_NAME," in src
     assert "(base / _STAMP_NAME).write_text(" not in src

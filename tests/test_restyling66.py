@@ -14,12 +14,12 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 PLAYER_CSS = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
 PANEL_CSS = (BASE / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
 HUB_CSS = (BASE / "tools" / "hub.css").read_text(encoding="utf-8")
-LEGGIMI = (BASE / "LEGGIMI.md").read_text(encoding="utf-8")
+LEGGIMI = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
 
 
 def test_ripiego_focus_visible_player():

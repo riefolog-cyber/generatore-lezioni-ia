@@ -6,7 +6,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 import new_lesson
 from new_lesson import (build_final_exam, build_slides,
@@ -566,7 +566,7 @@ def test_restyling_copertina_player_griglia_pannello_e_drop_finestra():
     assert "#slide .quiz" in css and ".st.now .stico" in css
     assert "#lessons{display:grid" in pcss
     assert "wldrag" in pjs and "addEventListener('drop'" in pjs
-    assert "Tesseract" in (root / "check_env.py").read_text(encoding="utf-8")
+    assert "Tesseract" in (root / "src" / "check_env.py").read_text(encoding="utf-8")
 
 
 def test_player_titoli_gradiente_palco_e_dock():

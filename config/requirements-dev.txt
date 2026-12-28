@@ -1,5 +1,5 @@
 # Dipendenze di sviluppo (test unitari)
-#   pip install -r requirements-dev.txt
+#   pip install -r config/requirements-dev.txt
 pytest>=8.0.0,<10
 # Lint statico: nomi indefiniti, import inutilizzati, variabili scartate.
 # Non e' un vezzo estetico: ha gia' trovato quattro bug che crashavano a

@@ -15,7 +15,7 @@ fix (es. compatibilita' iPhone): vengono ricostruiti con il template attuale.
 
 Usato dal pannello ("Aggiorna il player di tutte le lezioni"), all'avvio
 dell'app (ensure_updated, solo se il player/export e' cambiato) e dalla linea
-di comando:  python rigenera_player.py
+di comando:  python src/rigenera_player.py
 """
 from __future__ import annotations
 
@@ -26,9 +26,9 @@ import sys
 import time
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 from common import lesson_titolo, load_config, refresh_report, write_text_atomic  # noqa: E402
 from player_template import bust_cache, player_version, write_player  # noqa: E402

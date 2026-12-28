@@ -20,12 +20,12 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 PLAYER_JS = (BASE / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
-APP_SRC = (BASE / "app.py").read_text(encoding="utf-8")
+APP_SRC = (BASE / "src" / "app.py").read_text(encoding="utf-8")
 ZIP_SRC = (BASE / "tools" / "export_zip.py").read_text(encoding="utf-8")
-LEGGIMI = (BASE / "LEGGIMI.md").read_text(encoding="utf-8")
+LEGGIMI = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
 
 
 def test_stampe_del_player_in_livrea():

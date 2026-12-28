@@ -19,7 +19,7 @@ import tkinter as tk
 from tkinter import Tk, Button, Listbox, Text, Label, END, SINGLE, Checkbutton, BooleanVar
 from tkinter import filedialog, messagebox
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 
 # livrea Inchiostro (giro 79): stessi colori del pannello web, senza ombre
 # ne' angoli tondi; i bottoni sono piatti e "Genera" e' quello d'accento.
@@ -62,7 +62,7 @@ class App:
         self.root = root
         self.running = False
         self.actions = {}          # nome -> bottone (per abilitarli/disabilitarli)
-        root.title("Simulatore Mindsmith — GUI classica (usa il pannello web: python panel.py)")
+        root.title("Simulatore Mindsmith — GUI classica (usa il pannello web: python src/panel.py)")
         root.geometry("780x640")
         root.minsize(640, 480)
         # stessa livrea del pannello web (dark navy + accento rosa/arancio):
@@ -88,7 +88,7 @@ class App:
         head.pack(fill="x", padx=10, pady=(10, 6))
         Label(head, text="Generatore lezioni", font=FONT_DISPLAY, bg=BG,
               fg=INK).pack(anchor="w")
-        Label(head, text="GUI classica · il pannello web (python panel.py) ha più funzioni",
+        Label(head, text="GUI classica · il pannello web (python src/panel.py) ha più funzioni",
               font=FONT_UI, bg=BG, fg=INK2).pack(anchor="w")
 
         Label(root, text="1. Documento Word (.docx)", font=FONT_HEAD, bg=BG,
@@ -126,7 +126,7 @@ class App:
         self._build_bar()
 
         self.refresh()
-        self.put("NOTA: GUI classica — il pannello web (python panel.py) ha più funzioni "
+        self.put("NOTA: GUI classica — il pannello web (python src/panel.py) ha più funzioni "
                  "(profilo, linguette, editor, HTML unico e trascrizione Whisper).\n")
         self.put("Pronto. 1) Verifica ambiente  2) Anteprima  3) Genera  4) Apri lezione.\n")
 
@@ -215,7 +215,7 @@ class App:
 
     # ------------------------------------------------------------ azioni
     def do_check(self):
-        self.run([sys.executable, "check_env.py"])
+        self.run([sys.executable, str(BASE / "src" / "check_env.py")])
 
     def do_preview(self):
         f = self.selected(self.lb_docx)
@@ -223,14 +223,14 @@ class App:
             messagebox.showinfo("Anteprima",
                                 "Seleziona prima un file .docx (o trascinalo nella cartella e premi Aggiorna).")
             return
-        self.run([sys.executable, "new_lesson.py", "preview", f])
+        self.run([sys.executable, str(BASE / "src" / "new_lesson.py"), "preview", f])
 
     def do_build(self):
         f = self.selected(self.lb_docx)
         if not f:
             messagebox.showinfo("Genera", "Seleziona prima un file .docx.")
             return
-        cmd = [sys.executable, "new_lesson.py", "build", f]
+        cmd = [sys.executable, str(BASE / "src" / "new_lesson.py"), "build", f]
         if self.force.get():
             cmd.append("--force")
         if messagebox.askyesno("Genera", f"Genero la lezione da {f}? Può durare diversi minuti."):
@@ -244,14 +244,14 @@ class App:
             return
         if messagebox.askyesno("Genera da link",
                                f"Genero la lezione da:\n{u}\n\nPuò durare diversi minuti."):
-            self.run([sys.executable, "new_lesson.py", "build", u])
+            self.run([sys.executable, str(BASE / "src" / "new_lesson.py"), "build", u])
 
     def do_open(self):
         l = self.selected(self.lb_lessons)
         if not l:
             messagebox.showinfo("Apri", "Seleziona prima una lezione.")
             return
-        self.run([sys.executable, "start_lesson.py", l])
+        self.run([sys.executable, str(BASE / "src" / "start_lesson.py"), l])
 
     def do_export(self):
         l = self.selected(self.lb_lessons)

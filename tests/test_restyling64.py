@@ -26,7 +26,7 @@ import pytest
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 DATA_BASE = {
     "titolo": "Prova",
@@ -134,7 +134,7 @@ def test_save_lesson_riallinea_player_e_singole(tmp_path):
 
 def test_entrypoint_chiamano_aggiornamento_automatico():
     for nome in ("panel.py", "start_lesson.py", "app.py"):
-        src = (BASE / nome).read_text(encoding="utf-8")
+        src = (BASE / "src" / nome).read_text(encoding="utf-8")
         assert "rigenera_player.ensure_updated" in src, nome
 
 

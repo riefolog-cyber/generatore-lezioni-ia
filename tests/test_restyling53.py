@@ -20,7 +20,7 @@ import pytest
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 
 def test_gzip_cache_riusa_e_si_invalida_col_file(tmp_path):
@@ -77,7 +77,7 @@ def test_csp_e_permessi_su_ogni_risposta():
 
 
 def test_lan_solo_su_richiesta_esplicita():
-    src = (BASE / "start_lesson.py").read_text(encoding="utf-8")
+    src = (BASE / "src" / "start_lesson.py").read_text(encoding="utf-8")
     corpo = src.split("def serve(")[1]
     assert 'host = "0.0.0.0" if os.environ.get("LEZIONI_LAN") == "1" else "127.0.0.1"' in corpo
     assert "find_port(host=host)" in corpo

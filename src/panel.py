@@ -23,8 +23,8 @@ Sicurezza (vedi tools/http_safety.py):
     il controllo di loopback);
   - i file del progetto (config.json, sorgenti, .git…) non vengono mai serviti.
 
-Uso:  python panel.py        (avvia il pannello e apre il browser)
-      python panel.py --port 9000
+Uso:  python src/panel.py        (avvia il pannello e apre il browser)
+      python src/panel.py --port 9000
 """
 import functools
 import gzip
@@ -48,9 +48,10 @@ import webbrowser
 import zipfile
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parent
-sys.path.insert(0, str(BASE / "tools"))
+BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "tools"))
+sys.path.insert(0, str(BASE / "src"))
 
 from common import load_config, write_text_atomic  # noqa: E402
 from http_safety import (  # noqa: E402
@@ -75,7 +76,7 @@ RUNTIME_PORT = DEFAULT_PORT  # valore reale, utile se find_port sceglie 8342 ecc
 # della pipeline cambia dopo l'avvio, il codice caricato è "stantio": /api/state
 # lo segnala e l'interfaccia mostra l'avviso di riavvio, così una generazione
 # non parte mai silenziosamente con il codice vecchio.
-_PIPELINE_FILES = ("new_lesson.py", Path("tools") / "sources.py",
+_PIPELINE_FILES = ("src/new_lesson.py", Path("tools") / "sources.py",
                    Path("tools") / "common.py", Path("tools") / "player_template.py")
 
 
@@ -954,7 +955,7 @@ class PanelHandler(_RangeHandler):
                 import subprocess, sys as _sys
                 timeout_s = int(CONFIG.get("diag_check_timeout", 20))
                 timeout_s = max(5, min(timeout_s, 60))
-                r = subprocess.run([_sys.executable, str(BASE / "check_env.py"), "--allow-no-llm"],
+                r = subprocess.run([_sys.executable, str(BASE / "src" / "check_env.py"), "--allow-no-llm"],
                                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout_s, cwd=str(BASE))
                 out["check_env"] = {"exit_code": r.returncode, "output_tail": redact_sensitive_text((r.stdout or "")[-1200:])[-1600:]}
             except Exception as e:  # noqa: BLE001
@@ -1386,7 +1387,7 @@ class PanelHandler(_RangeHandler):
         # check_env
         check = {"exit_code": None, "output": None}
         try:
-            r = subprocess.run([sys.executable, str(BASE / "check_env.py")],
+            r = subprocess.run([sys.executable, str(BASE / "src" / "check_env.py")],
                                capture_output=True, text=True, encoding="utf-8",
                                errors="replace", timeout=60, cwd=str(BASE))
             check = {"exit_code": r.returncode, "output": _redact((r.stdout or "")[-8000:])}
@@ -2304,7 +2305,7 @@ def main():
     if not have("docx"):
         print("Installo le dipendenze mancanti (python-docx)…")
         subprocess.run([sys.executable, "-m", "pip", "install", "-r",
-                        str(BASE / "requirements.txt")], check=False)
+                        str(BASE / "config" / "requirements.txt")], check=False)
 
     port = DEFAULT_PORT
     argv = sys.argv[1:]

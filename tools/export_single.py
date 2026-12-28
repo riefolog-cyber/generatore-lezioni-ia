@@ -18,7 +18,7 @@ il player sostituisce il ripiego al primo render (box.innerHTML = '').
 
 Uso:
   python tools/export_single.py <cartella_lesson> [--out file.html]
-  python new_lesson.py single <cartella_lesson>
+  python src/new_lesson.py single <cartella_lesson>
 
 Nota: il file cresce con la lezione (testo di tutte le slide piu' eventuali
 immagini incorporate in data-URI, ~4/3 della dimensione in base64).

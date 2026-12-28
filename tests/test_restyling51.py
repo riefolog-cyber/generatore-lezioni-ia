@@ -8,7 +8,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 PANEL_JS = (BASE / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
 
@@ -30,7 +30,7 @@ def test_beforeunload_solo_quando_busy():
 
 
 def test_watch_banner_a_colori_su_tty():
-    src = (BASE / "new_lesson.py").read_text(encoding="utf-8")
+    src = (BASE / "src" / "new_lesson.py").read_text(encoding="utf-8")
     corpo = src.split("def watch():")[1].split("\ndef ")[0]
     assert "isatty()" in corpo and "NO_COLOR" in corpo
     assert '_c("1;35"' in corpo

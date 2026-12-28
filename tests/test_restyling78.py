@@ -17,13 +17,13 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 PLAYER_CSS = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
 PANEL_CSS = (BASE / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
 PANEL_HTML = (BASE / "tools" / "panel_ui" / "index.html").read_text(encoding="utf-8")
 HUB_CSS = (BASE / "tools" / "hub.css").read_text(encoding="utf-8")
-START = (BASE / "start_lesson.py").read_text(encoding="utf-8")
+START = (BASE / "src" / "start_lesson.py").read_text(encoding="utf-8")
 MARK = "restyling 78 — Inchiostro, finiture"
 MARK_HUB = "restyling 78 — Inchiostro, finiture"
 

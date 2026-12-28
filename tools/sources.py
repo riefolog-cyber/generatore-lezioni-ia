@@ -584,7 +584,7 @@ def extract_pdf(path):
         from pypdf import PdfReader
     except Exception:
         raise ValueError("Leggere i PDF richiede pypdf: "
-                         "pip install -r requirements-extra.txt")
+                         "pip install -r config/requirements-extra.txt")
     reader = PdfReader(str(path))
     pages = []
     # tetto alle pagine: un PDF da 1000 pagine teneva in memoria l'elenco

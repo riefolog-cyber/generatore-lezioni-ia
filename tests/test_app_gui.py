@@ -16,7 +16,7 @@ import pytest
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 
 def _tk_disp():
@@ -90,7 +90,7 @@ def test_do_check_costruisce_il_comando_check_env(monkeypatch):
     lanciati = []
     monkeypatch.setattr(istanza, "run", lambda cmd: lanciati.append(cmd))
     istanza.do_check()
-    assert lanciati[0][1:] == ["check_env.py"]
+    assert lanciati[0][1:] == [str(BASE / "src" / "check_env.py")]
 
 
 def test_do_preview_senza_file_non_lancia_nulla(monkeypatch):
@@ -112,7 +112,7 @@ def test_do_build_con_force_aggiunge_flag(monkeypatch):
     istanza.lb_docx = _lb("materiale.docx")
     istanza.force = type("V", (), {"get": lambda s: True})()
     istanza.do_build()
-    assert lanciati[0][1:3] == ["new_lesson.py", "build"]
+    assert lanciati[0][1:3] == [str(BASE / "src" / "new_lesson.py"), "build"]
     assert "--force" in lanciati[0]
 
 
@@ -134,7 +134,7 @@ def test_do_open_e_do_export_usa_la_lezione_selezionata(monkeypatch):
     istanza.lb_lessons = _lb("Prova_lesson")
     istanza.do_open()
     istanza.do_export()
-    assert lanciati[0][1:3] == ["start_lesson.py", "Prova_lesson"]
+    assert lanciati[0][1:3] == [str(BASE / "src" / "start_lesson.py"), "Prova_lesson"]
     assert lanciati[1][1:3] == ["tools/export_zip.py", "Prova_lesson"]
 
 

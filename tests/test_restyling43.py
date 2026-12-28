@@ -8,7 +8,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 PLAYER_JS = (BASE / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
 PANEL_JS = (BASE / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
@@ -55,7 +55,7 @@ def test_picker_con_tessera_lettera():
 def test_favicon_pannello_e_hub():
     html = (BASE / "tools" / "panel_ui" / "index.html").read_text(encoding="utf-8")
     assert 'rel="icon"' in html
-    src = (BASE / "start_lesson.py").read_text(encoding="utf-8")
+    src = (BASE / "src" / "start_lesson.py").read_text(encoding="utf-8")
     assert 'rel=\\"icon\\"' in src or 'rel="icon"' in src
 
 
@@ -68,4 +68,4 @@ def test_selftest_colori_e_niente_audio_stantio():
 
 
 def test_gui_dimensioni_minime():
-    assert "root.minsize(640, 480)" in (BASE / "app.py").read_text(encoding="utf-8")
+    assert "root.minsize(640, 480)" in (BASE / "src" / "app.py").read_text(encoding="utf-8")

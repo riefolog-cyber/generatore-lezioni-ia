@@ -8,7 +8,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 PLAYER_JS = (BASE / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
 PLAYER_CSS = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
@@ -30,13 +30,13 @@ def test_scroll_rispetta_reduced_motion():
 
 
 def test_hub_messaggio_a_filtro_vuoto():
-    src = (BASE / "start_lesson.py").read_text(encoding="utf-8")
+    src = (BASE / "src" / "start_lesson.py").read_text(encoding="utf-8")
     corpo = src.split("def _hub_page():")[1].split("\ndef serve(")[0]
     assert "hubnone" in corpo
     assert "Nessuna lezione trovata" in corpo
 
 
 def test_banner_serve_colorati_su_tty():
-    src = (BASE / "start_lesson.py").read_text(encoding="utf-8")
+    src = (BASE / "src" / "start_lesson.py").read_text(encoding="utf-8")
     assert '_c("1;35"' in src
     assert "isatty()" in src and "NO_COLOR" in src

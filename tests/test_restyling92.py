@@ -16,11 +16,11 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 PANEL_JS = (BASE / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
 WHISPER_SRC = (BASE / "tools" / "whisper_cpp.py").read_text(encoding="utf-8")
-LEGGIMI = (BASE / "LEGGIMI.md").read_text(encoding="utf-8")
+LEGGIMI = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
 
 
 class _RispostaFinta:

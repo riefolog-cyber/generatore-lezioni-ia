@@ -13,7 +13,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 
 def _server(tmp_path):
@@ -69,7 +69,7 @@ def test_pagina_errore_escapa_il_motivo():
 
 
 def test_check_env_senza_colori_in_pipe():
-    r = subprocess.run([sys.executable, str(BASE / "check_env.py")],
+    r = subprocess.run([sys.executable, str(BASE / "src" / "check_env.py")],
                        capture_output=True, text=True, encoding="utf-8",
                        errors="replace", timeout=60, cwd=str(BASE))
     assert "\x1b[" not in r.stdout
@@ -81,7 +81,7 @@ def test_check_env_senza_colori_in_pipe():
 
 def test_colori_cli_solo_su_tty():
     for nome in ("check_env.py", "avvia.py"):
-        src = (BASE / nome).read_text(encoding="utf-8")
+        src = (BASE / "src" / nome).read_text(encoding="utf-8")
         assert "isatty()" in src and "NO_COLOR" in src, nome
 
 

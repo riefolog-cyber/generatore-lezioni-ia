@@ -16,7 +16,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 PLAYER_CSS = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
 PLAYER_JS = (BASE / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
@@ -24,7 +24,7 @@ PANEL_CSS = (BASE / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-
 PANEL_HTML = (BASE / "tools" / "panel_ui" / "index.html").read_text(encoding="utf-8")
 PANEL_JS = (BASE / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
 HUB_CSS = (BASE / "tools" / "hub.css").read_text(encoding="utf-8")
-START = (BASE / "start_lesson.py").read_text(encoding="utf-8")
+START = (BASE / "src" / "start_lesson.py").read_text(encoding="utf-8")
 TEMPLATE = (BASE / "tools" / "player_template.py").read_text(encoding="utf-8")
 MARK = "restyling 69 — Faro"
 

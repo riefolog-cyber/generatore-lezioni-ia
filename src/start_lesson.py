@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """Server locale per le lezioni: prova le porte 8341-8350, apre il browser.
 Uso:
-  python start_lesson.py [cartella_lezione]
-  python start_lesson.py --list   (elenca le lezioni *_lesson)
+  python src/start_lesson.py [cartella_lezione]
+  python src/start_lesson.py --list   (elenca le lezioni *_lesson)
 """
 import base64
 import functools
@@ -24,7 +24,7 @@ import webbrowser
 from collections import OrderedDict
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 
 
 def _c(code, s):
@@ -629,7 +629,7 @@ class _PlayerHandler(_RangeHandler):
             super().do_HEAD()
 
 
-_HUB_CSS_FILE = Path(__file__).resolve().parent / "tools" / "hub.css"
+_HUB_CSS_FILE = Path(__file__).resolve().parent.parent / "tools" / "hub.css"
 
 
 # Motivi italiani per i codici che lo stdlib segnala da solo (file mancante,

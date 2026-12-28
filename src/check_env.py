@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Controllo ambiente prima di generare/avviare lezioni.
-Uso: python check_env.py  (exit 0 = pronto, 1 = manca qualcosa di grave)
+Uso: python src/check_env.py  (exit 0 = pronto, 1 = manca qualcosa di grave)
 
 Bloccanti (senza questi non si parte):  Python >= 3.10, python-docx,
 9router (LLM funzionante per le lezioni complete).
@@ -13,7 +13,7 @@ import shutil
 import sys
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
@@ -75,13 +75,13 @@ def _check_modulo(modulo, distribuzione, label, bloccante_=False, hint=""):
     return ver
 
 _check_modulo("docx", "python-docx", "python-docx installato (lettura .docx)",
-              bloccante_=True, hint="pip install -r requirements.txt")
+              bloccante_=True, hint="pip install -r config/requirements.txt")
 _check_modulo("pypdf", "pypdf", "pypdf (materiale PDF)",
-              hint="pip install -r requirements-extra.txt — senza, i .pdf non sono "
+              hint="pip install -r config/requirements-extra.txt — senza, i .pdf non sono "
               "leggibili come materiale di partenza")
 _check_modulo("youtube_transcript_api", "youtube-transcript-api",
               "youtube-transcript-api (trascrizioni YouTube)",
-              hint="pip install -r requirements-extra.txt — senza, i video YouTube "
+              hint="pip install -r config/requirements-extra.txt — senza, i video YouTube "
               "usano solo titolo e descrizione")
 # Motore di trascrizione audio: faster-whisper su x64, whisper.cpp su ARM.
 # Su ARM faster-whisper non e installabile (CTranslate2 non pubblica wheel
