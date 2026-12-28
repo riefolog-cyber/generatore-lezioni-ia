@@ -329,7 +329,7 @@ def probe_llm_candidates(force=True):
     for m in cand:
         present = (not available) or (m in available)
         if not present:
-            results.append({"model": m, "ok": False, "ms": 0, "reply": "", "error": "non presente in /v1/models"})
+            results.append({"model": m, "ok": False, "ms": 0, "reply": "", "error": "non presente in /v1/models", "category": "model_missing"})
             continue
         ok, detail = probe_llm_model_detail(m)
         results.append(detail)
