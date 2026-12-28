@@ -90,6 +90,24 @@ def test_migrazione_file_runtime_legacy(tmp_path):
     assert not (tmp_path / "job_history.json").exists()
 
 
+def test_migrazione_ignora_file_bloccato(tmp_path, monkeypatch):
+    """Un file in uso (es. .9router.log) non fa fallire l'avvio."""
+    import common
+    (tmp_path / ".9router.log").write_text("in uso", encoding="utf-8")
+    (tmp_path / "job_history.json").write_text("[]", encoding="utf-8")
+    real_move = common.shutil.move
+
+    def fake_move(src, dst):
+        if Path(src).name == ".9router.log":
+            raise OSError("file in uso")
+        return real_move(src, dst)
+
+    monkeypatch.setattr(common.shutil, "move", fake_move)
+    common.migrate_runtime_files(tmp_path)
+    assert (tmp_path / ".9router.log").read_text(encoding="utf-8") == "in uso"
+    assert (tmp_path / "stato" / "job_history.json").read_text(encoding="utf-8") == "[]"
+
+
 def test_setup_logging_scrive_in_logs_con_rotazione(tmp_path, monkeypatch):
     """Il log di generazione ruota dentro logs/, non nella radice."""
     import common

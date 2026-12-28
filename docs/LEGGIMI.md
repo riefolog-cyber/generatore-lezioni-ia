@@ -300,6 +300,18 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   nuova strutturazione. Autolimitata a 200 voci (le più vecchie vengono rimosse).
 - Log in `logs/generazione.log`, errori API del pannello in `logs/panel_errors.log`.
   Rigenera con `python src/new_lesson.py build file.docx --force`.
+- **Migrazione automatica**: all'avvio del pannello o della pipeline i file di
+  stato/log delle versioni precedenti rimasti nella radice (`generazione.log`,
+  `.progress.json`, `job_history.json`, `.player_update.json`, ...) vengono
+  spostati in `logs/` e `stato/` senza sovrascrivere i file già presenti; un
+  file in uso (es. `.9router.log` mentre 9router è attivo) viene spostato al
+  riavvio successivo.
+- **Cache Whisper fuori dal progetto**: binari `whisper.cpp` e modelli GGML
+  stanno in `%LOCALAPPDATA%\GeneratoreLezioni\whisper_cache` (su altri sistemi
+  `~/.cache/generatore-lezioni/whisper_cache`); per scegliere un'altra cartella
+  imposta la variabile d'ambiente `MINDSMITH_WHISPER_CACHE` prima di avviare il
+  programma. Così la cartella del progetto resta pulita e i file pesanti non
+  finiscono in copie o sincronizzazioni.
 - **Codice modulare**: `panel.py` contiene logica HTTP e compatibilità API;
   interfaccia, coda/job, upload, impostazioni e rete vivono in moduli
   `tools/` separati e testati.

@@ -26,12 +26,12 @@ def test_panel_llm_badges(monkeypatch, tmp_path):
     script = r"""
 window.addEventListener('load', async () => {
   try {
-    document.getElementById('btnLlmProbe').click();
-    await new Promise(r=>setTimeout(r, 1500));
+    _click('btnLlmProbe');
+    await _wait(1500);
     const out = document.getElementById('llmProbeOut');
     const html = out ? out.innerHTML : '';
-    fetch('/__done', {method:'POST', body: JSON.stringify({htmlHasBadge: html.includes('badge'), timeout: html.includes('timeout'), auth: html.includes('auth'), model_missing: html.includes('modello assente') || html.includes('model_missing'), router_down: html.includes('router down') || html.includes('router_down')})});
-  } catch(e) { fetch('/__done', {method:'POST', body: JSON.stringify({error:String(e)})}); }
+    await _done({htmlHasBadge: html.includes('badge'), timeout: html.includes('timeout'), auth: html.includes('auth'), model_missing: html.includes('modello assente') || html.includes('model_missing'), router_down: html.includes('router down') || html.includes('router_down')});
+  } catch(e) { await _done({error: String(e)}); }
 });
 """
     html = eh.harness_html(panel_ui, script)

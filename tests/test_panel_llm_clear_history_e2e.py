@@ -21,14 +21,13 @@ def test_panel_llm_clear_history_click(monkeypatch, tmp_path):
     script = r"""
 window.addEventListener('load', async () => {
   try {
-    await new Promise(r=>setTimeout(r, 800));
-    document.getElementById('btnLlmClearHistory').click();
-    await new Promise(r=>setTimeout(r, 1000));
-    const r = await fetch('/api/llm_status');
-    const s = await r.json();
+    await _wait(800);
+    _click('btnLlmClearHistory');
+    await _wait(1000);
+    const s = await (await fetch('/api/llm_status')).json();
     const hist = (s.metrics && s.metrics.history) ? s.metrics.history : [];
-    fetch('/__done', {method:'POST', body: JSON.stringify({historyLen: hist.length})});
-  } catch(e) { fetch('/__done', {method:'POST', body: JSON.stringify({error:String(e)})}); }
+    await _done({historyLen: hist.length});
+  } catch(e) { await _done({error: String(e)}); }
 });
 """
     html = eh.harness_html(panel_ui, script)

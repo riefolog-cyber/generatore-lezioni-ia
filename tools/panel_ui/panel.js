@@ -982,6 +982,12 @@ document.addEventListener('keydown', e => {
   }
 });
 $('#btnLan').onclick = loadLan;
+function _cacheAgeTxt(d) {
+  if (!d || !d.cached) return '';
+  let age = d.cache_age_s;
+  if (age == null && d.at) age = Math.max(0, Math.round(Date.now() / 1000 - d.at));
+  return ' (cache)' + (age != null ? ' ' + age + 's fa' : '');
+}
 function _renderDiagRapida(d) {
   const box = $('#diagnostica');
   const lines = [];
@@ -998,7 +1004,7 @@ function _renderDiagRapida(d) {
   else lines.push(((d.check_env && d.check_env.exit_code) === 0 ? 'OK' : ('exit=' + (d.check_env && d.check_env.exit_code))));
   if (d.check_env && d.check_env.output_tail) { lines.push(''); lines.push(d.check_env.output_tail); }
   lines.push('');
-  lines.push('durata=' + (d.duration_ms || 0) + 'ms' + (d.cached ? ' (cache)' + (d.cache_age_s != null ? ' ' + d.cache_age_s + 's fa' : '') : ''));
+  lines.push('durata=' + (d.duration_ms || 0) + 'ms' + _cacheAgeTxt(d));
   if (box) { box.hidden = false; box.textContent = lines.join('\n'); }
 }
 async function runDiagRapida() {
@@ -1036,7 +1042,7 @@ if (_btnCd) _btnCd.onclick = async () => {
       'LLM configurato=' + (d.llm && d.llm.configured || '-'),
       'Probe timeout=' + (d.llm && d.llm.probe_timeout || '-') + 's',
       'Rete ip=' + (d.net && d.net.ip || '-') + ' porta=' + (d.net && d.net.port || '-'),
-      'Durata=' + (d.duration_ms || 0) + 'ms'
+      'Durata=' + (d.duration_ms || 0) + 'ms' + _cacheAgeTxt(d)
     ];
     const text = lines.join('\n');
     try {

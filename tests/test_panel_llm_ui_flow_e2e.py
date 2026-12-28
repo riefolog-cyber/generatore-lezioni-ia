@@ -63,16 +63,16 @@ window.addEventListener('load', async () => {
     document.getElementById('llmHistoryMaxKb').value = '64';
     document.getElementById('llmAuditMaxKb').value = '64';
     document.getElementById('btnLlmSave').click();
-    await new Promise(r=>setTimeout(r, 800));
+    await _wait(800);
     // avvia probe
-    document.getElementById('btnLlmProbe').click();
-    await new Promise(r=>setTimeout(r, 1200));
+    _click('btnLlmProbe');
+    await _wait(1200);
     const report = await get('diagnostic_report?mode=tech');
     const status = await get('llm_status');
     let statusJson=null; try{ statusJson=JSON.parse(status.text);}catch(_e){ statusJson={parseError:String(_e),text:status.text.slice(0,200)}; }
-    fetch('/__done',{method:'POST',body:JSON.stringify({ok:true, reportStatus:report.status, reportHasConfig: report.text.includes('llm_api_key_configurata'), status: statusJson, saveClicked:true, probeClicked:true})});
+    await _done({ok:true, reportStatus:report.status, reportHasConfig: report.text.includes('llm_api_key_configurata'), status: statusJson, saveClicked:true, probeClicked:true});
   } catch(e) {
-    fetch('/__done',{method:'POST',body:JSON.stringify({ok:false,error:String(e)})});
+    await _done({ok:false,error:String(e)});
   }
 });
 """

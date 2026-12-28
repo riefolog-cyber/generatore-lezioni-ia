@@ -21,12 +21,11 @@ window.addEventListener('load', async () => {
   try {
     // forza fallback: clipboard non disponibile
     try { Object.defineProperty(navigator, 'clipboard', {value: undefined, configurable: true}); } catch(e) {}
-    await new Promise(r=>setTimeout(r, 500));
-    document.getElementById('btnCopyDiag').click();
-    await new Promise(r=>setTimeout(r, 1500));
-    const st = document.getElementById('llmStatus');
-    fetch('/__done', {method:'POST', body: JSON.stringify({text: st ? st.textContent : ''})});
-  } catch(e) { fetch('/__done', {method:'POST', body: JSON.stringify({error:String(e)})}); }
+    await _wait(500);
+    _click('btnCopyDiag');
+    await _wait(1500);
+    await _done({text: _text('llmStatus')});
+  } catch(e) { await _done({error: String(e)}); }
 });
 """
     html = eh.harness_html(panel_ui, script)

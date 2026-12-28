@@ -19,12 +19,11 @@ def test_panel_diag_rapida_button(monkeypatch, tmp_path):
     script = r"""
 window.addEventListener('load', async () => {
   try {
-    document.getElementById('btnDiagRapida').click();
-    await new Promise(r=>setTimeout(r, 1500));
-    const box = document.getElementById('diagnostica');
-    const txt = box ? box.textContent : '';
-    fetch('/__done', {method:'POST', body: JSON.stringify({hasNet: txt.includes('[RETE]'), hasLlm: txt.includes('[LLM]'), hasCheck: txt.includes('[CHECK_ENV]')})});
-  } catch(e) { fetch('/__done', {method:'POST', body: JSON.stringify({error:String(e)})}); }
+    _click('btnDiagRapida');
+    await _wait(1500);
+    const txt = _text('diagnostica');
+    await _done({hasNet: txt.includes('[RETE]'), hasLlm: txt.includes('[LLM]'), hasCheck: txt.includes('[CHECK_ENV]')});
+  } catch(e) { await _done({error: String(e)}); }
 });
 """
     html = eh.harness_html(panel_ui, script)

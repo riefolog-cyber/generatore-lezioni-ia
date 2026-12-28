@@ -22,18 +22,18 @@ def test_panel_diag_last_from_cache(monkeypatch, tmp_path):
     script = r"""
 window.addEventListener('load', async () => {
   try {
-    await new Promise(r=>setTimeout(r, 500));
-    document.getElementById('btnDiagLast').click();
-    await new Promise(r=>setTimeout(r, 1000));
-    const box = document.getElementById('diagnostica');
-    const txt = box ? box.textContent : '';
-    fetch('/__done', {method:'POST', body: JSON.stringify({
+    await _wait(500);
+    _click('btnDiagLast');
+    await _wait(1000);
+    const txt = _text('diagnostica');
+    await _done({
       hasNet: txt.includes('[RETE]'),
       hasLlm: txt.includes('[LLM]'),
       hasBudget: txt.includes('budget='),
-      hasCached: txt.includes('(cache)')
-    })});
-  } catch(e) { fetch('/__done', {method:'POST', body: JSON.stringify({error:String(e)})}); }
+      hasCached: txt.includes('(cache)'),
+      hasAge: txt.includes('5s fa')
+    });
+  } catch(e) { await _done({error: String(e)}); }
 });
 """
     html = eh.harness_html(panel_ui, script)
@@ -43,7 +43,7 @@ window.addEventListener('load', async () => {
         p = urllib.parse.urlparse(self.path).path
         if p == "/api/diagnostica_rapida":
             calls["n"] += 1
-            body = json.dumps({"ok": True, "cached": True, "duration_ms": 0,
+            body = json.dumps({"ok": True, "cached": True, "cache_age_s": 5, "duration_ms": 0,
                                "net": {"ip": "127.0.0.1", "port": 8080},
                                "llm": {"active": "comboact", "configured": "comboact", "probe_timeout": 12, "probe_budget_s": 45},
                                "check_env": {"exit_code": 0}}).encode()
@@ -75,4 +75,5 @@ window.addEventListener('load', async () => {
     assert done.get("hasLlm") is True
     assert done.get("hasBudget") is True
     assert done.get("hasCached") is True
+    assert done.get("hasAge") is True
     assert calls["n"] == 1

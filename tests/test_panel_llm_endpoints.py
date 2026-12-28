@@ -299,3 +299,54 @@ def test_diagnostic_report_redacts(monkeypatch, tmp_path):
         assert "Bearer <redatto>" in text or "<redatto>" in text
     finally:
         srv.shutdown()
+
+
+def test_schema_api_state_diagnostica_rapida_e_report(monkeypatch, tmp_path):
+    """Contratto JSON delle principali API lette dal pannello."""
+    import subprocess
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        def fake_run(*a, **k):
+            class R: returncode = 0; stdout = "OK"; stderr = ""
+            return R()
+        monkeypatch.setattr(subprocess, "run", fake_run)
+
+        status, ct, body = _get(base + "/api/state")
+        assert status == 200 and "application/json" in ct
+        state = json.loads(body)
+        for k in ("materials", "lessons", "archived", "singles", "deps",
+                  "lan_ip", "port", "lan_bind", "lan_warning", "max_upload_mb",
+                  "pipeline_stantia", "auto_update", "config"):
+            assert k in state, k
+        assert isinstance(state["lessons"], list)
+        assert isinstance(state["materials"], list)
+        assert isinstance(state["singles"], list)
+        assert isinstance(state["deps"], dict)
+        assert isinstance(state["config"], dict)
+        assert isinstance(state["port"], int)
+        assert isinstance(state["pipeline_stantia"], bool)
+
+        status, ct, body = _get(base + "/api/diagnostica_rapida")
+        assert status == 200 and "application/json" in ct
+        d = json.loads(body)
+        for k in ("ok", "cached", "skip_check_env", "duration_ms", "net", "llm", "check_env"):
+            assert k in d, k
+        assert isinstance(d["net"], dict) and isinstance(d["llm"], dict)
+        assert isinstance(d["check_env"], dict)
+        assert isinstance(d["cached"], bool) and isinstance(d["duration_ms"], int)
+        assert d["cached"] is False and "cache_age_s" not in d
+
+        status, ct, body = _get(base + "/api/diagnostica_rapida")
+        d2 = json.loads(body)
+        assert d2["cached"] is True and isinstance(d2["cache_age_s"], int)
+
+        status, ct, body = _get(base + "/api/diagnostic_report?mode=tech")
+        rep = json.loads(body)
+        for k in ("generated_at", "platform", "python", "base", "config",
+                  "llm_probe", "check_env", "diagnostica_rapida", "logs_tail"):
+            assert k in rep, k
+        assert rep["logs_tail"] == {"omessi": "usa mode=full per includere log redatti"}
+        entry = rep["diagnostica_rapida"]["full"]
+        assert {"at", "duration_ms", "cached", "skip_check_env", "cache_age_s"} <= entry.keys()
+    finally:
+        srv.shutdown()

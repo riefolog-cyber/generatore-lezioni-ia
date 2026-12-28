@@ -28,6 +28,22 @@ from tools.selftest import _find_chrome, chrome_args  # noqa: E402
 CHROME = _find_chrome()
 CI_BROWSER = os.environ.get("CI_BROWSER_REQUIRED") == "1"
 
+# Minimo preludio JS condiviso da tutti gli script E2E: evita di ripetere in
+# ogni file attesa, click, testo e invio del risultato al server di test.
+_JS_PRELUDE = r"""
+const _wait = (ms) => new Promise(r => setTimeout(r, ms));
+const _click = (id) => { const el = document.getElementById(id);
+  if (!el) throw new Error('elemento mancante: ' + id); el.click(); };
+const _text = (id) => { const el = document.getElementById(id);
+  return el ? el.textContent : ''; };
+const _done = (obj) => fetch('/__done', {method: 'POST', body: JSON.stringify(obj)});
+window.addEventListener('error', e => _done({error: String(e.message || e)}));
+"""
+
+
+def _full_script(script):
+    return _JS_PRELUDE + "\n" + script
+
 
 def browser_or_skip():
     if not CHROME and CI_BROWSER:
@@ -38,12 +54,14 @@ def browser_or_skip():
 
 
 def harness_html(panel_ui, script):
-    """Pannello completo + script personalizzato, pronta per Chrome."""
-    return panel_ui.build_html().replace("</body>", "<script>" + script + "</script></body>")
+    """Pannello completo + preludio condiviso + script personalizzato."""
+    return panel_ui.build_html().replace(
+        "</body>", "<script>" + _full_script(script) + "</script></body>")
 
 
 def harness_csp(panel_ui, script):
-    hash_script = "sha256-" + base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
+    code = _full_script(script)
+    hash_script = "sha256-" + base64.b64encode(hashlib.sha256(code.encode("utf-8")).digest()).decode("ascii")
     return panel_ui.PANEL_CSP.replace("script-src 'self' ", "script-src 'self' '" + hash_script + "' ", 1)
 
 
