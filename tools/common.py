@@ -121,6 +121,18 @@ _ENV_OVERRIDES = (
 )
 
 
+def config_path(base=None):
+    """Posizione di config.json: root (compat) oppure config/ come fallback."""
+    root = Path(base) if base else BASE
+    p = root / "config.json"
+    if p.exists():
+        return p
+    alt = root / "config" / "config.json"
+    if alt.exists():
+        return alt
+    return p
+
+
 def load_config():
     """Legge config.json. Il risultato è messo in cache per mtime del file:
     è chiamata 13+ volte per build e ogni chiamata rileggeva e riparsava il
@@ -131,7 +143,7 @@ def load_config():
     variabile impostata (o tolta) dopo la prima lettura restituiva il valore
     vecchio finché il file su disco non veniva toccato."""
     global _CFG_CACHE
-    p = BASE / "config.json"
+    p = config_path()
     try:
         # nanosecondi: due salvataggi nello stesso secondo (impostazioni del
         # pannello) non devono leggere la configurazione vecchia dalla cache
@@ -140,7 +152,7 @@ def load_config():
         mtime = 0
     env_key = tuple(os.environ.get(env_key) or "" for env_key, _ in _ENV_OVERRIDES)
     if (_CFG_CACHE is not None and _CFG_CACHE[1] == mtime
-            and _CFG_CACHE[3] == env_key):
+            and _CFG_CACHE[2] == str(p) and _CFG_CACHE[3] == env_key):
         # copia: chi chiama puo' modificare il proprio dizionario senza
         # sporcare la cache condivisa
         return dict(_CFG_CACHE[0])
@@ -175,7 +187,7 @@ def load_config():
     prof = normalize_profilo(cfg)
     cfg["profilo_durata"], cfg["profilo_livello"], cfg["profilo_obiettivo"] = \
         prof["durata"], prof["livello"], prof["obiettivo"]
-    _CFG_CACHE = (cfg, mtime, p, env_key)
+    _CFG_CACHE = (cfg, mtime, str(p), env_key)
     return dict(cfg)
 
 
@@ -200,6 +212,22 @@ def verifica_struttura(base=None):
               "src/, config/ e tools/.")
     (base / "logs").mkdir(parents=True, exist_ok=True)
     (base / "stato").mkdir(parents=True, exist_ok=True)
+
+
+def avvisi_avvio(base=None):
+    """Avvisi non bloccanti per problemi comuni di avvio."""
+    base = Path(base) if base else BASE
+    out = []
+    venv_py = base / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if not venv_py.exists():
+        out.append(
+            "Ambiente .venv mancante: avvia con AVVIA.bat (lo crea) oppure crea "
+            ".venv e installa config/requirements.txt.")
+    if not (base / "config.json").exists() and not (base / "config" / "config.json").exists():
+        out.append(
+            "config.json non trovato: verranno usati i valori predefiniti. "
+            "Percorsi supportati: config.json (root) oppure config/config.json.")
+    return out
 
 
 def migrate_runtime_files(base=None):

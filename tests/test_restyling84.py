@@ -54,7 +54,9 @@ def test_upload_restituisce_flag_veri():
 def test_hub_css_sotto_lock_e_quote_stretto():
     assert "_HUB_CSS_LOCK = threading.Lock()" in START
     assert "with _HUB_CSS_LOCK:" in START
-    assert 'urllib.parse.quote(l.name, safe="")' in START
+    # quote stretto: il nome va codificato (ora dentro _lesson_url)
+    assert 'urllib.parse.quote(p, safe="")' in START or 'urllib.parse.quote(l.name, safe="")' in START
+    assert 'safe=""' in START
 
 
 def test_avvia_qui_rifiuta_post_e_elenchi():

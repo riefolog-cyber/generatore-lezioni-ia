@@ -66,6 +66,18 @@ def test_log_e_stato_in_sottocartelle():
     for name in ("job_history.json", ".progress.json", ".player_update.json",
                  "lezione_in_classe.json", "panel_errors.log", "generazione.log"):
         assert not (BASE / name).exists(), name
+    # root: file di stato vietati assenti; output generati (*_lesson/*_singola.html)
+    # sono ingombranti ma previsti dal contratto di scoperta.
+    consentiti_root = {"AVVIA.bat", ".gitignore", ".gitattributes", "config.json", ".9router.log"}
+    for p in BASE.iterdir():
+        if not p.is_file():
+            continue
+        if p.name in consentiti_root or p.name.endswith("_singola.html"):
+            continue
+        assert p.suffix not in {".log", ".lock", ".err"}, f"file di stato vietato in root: {p.name}"
+        assert p.name not in {"_generated.json", "job_history.json", "llm_probe_history.json",
+                              ".progress.json", ".player_update.json", "lezione_in_classe.json",
+                              "report_classe.csv", "report_classe.html"}, p.name
 
 
 def test_cache_whisper_fuori_dal_progetto(monkeypatch, tmp_path):
@@ -177,3 +189,54 @@ def test_setup_logging_scrive_in_logs_con_rotazione(tmp_path, monkeypatch):
         for h in list(log.handlers):
             h.close()
             log.removeHandler(h)
+
+def test_config_path_fallback_compat(tmp_path):
+    from common import config_path
+    # nessun config: default root
+    assert config_path(tmp_path) == tmp_path / "config.json"
+    # fallback su config/config.json
+    cfg = tmp_path / "config"
+    cfg.mkdir()
+    (cfg / "config.json").write_text("{}", encoding="utf-8")
+    assert config_path(tmp_path) == cfg / "config.json"
+    # root ha priorita (compat)
+    (tmp_path / "config.json").write_text('{"porta": 9000}', encoding="utf-8")
+    assert config_path(tmp_path) == tmp_path / "config.json"
+
+
+def test_avvisi_avvio_non_bloccanti(tmp_path):
+    from common import avvisi_avvio
+    msgs = avvisi_avvio(tmp_path)
+    assert any(".venv" in m for m in msgs)
+    assert any("config.json" in m for m in msgs)
+    # con struttura minima gli avvisi spariscono
+    venv = tmp_path / ".venv" / "Scripts"
+    venv.mkdir(parents=True)
+    (venv / "python.exe").write_text("", encoding="utf-8")
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")
+    assert avvisi_avvio(tmp_path) == []
+
+
+def test_discovery_lezioni_anche_in_sottocartella(tmp_path):
+    # Compat: le lezioni vengono trovate sia in root sia in lezioni/.
+    import sys
+    sys.path.insert(0, str(BASE / "src"))
+    import start_lesson
+    # root lesson
+    l1 = tmp_path / "Uno_lesson"
+    l1.mkdir()
+    (l1 / "index.html").write_text("ok", encoding="utf-8")
+    (l1 / "lesson-data.js").write_text("var x=1", encoding="utf-8")
+    # lezioni/ lesson
+    sub = tmp_path / "lezioni" / "Due_lesson"
+    sub.mkdir(parents=True)
+    (sub / "index.html").write_text("ok", encoding="utf-8")
+    (sub / "lesson-data.js").write_text("var x=1", encoding="utf-8")
+    old = start_lesson.BASE
+    try:
+        start_lesson.BASE = tmp_path
+        names = [p.name for p in start_lesson.list_lessons()]
+        assert names == ["Due_lesson", "Uno_lesson"]
+    finally:
+        start_lesson.BASE = old
+

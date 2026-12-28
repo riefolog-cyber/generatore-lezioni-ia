@@ -283,14 +283,32 @@ _LESSONS_CACHE_LOCK = threading.RLock()   # le richieste sono in thread parallel
 _STATE_LOCK = threading.RLock()           # serializza snapshot e sua invalidazione
 
 
+def _lesson_roots():
+    roots = [BASE]
+    extra = BASE / "lezioni"
+    if extra.is_dir():
+        roots.append(extra)
+    return roots
+
+
+def _single_html_paths():
+    out = []
+    seen = set()
+    for root in _lesson_roots():
+        for p in sorted(root.glob("*_singola.html")):
+            if p.is_file() and p.name not in seen:
+                seen.add(p.name)
+                out.append(p)
+    return out
+
+
 def _bump_lessons_cache():
     with _LESSONS_CACHE_LOCK:
         now = time.time()
         if _lessons_cache["names"] is None or now - _lessons_cache["at"] > LESSONS_CACHE_TTL:
             _lessons_cache.update(at=now,
                                   names={l.name for l in list_lessons()},
-                                  singles={p.name for p in BASE.glob("*_singola.html")
-                                           if p.is_file()},
+                                  singles={p.name for p in _single_html_paths()},
                                   hub=None)
 
 
@@ -633,15 +651,23 @@ def _deps():
 def _single_files():
     """File HTML unici generati (Nome_singola.html) con dimensione."""
     out = []
-    for p in sorted(BASE.glob("*_singola.html")):
-        if p.is_file():
-            try:
-                out.append({"name": p.name,
-                            "stem": p.name.replace("_singola.html", ""),
-                            "size": p.stat().st_size})
-            except OSError:
-                continue
+    for p in _single_html_paths():
+        try:
+            out.append({"name": p.name,
+                        "stem": p.name.replace("_singola.html", ""),
+                        "size": p.stat().st_size,
+                        "url": _single_url(p)})
+        except OSError:
+            continue
     return out
+
+
+def _single_url(path):
+    try:
+        rel = path.resolve().relative_to(BASE.resolve())
+        return "/" + "/".join(rel.parts)
+    except Exception:
+        return "/" + path.name
 
 
 _LESSON_INFO_CACHE: dict = {}   # name -> (mtime_max, info)
@@ -1147,6 +1173,69 @@ class PanelHandler(_RangeHandler):
         if isinstance(raw_mode, list): raw_mode = raw_mode[0] if raw_mode else ""
         mode = str(raw_mode or "tech").lower()
         return self._diagnostic_report_download(include_logs=(mode == "full"))
+
+    def _api_cleanup_preview(self, query):
+        """Elenca file temporanei/rigenerabili: SOLO anteprima, nessuna cancellazione."""
+        items = []
+
+        def add(path, category, note=""):
+            try:
+                if path.is_file():
+                    size = path.stat().st_size
+                else:
+                    size = sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
+            except OSError:
+                size = None
+            try:
+                rel = str(path.relative_to(BASE))
+            except Exception:
+                rel = str(path)
+            items.append({"path": rel, "category": category, "size": size, "note": note})
+
+        for pat, cat, note in [
+            ("_tmp*", "temporaneo", "file temporaneo di lavoro"),
+            ("_incollato_*.txt", "temporaneo", "testo incollato non ripulito"),
+            ("prova_*.py", "temporaneo", "script di prova"),
+            ("*.err", "temporaneo", "stderr di processi in background"),
+            ("out.json", "temporaneo", "output di prova"),
+            ("report_classe.csv", "report", "report esportato (rigenerabile)"),
+            ("report_classe.html", "report", "report esportato (rigenerabile)"),
+            (".9router.log", "log/stato", "log residuo in root (migra in logs/)"),
+        ]:
+            for p in BASE.glob(pat):
+                if p.exists():
+                    add(p, cat, note)
+        for name, cat, note in [
+            (".pytest_cache", "cache", "cache test (rigenerabile)"),
+            (".ruff_cache", "cache", "cache lint (rigenerabile)"),
+            (".mypy_cache", "cache", "cache type-check (rigenerabile)"),
+            ("__pycache__", "cache", "bytecode Python (rigenerabile)"),
+            (".cloud-attachments", "temporaneo", "allegati temporanei di sessione"),
+            (".freebuff", "temporaneo", "file temporanei di sessione"),
+        ]:
+            p = BASE / name
+            if p.exists():
+                add(p, cat, note)
+        for top in ("src", "tools", "tests", "config"):
+            root = BASE / top
+            if root.exists():
+                for p in root.rglob("__pycache__"):
+                    add(p, "cache", "bytecode Python (rigenerabile)")
+        for name in ("archivio_lezioni", "archivio_backup"):
+            p = BASE / name
+            if p.exists():
+                add(p, "export/archivio", "archivio esportato (controlla prima di eliminare)")
+        seen = set()
+        uniq = []
+        for it in items:
+            if it["path"] in seen:
+                continue
+            seen.add(it["path"])
+            uniq.append(it)
+        total = sum((it["size"] or 0) for it in uniq)
+        return self._json({"ok": True, "count": len(uniq), "total_bytes": total,
+                           "items": uniq,
+                           "note": "Solo anteprima: nessun file è stato cancellato."})
 
     def _api_logs_download(self, query):
         tipo = str((query or {}).get("tipo") or "tutto").lower()
@@ -2023,6 +2112,25 @@ class PanelHandler(_RangeHandler):
             # di soli slash non deve poter cadere sulla radice del progetto.
             return False
         names = _allowed_lesson_names()
+        singles = _allowed_single_names()
+        # compat: lezioni generate in lezioni/<nome>/ (root resta supportata)
+        if first == "lezioni" and len(parts) >= 2:
+            second = parts[1]
+            if second in names:
+                if not _player_file_allowed("/" + "/".join(parts[2:])):
+                    return False
+                try:
+                    target.relative_to((BASE / "lezioni" / second).resolve())
+                except Exception:
+                    return False
+                return True
+            if second in singles and len(parts) == 2:
+                try:
+                    target.relative_to((BASE / "lezioni").resolve())
+                except Exception:
+                    return False
+                return True
+            return False
         if first in names:
             if not _player_file_allowed("/" + "/".join(parts[1:])):
                 return False
@@ -2032,7 +2140,7 @@ class PanelHandler(_RangeHandler):
             except Exception:
                 return False
             return True
-        if first in _allowed_single_names():
+        if first in singles:
             return len(parts) == 1
         return False
 
@@ -2299,9 +2407,11 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
-    from common import migrate_runtime_files, verifica_struttura
+    from common import avvisi_avvio, migrate_runtime_files, verifica_struttura
     verifica_struttura()
     migrate_runtime_files()
+    for msg in avvisi_avvio():
+        print(f"⚠ {msg}")
 
     # dipendenze base: auto-install se mancanti (come AVVIA.bat)
     def have(m):

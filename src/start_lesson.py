@@ -43,9 +43,33 @@ except Exception:
     host_allowed = safe_request_path = split_host_port = None
 
 
+def _lesson_roots():
+    roots = [BASE]
+    extra = BASE / "lezioni"
+    if extra.is_dir():
+        roots.append(extra)
+    return roots
+
+
+def _lesson_url(lesson_path):
+    try:
+        rel = Path(lesson_path).resolve().relative_to(BASE.resolve())
+        return "/" + "/".join(urllib.parse.quote(p, safe="") for p in rel.parts) + "/index.html"
+    except Exception:
+        return f"/{urllib.parse.quote(Path(lesson_path).name, safe='')}/index.html"
+
+
 def list_lesson_dirs():
-    """Cartelle *_lesson con l'index del player, anche se i dati non ci sono."""
-    return sorted(p for p in BASE.glob("*_lesson") if p.is_dir() and (p / "index.html").exists())
+    """Cartelle *_lesson con l'index del player, anche se i dati non ci sono.
+    Cerca in root (compat) e in lezioni/."""
+    seen = set()
+    out = []
+    for root in _lesson_roots():
+        for p in sorted(root.glob("*_lesson")):
+            if p.is_dir() and (p / "index.html").exists() and p.name not in seen:
+                seen.add(p.name)
+                out.append(p)
+    return sorted(out, key=lambda p: p.name.lower())
 
 
 def list_lessons():
@@ -592,17 +616,27 @@ def _is_safe_request_path(path, allowed_names):
     if safe_request_path is None:
         return False
     first = parts[0]
-    if first not in allowed_names:
+    if first == "lezioni" and len(parts) >= 2 and parts[1] in allowed_names:
+        lesson_name = parts[1]
+        rest = parts[2:]
+        base_dir = (BASE / "lezioni" / lesson_name).resolve()
+        base_root = (BASE / "lezioni").resolve()
+    elif first in allowed_names:
+        lesson_name = first
+        rest = parts[1:]
+        base_dir = (BASE / lesson_name).resolve()
+        base_root = BASE.resolve()
+    else:
         return False
-    if not _player_file_allowed("/" + "/".join(parts[1:])):
+    if not _player_file_allowed("/" + "/".join(rest)):
         return False
     target = safe_request_path(parsed.path, BASE)
     if target is None:
         return False
     try:
-        # deve restare dentro BASE/first
-        target.relative_to((BASE / first).resolve())
-        (BASE / first).resolve().relative_to(BASE.resolve())
+        # deve restare dentro la cartella lezione risolta
+        target.relative_to(base_dir)
+        base_dir.relative_to(base_root)
     except Exception:
         return False
     return True
@@ -784,7 +818,7 @@ def _hub_page():
         in_classe = ('<span class="clstag">In classe</span>'
                      if condivisa and l.name == condivisa else "")
         parti.append(
-            f'<a class="card"{titolo} href="/{urllib.parse.quote(l.name, safe="")}/index.html">'
+            f'<a class="card"{titolo} href="{html.escape(_lesson_url(l))}">'
             f'<span class="ic" aria-hidden="true">{html.escape(iniziale)}</span>'
             f'<span class="body"><span class="nm">{html.escape(nome)}</span>{in_classe}{meta}</span>'
             f'<span class="op" aria-hidden="true">Apri →</span></a>')
@@ -959,6 +993,8 @@ def serve(lesson_dir=None, port=None):
             lesson_dir = None
     if lesson_dir is not None:
         lesson = BASE / lesson_dir
+        if not (lesson / "index.html").exists():
+            lesson = BASE / "lezioni" / lesson_dir
         if not lesson.exists():
             print(_c("31", f"ERRORE: cartella {lesson_dir} non trovata."))
             lessons = list_lessons()
@@ -1007,7 +1043,7 @@ def serve(lesson_dir=None, port=None):
         print(_c("1;35", "  Premi CTRL+C per fermare il server."))
         print(_c("1;35", "=" * 60))
         handler_cls = _PlayerHandler
-        directory = str(BASE / lesson_dir)
+        directory = str(lesson)
     handler = functools.partial(handler_cls, directory=directory)
     # prima si lega la porta, poi si apre il browser: nessuna corsa al primo
     # caricamento (il server è già in ascolto quando la pagina viene aperta)

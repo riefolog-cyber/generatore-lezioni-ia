@@ -1056,6 +1056,24 @@ if (_btnCd) _btnCd.onclick = async () => {
   }
 };
 
+const _btnClean = $('#btnCleanupPreview');
+if (_btnClean) _btnClean.onclick = async () => {
+  const box = $('#diagnostica');
+  if (box) { box.hidden = false; box.textContent = 'Analisi file temporanei/rigenerabili…'; }
+  try {
+    const d = await api('cleanup_preview');
+    const lines = ['Pulizia (solo elenco, nessuna cancellazione)', 'Totale: ' + (d.count || 0) + ' elementi, ' + (d.total_bytes || 0) + ' byte', ''];
+    for (const it of (d.items || [])) {
+      lines.push('- [' + (it.category || '?') + '] ' + (it.path || '') + ' (' + (it.size == null ? '?' : it.size + ' B') + ') ' + (it.note || ''));
+    }
+    if (!d.items || !d.items.length) lines.push('Nessun file temporaneo/rigenerabile trovato.');
+    lines.push('', d.note || '');
+    if (box) box.textContent = lines.join('\n');
+  } catch (e) {
+    if (box) box.textContent = 'Anteprima pulizia non riuscita: ' + e.message;
+  }
+};
+
 async function runDiagnostica() {
   const box = $('#diagnostica');
   const btn = $('#btnDiagnostica');

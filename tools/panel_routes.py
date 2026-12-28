@@ -84,6 +84,7 @@ GET_ROUTES = {
     "/api/llm_models": Route("llm_models", LOCAL, "modelli LLM disponibili"),
     "/api/llm_probe": Route("llm_probe", LOCAL, "prova modelli LLM ora"),
     "/api/diagnostic_report": Route("diagnostic_report", LOCAL, "report diagnostico"),
+    "/api/cleanup_preview": Route("cleanup_preview", LOCAL, "anteprima pulizia file temporanei"),
     "/api/logs_download": Route("logs_download", LOCAL, "scarica i log"),
     "/api/lesson_data": Route("lesson_data", LOCAL, "dati di una slide"),
     "/api/settings": Route("settings", LOCAL, "impostazioni pubbliche"),
