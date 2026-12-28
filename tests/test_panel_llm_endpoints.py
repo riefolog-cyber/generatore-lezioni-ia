@@ -12,6 +12,10 @@ def _start_server(monkeypatch, tmp_path):
     nl._LLM_METRICS["history"] = []
     with nl._LLM_VERIFIED_LOCK:
         nl._LLM_VERIFIED.update({"at": 1000.0, "models": ["comboact"], "active": "comboact", "error": None})
+    panel._RATE.clear()
+    panel.PanelHandler._LLM_PROBE_LAST = 0.0
+    panel.PanelHandler._LLM_CLEAR_LAST = 0.0
+    panel.PanelHandler._DIAG_RAPIDA_CACHE = {"at": 0.0, "data": None}
     srv = ThreadingHTTPServer(("127.0.0.1", 0), panel.PanelHandler)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
@@ -138,6 +142,7 @@ def test_clear_history_and_rotation(monkeypatch, tmp_path):
     import panel
     import new_lesson as nl
     srv, base = _start_server(monkeypatch, tmp_path)
+    panel.PanelHandler._LLM_CLEAR_LAST = 0.0
     try:
         # history clear endpoint
         nl._llm_history_add({"kind": "probe", "ok": True, "active": "comboact"})

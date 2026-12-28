@@ -1942,6 +1942,13 @@ class PanelHandler(_RangeHandler):
         except Exception:
             pass
 
+    def send_error(self, code, message=None, explain=None):
+        self._debug_req(getattr(self, "command", "?"), getattr(self, "path", "?"), code)
+        try:
+            super().send_error(code, message, explain)
+        except Exception:
+            pass
+
     def do_GET(self):
         if not _host_ok(self):
             self._reject(403, "Host non consentito.")

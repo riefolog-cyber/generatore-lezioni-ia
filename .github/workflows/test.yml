@@ -17,6 +17,10 @@ jobs:
         env:
           MINDSMITH_LLM_NO_PROBE: "1"
         run: python -m pytest tests/test_llm_probe.py tests/test_panel_llm_endpoints.py -q
+      - name: Test panel LLM (no probe)
+        env:
+          MINDSMITH_LLM_NO_PROBE: "1"
+        run: python -m pytest tests/test_llm_probe.py tests/test_panel_llm_endpoints.py -q
       - name: lint (pyflakes)
         # Non e' un vezzo estetico: pyflakes trova i nomi indefiniti che
         # crashano solo a runtime. Ne ha gia' scovati quattro (normalize_profilo
@@ -56,4 +60,5 @@ jobs:
       - name: test di rendering e E2E browser
         env:
           CI_BROWSER_REQUIRED: "1"
-        run: python -m pytest tests/test_player_css.py tests/test_grading.py tests/test_browser_e2e.py tests/test_ui_a11y_smoke.py -q
+          MINDSMITH_LLM_NO_PROBE: "1"
+        run: python -m pytest tests/test_player_css.py tests/test_grading.py tests/test_browser_e2e.py tests/test_ui_a11y_smoke.py tests/test_panel_llm_ui_e2e.py tests/test_panel_llm_ui_flow_e2e.py tests/test_panel_llm_badges_e2e.py tests/test_panel_llm_clear_history_e2e.py -q

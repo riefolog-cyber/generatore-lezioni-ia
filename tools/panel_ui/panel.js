@@ -990,10 +990,15 @@ async function runDiagRapida() {
   try {
     const d = await api('diagnostica_rapida');
     const lines = [];
-    lines.push('CHECK_ENV: ' + ((d.check_env && d.check_env.exit_code) === 0 ? 'OK' : ('exit=' + (d.check_env && d.check_env.exit_code))));
-    if (d.llm) lines.push('LLM: attivo=' + (d.llm.active || '-') + ' configurato=' + (d.llm.configured || '-'));
-    if (d.net) lines.push('RETE: ip=' + (d.net.ip || '-') + ' porta=' + (d.net.port || '-'));
-    if (d.check_env && d.check_env.output_tail) { lines.push(''); lines.push('--- check_env (coda) ---'); lines.push(d.check_env.output_tail); }
+    lines.push('[RETE]');
+    if (d.net) lines.push('ip=' + (d.net.ip || '-') + '  porta=' + (d.net.port || '-') + (d.net.qr ? '  qr=ok' : ''));
+    lines.push('');
+    lines.push('[LLM]');
+    if (d.llm) lines.push('attivo=' + (d.llm.active || '-') + '  configurato=' + (d.llm.configured || '-') + '  probe_timeout=' + (d.llm.probe_timeout || '-') + 's');
+    lines.push('');
+    lines.push('[CHECK_ENV]');
+    lines.push(((d.check_env && d.check_env.exit_code) === 0 ? 'OK' : ('exit=' + (d.check_env && d.check_env.exit_code))));
+    if (d.check_env && d.check_env.output_tail) { lines.push(''); lines.push(d.check_env.output_tail); }
     if (box) box.textContent = lines.join('\n');
   } catch (e) {
     if (box) box.textContent = 'Diagnostica rapida non disponibile: ' + e.message;

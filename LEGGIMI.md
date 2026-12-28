@@ -588,3 +588,10 @@ tools/               common, report_style (livrea dei report),
   senza accenti e il testo no ("citta" trova "città"). Test:
   `tests/test_restyling99.py`.
 
+## Diagnostica LLM (pannello)
+
+- Il pannello mostra lo stato LLM (modello attivo/configurato, ultimo probe, timeout/TTL, storico e fallback).
+- "Prova modello ora" esegue un probe per-candidato (OK/errore/categoria) e salva lo storico locale.
+- "Report diagnostico" esporta un JSON redatto (solo tecnico o con log redatti) per supporto.
+- "Diagnostica rapida" aggrega rete + stato LLM + esito `check_env`.
+- La generazione resta bloccata se nessun modello LLM risponde; in caso di degrado prova fallback automatico su modello attivo.
