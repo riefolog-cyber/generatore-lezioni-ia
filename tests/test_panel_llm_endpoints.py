@@ -187,14 +187,18 @@ def test_diagnostica_rapida_and_probe_poll(monkeypatch, tmp_path):
 
 
 def test_redact_sensitive_text_policy(monkeypatch):
-    import panel
-    s = "api_key=SUPERSECRET token=abc Authorization: Bearer xyz sk-ABCDEFGHIJKL12345 AIzaABCDEFGH1234567890 nvapi-ABCDE12345 C:\\Users\\giova\\x"
+    import panel, os
+    home = os.path.expanduser("~")
+    user = os.environ.get("USERNAME") or os.environ.get("USER") or "user"
+    s = f"api_key=SUPERSECRET token=abc Authorization: Bearer xyz sk-ABCDEFGHIJKL12345 AIzaABCDEFGH1234567890 nvapi-ABCDE12345 {home}\\secret.txt user={user}"
     out = panel.redact_sensitive_text(s)
     assert "SUPERSECRET" not in out
     assert "ABCDEFGHIJKL12345" not in out
     assert "AIzaABCDEFGH1234567890" not in out
     assert "nvapi-ABCDE12345" not in out
-    assert "giova" not in out.lower() or "<user>" in out.lower() or "<home>" in out.lower()
+    assert home not in out
+    if len(user) > 2:
+        assert user not in out
 
 
 def test_diagnostic_report_redacts(monkeypatch, tmp_path):
