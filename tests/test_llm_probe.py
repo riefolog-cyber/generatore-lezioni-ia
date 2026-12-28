@@ -108,3 +108,15 @@ def test_history_rotation_by_size(monkeypatch, tmp_path):
     assert len(st["metrics"]["history"]) <= 50
     assert (tmp_path / "llm_probe_history.json").exists()
     assert (tmp_path / "llm_probe_history.json").stat().st_size <= 40 * 1024
+
+
+def test_probe_empty_reply_category(monkeypatch):
+    monkeypatch.setenv("MINDSMITH_LLM_NO_PROBE", "0")
+    import new_lesson as nl
+    class Fake:
+        def json(self):
+            return {"choices":[{"message":{"content":"  "}}]}
+    monkeypatch.setattr(nl, "_llm_richiesta", lambda payload, timeout=12: Fake())
+    ok, detail = nl.probe_llm_model_detail("comboact", timeout=3)
+    assert ok is False
+    assert detail["category"] == "empty_reply"

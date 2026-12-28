@@ -202,7 +202,8 @@ def probe_llm_model_detail(model, timeout=None):
         txt = _risposta_testo(out).strip()
         ok = bool(txt)
         return ok, {"model": model, "ok": ok, "ms": int((time.time() - t0) * 1000),
-                    "reply": txt[:60], "error": None if ok else "risposta vuota"}
+                    "reply": txt[:60], "error": None if ok else "risposta vuota",
+                    "category": None if ok else "empty_reply"}
     except Exception as e:  # noqa: BLE001
         msg = f"{type(e).__name__}: {str(e)[:140]}"
         low = msg.lower()

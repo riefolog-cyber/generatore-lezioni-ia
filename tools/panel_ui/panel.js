@@ -1474,6 +1474,7 @@ function _llmHint(cat) {
     auth: 'Auth: controlla chiave/API 9router.',
     model_missing: 'Modello assente: scegli un modello presente in /v1/models.',
     router_down: '9router non raggiungibile: avvia/controlla 9router su localhost.',
+    empty_reply: 'Risposta vuota: modello/route raggiunto ma non ha prodotto output utile.',
     error: 'Errore generico: apri il report diagnostico.'
   };
   return m[cat] || '';
