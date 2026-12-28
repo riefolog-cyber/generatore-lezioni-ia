@@ -184,7 +184,7 @@ def test_flog_serializzato(tmp_path, monkeypatch):
     for t in fili:
         t.join()
     assert not errori
-    righe = (tmp_path / "panel_errors.log").read_text(encoding="utf-8").splitlines()
+    righe = (tmp_path / "logs" / "panel_errors.log").read_text(encoding="utf-8").splitlines()
     assert len(righe) == 80
     assert all(" | thread-" in r for r in righe)
     assert "_FLOG_LOCK" in PANEL

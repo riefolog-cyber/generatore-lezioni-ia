@@ -47,7 +47,7 @@ def test_pipeline_struttura_valida_a_slides(tmp_path):
                    "compila": [], "scenari": None, "errori": [],
                    "classificazione": None, "flashcards": [], "workbook": []},
               ]}
-    slides = build_slides(struct, draft=False)
+    slides = build_slides(struct)
     assert slides[0]["title"] == "Apertura"
     assert slides[-1]["title"] == "Conclusione"
     out = tmp_path / "Lezione_lesson"

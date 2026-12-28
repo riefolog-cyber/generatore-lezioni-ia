@@ -66,7 +66,7 @@ il **pannello di controllo** (pagina grafica), con cui puoi:
    pannello, hub e GUI il riallineamento parte da solo quando player o export
    sono cambiati (il pulsante serve per forzarlo senza riavviare);
 8. **modificare** le slide dopo la generazione (titolo, spiegazione, quiz);
-9. seguire il **log** in tempo reale (errori anche in panel_errors.log): il
+9. seguire il **log** in tempo reale (errori anche in logs/panel_errors.log): il
    log si accumula per intero durante la generazione e, se sei risalito a
    leggere le righe vecchie, il pulsante «Vai in fondo» ti riporta in fondo;
 10. **aprire** le lezioni generate (anche da tablet/telefono sulla stessa rete
@@ -237,7 +237,7 @@ src/                 codice sorgente
                      generate e riallinea gli HTML singoli (anche quelli
                      rimasti senza cartella), senza toccare i contenuti.
                      All'avvio di pannello/hub/GUI parte da solo se player o
-                     export sono cambiati (impronta in .player_update.json);
+                     export sono cambiati (impronta in stato/.player_update.json);
                      a mano: pulsante «Aggiorna il player» o riga di comando.
 config/              configurazione e dipendenze
   config.example.json  template della config locale
@@ -247,6 +247,10 @@ config/              configurazione e dipendenze
   requirements-dev.txt    pytest, pyflakes, ruff, mypy (test e controlli CI)
   mypy.ini, ruff.toml     configurazioni dei controlli statici
 docs/                LEGGIMI.md, GUIDA_RETE_CLASSE.md
+logs/                log runtime (generazione, .9router, errori pannello,
+                     audit LLM, debug richieste)
+stato/               stato runtime (progressi, cronologia job, impronta
+                     player, lezione in classe, storico probe LLM)
 tools/               common, report_style (livrea dei report),
                      player_template (player autogenerato),
                      sources (fonti e Whisper), export_zip, export_single,
@@ -271,7 +275,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
 
 - **9router** si avvia da solo quando apri il pannello (o generando da
   riga di comando) e resta attivo anche chiudendo il pannello; se è già
-  attivo non viene riavviato. Se non parte, l'errore e' in `.9router.log`.
+  attivo non viene riavviato. Se non parte, l'errore e' in `logs/.9router.log`.
   Senza di lui la generazione delle lezioni si **blocca** con errore esplicito
   (nessuna lezione BOZZA incompleta): avvialo e riprova.
 - **LLM in due fasi** (default `llm_modo: "due_fasi"`): prima la struttura
@@ -294,7 +298,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   stesso modello configurato, la struttura dei contenuti si riusa al posto di
   rifare la chiamata LLM (risparmio di minuti). Con `--no-cache` si forza una
   nuova strutturazione. Autolimitata a 200 voci (le più vecchie vengono rimosse).
-- Log in `generazione.log`, errori API del pannello in `panel_errors.log`.
+- Log in `logs/generazione.log`, errori API del pannello in `logs/panel_errors.log`.
   Rigenera con `python src/new_lesson.py build file.docx --force`.
 - **Codice modulare**: `panel.py` contiene logica HTTP e compatibilità API;
   interfaccia, coda/job, upload, impostazioni e rete vivono in moduli
@@ -421,7 +425,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   su quel PC). Test: `tests/test_restyling84.py`.
 - **Restyling 85 — Review**: `UPLOADED` e la cache delle info lezioni del
   pannello sono protetti da lock (una sola scrittura/lettura alla volta);
-  `_resolve_source` registra il materiale sotto lock. `panel_errors.log`
+  `_resolve_source` registra il materiale sotto lock. `logs/panel_errors.log`
   ruota quando supera 1 MB (si tiene la coda). Test:
   `tests/test_restyling85.py`.
 - **Restyling 86 — Review**: i globali di `sources.py` (`_OCR_LINGUE`,
@@ -534,7 +538,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   Test: `tests/test_restyling91.py`.
 - **Restyling 91 — Review**: il salvataggio dei materiali rifiuta cartelle o
   collegamenti con lo stesso nome del file e non segue i symlink nel `chmod`;
-  `rigenera_player` scrive lo stamp `.player_update.json` in modo atomico.
+  `rigenera_player` scrive lo stamp `stato/.player_update.json` in modo atomico.
 - **Follow-up — Link alla slide**: lezione condivisibile con ancora
   `#slide=N` (o `#sN`, base 1); "Copia link" include la slide corrente e
   all'apertura si atterra lì (il percorso `?attivita=N` resta prioritario).

@@ -179,10 +179,12 @@ def load_config():
 
 
 def setup_logging(name="lezioni", max_bytes=2 * 1024 * 1024, backup=3):
-    logfile = BASE / "generazione.log"
+    logs_dir = BASE / "logs"
+    logfile = logs_dir / "generazione.log"
     logger = logging.getLogger(name)
     if logger.handlers:
         return logger
+    logs_dir.mkdir(parents=True, exist_ok=True)
     logger.setLevel(logging.INFO)
     logger.propagate = False  # niente record duplicati sul root logger
     fmt = logging.Formatter("%(asctime)s | %(levelname)s | %(message)s", "%Y-%m-%d %H:%M:%S")

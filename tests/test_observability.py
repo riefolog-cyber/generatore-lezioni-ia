@@ -20,7 +20,7 @@ def test_history_append_errore_viene_loggato_senza_dati_sensibili(tmp_path, monk
 
     monkeypatch.setattr(panel, "write_text_atomic", disco_pieno)
     panel._history_append("build", "materiale-riservato.docx", True, 1.0)
-    out = (tmp_path / "panel_errors.log").read_text(encoding="utf-8")
+    out = (tmp_path / "logs" / "panel_errors.log").read_text(encoding="utf-8")
     assert "cronologia non salvata" in out
     assert "OSError" in out
     assert "materiale-riservato" not in out

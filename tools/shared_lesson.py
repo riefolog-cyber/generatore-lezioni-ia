@@ -24,7 +24,7 @@ _STATO_LOCK = threading.RLock()
 
 
 def _path(base: Path) -> Path:
-    return Path(base) / "lezione_in_classe.json"
+    return Path(base) / "stato" / "lezione_in_classe.json"
 
 
 def _leggi(base: Path) -> dict:
@@ -42,7 +42,9 @@ def _scrivi(base: Path, stato: dict) -> None:
     # .tmp aveva nome fisso: due schede che condividevano insieme potevano
     # sovrascriversi il temporaneo e lasciare un JSON troncato o un residuo.
     with _STATO_LOCK:
-        write_text_atomic(_path(base), json.dumps(stato, ensure_ascii=False))
+        p = _path(base)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        write_text_atomic(p, json.dumps(stato, ensure_ascii=False))
 
 
 def _nome_valido(base: Path, name: str) -> bool:

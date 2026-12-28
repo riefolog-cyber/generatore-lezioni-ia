@@ -76,7 +76,7 @@ def test_shared_lesson_scrive_atomico(tmp_path):
     from tools import shared_lesson
 
     src = (BASE / "tools" / "shared_lesson.py").read_text(encoding="utf-8")
-    assert "write_text_atomic(_path(base)" in src
+    assert "write_text_atomic(p, json.dumps(stato, ensure_ascii=False))" in src
     assert ".with_suffix(\".tmp\")" not in src
     lez = tmp_path / "Prova_lesson"
     lez.mkdir()

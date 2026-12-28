@@ -33,7 +33,7 @@ sys.path.insert(0, str(BASE / "src"))
 from common import lesson_titolo, load_config, refresh_report, write_text_atomic  # noqa: E402
 from player_template import bust_cache, player_version, write_player  # noqa: E402
 
-_STAMP_NAME = ".player_update.json"
+_STAMP_NAME = "stato/.player_update.json"
 _UPDATE_SCHEMA = 2
 
 
@@ -65,6 +65,7 @@ def _stamp_scritto(base, fp=None):
     try:
         # atomico: due avvii contemporanei (GUI + pannello) non devono leggere
         # un .player_update.json a meta' e rilanciare la rigenerazione
+        (base / "stato").mkdir(parents=True, exist_ok=True)
         write_text_atomic(
             base / _STAMP_NAME,
             json.dumps({"fingerprint": fp or _fingerprint_aggiornamento(),

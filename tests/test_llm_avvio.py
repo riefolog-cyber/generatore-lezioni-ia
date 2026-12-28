@@ -354,4 +354,4 @@ def test_start_9router_sganciato_dalla_console_e_log_su_file(monkeypatch, tmp_pa
     assert catturato["stdout"] != new_lesson.subprocess.DEVNULL
     if hasattr(new_lesson.subprocess, "DETACHED_PROCESS"):
         assert catturato["creationflags"] & new_lesson.subprocess.DETACHED_PROCESS
-    assert (tmp_path / ".9router.log").exists()
+    assert (tmp_path / "logs" / ".9router.log").exists()

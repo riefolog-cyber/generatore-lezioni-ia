@@ -68,8 +68,8 @@ from sources import IMAGE_MIME, extract_source, is_url, SUPPORTED_EXT
 CONFIG = load_config()
 LLM_URL = CONFIG.get("llm_url", "http://localhost:20128/v1").rstrip("/")
 LLM_MODEL = CONFIG.get("llm_model")
-STATE = BASE / "_generated.json"
-LOCK = BASE / ".generazione.lock"      # blocco anti-concorrenza tra build
+STATE = BASE / "stato" / "_generated.json"
+LOCK = BASE / "stato" / ".generazione.lock"      # blocco anti-concorrenza tra build
 FLATTEN_LIMIT = int(CONFIG.get("llm_contesto_caratteri", 18000))
 LLM_API_KEY = CONFIG.get("llm_api_key") or ""
 
@@ -120,7 +120,7 @@ _LLM_VERIFIED = {"at": 0.0, "models": [], "active": None, "error": None}
 _LLM_VERIFIED_LOCK = threading.Lock()
 _LLM_VERIFY_TTL = int(CONFIG.get("llm_verify_ttl", 300))
 _LLM_METRICS = {"fallback_refresh": 0, "history": []}
-_LLM_HISTORY_FILE = BASE / "llm_probe_history.json"
+_LLM_HISTORY_FILE = BASE / "stato" / "llm_probe_history.json"
 
 def _llm_history_load():
     try:
@@ -166,6 +166,7 @@ def _llm_history_add(event):
         if len(text.encode("utf-8")) > max_kb * 1024:
             snap = snap[-max(10, limit // 2):]
             text = json.dumps(snap, ensure_ascii=False, indent=1)
+        _LLM_HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
         write_text_atomic(_LLM_HISTORY_FILE, text)
     except Exception:
         pass
@@ -1892,7 +1893,7 @@ def _inserisci_immagine(slides, ext):
     blocchi.insert(pos, blocco)
 
 
-def build_slides(struct, draft=False, profilo=None):
+def build_slides(struct, profilo=None):
     """Costruisce le slide CON la narrazione dentro.
     Ogni slide = un passaggio del percorso; la narrazione resta come testo."""
     slides = []
@@ -1912,8 +1913,6 @@ def build_slides(struct, draft=False, profilo=None):
     blocks = [{"h1": struct["titolo"]}]
     if struct.get("sottotitolo"):
         blocks.append({"p": struct["sottotitolo"]})
-    if draft:
-        blocks.insert(0, {"banner": "BOZZA generata senza 9router: quiz e abbinamenti da completare"})
     if moduli:
         blocks.append({"list": [f'Modulo {i + 1}: {m["titolo"]}' for i, m in enumerate(moduli)]})
     add("Apertura", blocks,
@@ -2244,6 +2243,7 @@ def _lock_build():
             pass
     payload = json.dumps({"pid": os.getpid(), "t": time.time()}).encode("utf-8")
     try:
+        LOCK.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(str(LOCK), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         try:
             os.write(fd, payload)
@@ -2460,7 +2460,7 @@ def build_from_topic(topic, force=False, bozza=False, no_cache=False,
         _unlock_build()
 
 
-PROGRESS_FILE = BASE / ".progress.json"
+PROGRESS_FILE = BASE / "stato" / ".progress.json"
 
 
 def _set_progress(fase, pct, extra=""):
@@ -2470,6 +2470,7 @@ def _set_progress(fase, pct, extra=""):
     metà faceva lampeggiare la barra ("inattiva") a ogni passaggio.
     """
     try:
+        PROGRESS_FILE.parent.mkdir(parents=True, exist_ok=True)
         write_text_atomic(PROGRESS_FILE, json.dumps(
             {"fase": fase, "pct": pct, "extra": extra, "t": time.time()},
             ensure_ascii=False))
@@ -2599,7 +2600,6 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
                                          primo_contenuto=parti)
         else:
             struct, _via = llm_structure(ext, use_cache=not no_cache, profilo=profilo)
-        via_llm = True
         if _via == "cache":
             print("  (struttura dalla cache LLM: stessa fonte e modello)", flush=True)
     except LLMIndisponibile:
@@ -2629,7 +2629,7 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
     _set_progress("costruzione slide", 55)
     print("[3/6] Costruisco le slide (narrazione dentro ogni passaggio)…")
     t_sl = time.time()
-    slides = build_slides(struct, draft=not via_llm, profilo=profilo)
+    slides = build_slides(struct, profilo=profilo)
     _inserisci_immagine(slides, ext)
     _times["slide"] = round(time.time() - t_sl, 1)
 
@@ -2878,7 +2878,8 @@ def start_9router():
     # si legge li' invece di sparire.
     log = None
     try:
-        log = open(BASE / ".9router.log", "ab", buffering=0)
+        (BASE / "logs").mkdir(parents=True, exist_ok=True)
+        log = open(BASE / "logs" / ".9router.log", "ab", buffering=0)
         kw = dict(cwd=str(BASE), stdin=subprocess.DEVNULL,
                   stdout=log, stderr=log, shell=False)
         det = (getattr(subprocess, "DETACHED_PROCESS", 0)
@@ -2951,6 +2952,7 @@ def load_state():
 def save_state(state):
     # atomico: un _generated.json troncato faceva ripartire da zero la
     # tracciatura di tutti i file già generati
+    STATE.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomic(STATE, json.dumps(state, ensure_ascii=False, indent=1))
 
 

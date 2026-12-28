@@ -182,7 +182,7 @@ def test_clear_history_and_rotation(monkeypatch, tmp_path):
     old = panel.CONFIG.get("llm_audit_max_kb")
     panel.CONFIG["llm_audit_max_kb"] = 32
     try:
-        p = tmp_path / "llm_audit.log"
+        p = tmp_path / "logs" / "llm_audit.log"
         p.write_bytes(b"y" * (40 * 1024))
         h = object.__new__(panel.PanelHandler)
         h._audit_llm("test", "detail")
@@ -243,6 +243,11 @@ def test_diagnostica_rapida_skip_cache(monkeypatch, tmp_path):
         assert j2["cached"] is True
         assert isinstance(j2.get("cache_age_s"), int) and j2["cache_age_s"] >= 0
         assert calls["n"] == 1
+        # il report include anche l'eta' della voce in cache
+        status, ct, body = _get(base + "/api/diagnostic_report?mode=tech")
+        jrep = json.loads(body)
+        entry = jrep["diagnostica_rapida"]["full"]
+        assert isinstance(entry.get("cache_age_s"), int) and entry["cache_age_s"] >= 0
         # skip_check_env
         status, ct, body = _get(base + "/api/diagnostica_rapida?skip_check_env=1")
         j3 = json.loads(body)
@@ -270,8 +275,9 @@ def test_diagnostic_report_redacts(monkeypatch, tmp_path):
     import subprocess
     srv, base = _start_server(monkeypatch, tmp_path)
     try:
-        (tmp_path / "panel_errors.log").write_text("Authorization: Bearer sk-SECRET1234567890\nuser=C:\\Users\\giova\\secret\n", encoding="utf-8")
-        (tmp_path / "generazione.log").write_text("ok", encoding="utf-8")
+        (tmp_path / "logs").mkdir(exist_ok=True)
+        (tmp_path / "logs" / "panel_errors.log").write_text("Authorization: Bearer sk-SECRET1234567890\nuser=C:\\Users\\giova\\secret\n", encoding="utf-8")
+        (tmp_path / "logs" / "generazione.log").write_text("ok", encoding="utf-8")
         import tools.common as common
         monkeypatch.setattr(common, "load_config", lambda: {"llm_api_key": "REALKEY", "pin_docente": "9999", "llm_model": "comboact", "llm_url": "http://localhost:20128/v1"})
         import sys; sys.modules['common'] = common

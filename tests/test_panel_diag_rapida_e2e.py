@@ -1,25 +1,16 @@
 # -*- coding: utf-8 -*-
-import base64, hashlib, http.server, json, os, subprocess, sys, threading, urllib.parse
+import http.server
 from pathlib import Path
-import pytest
+import sys
+import threading
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE / "src"))
-from tools.selftest import _find_chrome, chrome_args  # noqa: E402
-CHROME = _find_chrome()
-CI_BROWSER = os.environ.get("CI_BROWSER_REQUIRED") == "1"
-
-
-def _browser():
-    if not CHROME and CI_BROWSER:
-        pytest.fail("CI_BROWSER_REQUIRED=1 ma nessun Chrome/Edge trovato")
-    if not CHROME:
-        pytest.skip("Chrome/Edge non trovato")
-    return CHROME
+import e2e_harness as eh
 
 
 def test_panel_diag_rapida_button(monkeypatch, tmp_path):
-    _browser()
+    eh.browser_or_skip()
     import panel, panel_ui, new_lesson as nl
     monkeypatch.setattr(panel, "BASE", tmp_path)
     monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
@@ -36,39 +27,14 @@ window.addEventListener('load', async () => {
   } catch(e) { fetch('/__done', {method:'POST', body: JSON.stringify({error:String(e)})}); }
 });
 """
-    harness_html = panel_ui.build_html().replace("</body>", "<script>" + script + "</script></body>")
-    hash_script = "sha256-" + base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
-    harness_csp = panel_ui.PANEL_CSP.replace("script-src 'self' ", "script-src 'self' '" + hash_script + "' ", 1)
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
 
     class H(panel.PanelHandler):
-        def do_GET(self):
-            if urllib.parse.urlparse(self.path).path == "/harness.html":
-                body = harness_html.encode("utf-8")
-                self._csp_override = harness_csp
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-                return
-            return super().do_GET()
+        pass
 
-        def do_POST(self):
-            p = urllib.parse.urlparse(self.path).path
-            if p == "/__done":
-                ln = int(self.headers.get("Content-Length") or 0)
-                done.update(json.loads(self.rfile.read(ln).decode("utf-8")))
-                body = b"{}"
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-                return
-            return super().do_POST()
-
-        def log_message(self, *a):
-            pass
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
 
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
     panel.RUNTIME_PORT = srv.server_port
@@ -76,19 +42,7 @@ window.addEventListener('load', async () => {
     t.start()
     url = f"http://127.0.0.1:{srv.server_port}/harness.html"
     try:
-        proc = subprocess.Popen(chrome_args(30000, ["--window-size=1280,900", "--disable-gpu", url]), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        for _ in range(60):
-            if done:
-                break
-            __import__("time").sleep(0.5)
-        try:
-            proc.terminate()
-        except Exception:
-            pass
-        try:
-            proc.wait(timeout=3)
-        except Exception:
-            pass
+        eh.run_chrome(url, timeout_ms=30000)
     finally:
         srv.shutdown()
     assert done.get("error") is None

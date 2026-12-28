@@ -44,3 +44,17 @@ def test_nessun_percorso_doppia_cartella():
         src = f.read_text(encoding="utf-8")
         for b in bad:
             assert b not in src, f"{f}: trovato {b}"
+
+
+def test_log_e_stato_in_sottocartelle():
+    """Log e stato runtime stanno in logs/ e stato/, non sparsi nella radice."""
+    assert (BASE / "logs").is_dir()
+    assert (BASE / "stato").is_dir()
+    import new_lesson as nl
+    import panel
+    assert nl.PROGRESS_FILE.parts[-2:] == ("stato", ".progress.json")
+    assert nl._LLM_HISTORY_FILE.parts[-2:] == ("stato", "llm_probe_history.json")
+    assert panel.HISTORY_FILE.parts[-2:] == ("stato", "job_history.json")
+    for name in ("job_history.json", ".progress.json", ".player_update.json",
+                 "lezione_in_classe.json", "panel_errors.log", "generazione.log"):
+        assert not (BASE / name).exists(), name

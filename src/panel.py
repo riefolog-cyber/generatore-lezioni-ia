@@ -151,7 +151,7 @@ def _lan_selftest_cached(ip, port):
     return res
 
 
-HISTORY_FILE = BASE / "job_history.json"
+HISTORY_FILE = BASE / "stato" / "job_history.json"
 
 # rate-limit build: max 60 build/ora per IP (rete scolastica / click multipli)
 # 20/ora era SOTTO l'uso naturale ("Carica e genera tutto" con 10 file ne fa
@@ -238,6 +238,7 @@ def _history_append(kind, source, ok, secs):
     """
     try:
         with _HISTORY_LOCK:
+            HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
             hist = []
             if HISTORY_FILE.exists():
                 hist = json.loads(HISTORY_FILE.read_text(encoding="utf-8") or "[]")
@@ -262,6 +263,7 @@ def _history_clear():
     """
     try:
         with _HISTORY_LOCK:
+            HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
             write_text_atomic(HISTORY_FILE, "[]")
     except OSError:
         pass
@@ -338,9 +340,10 @@ def _flog(txt):
     troncare il file mentre l'altro ci scriveva sopra, e il nuovo file
     nasceva da uno read_text parziale.
     """
-    path = BASE / "panel_errors.log"
+    path = BASE / "logs" / "panel_errors.log"
     with _FLOG_LOCK:
         try:
+            path.parent.mkdir(parents=True, exist_ok=True)
             if path.exists():
                 try:
                     if path.stat().st_size > _FLOG_MAX_BYTES:
@@ -991,7 +994,8 @@ class PanelHandler(_RangeHandler):
 
     def _audit_llm(self, action, detail=""):
         try:
-            p = BASE / "llm_audit.log"
+            p = BASE / "logs" / "llm_audit.log"
+            p.parent.mkdir(parents=True, exist_ok=True)
             try:
                 max_kb = int(CONFIG.get("llm_audit_max_kb", 256))
             except Exception:
@@ -1403,11 +1407,11 @@ class PanelHandler(_RangeHandler):
             "config": safe_cfg,
             "llm_probe": probe,
             "check_env": check,
-            "diagnostica_rapida": {k: {"at": v.get("at"), "duration_ms": (v.get("data") or {}).get("duration_ms"), "cached": (v.get("data") or {}).get("cached"), "skip_check_env": (v.get("data") or {}).get("skip_check_env")} for k, v in diag_cache.items() if isinstance(v, dict)},
+            "diagnostica_rapida": {k: {"at": v.get("at"), "duration_ms": (v.get("data") or {}).get("duration_ms"), "cached": (v.get("data") or {}).get("cached"), "skip_check_env": (v.get("data") or {}).get("skip_check_env"), "cache_age_s": max(0, int(time.time() - (v.get("at") or 0.0)))} for k, v in diag_cache.items() if isinstance(v, dict)},
             "logs_tail": ({
-                "panel_errors.log": _tail(BASE / "panel_errors.log"),
-                "generazione.log": _tail(BASE / "generazione.log"),
-                ".9router.log": _tail(BASE / ".9router.log"),
+                "panel_errors.log": _tail(BASE / "logs" / "panel_errors.log"),
+                "generazione.log": _tail(BASE / "logs" / "generazione.log"),
+                ".9router.log": _tail(BASE / "logs" / ".9router.log"),
             } if include_logs else {"omessi": "usa mode=full per includere log redatti"}),
         }
         body = _redact(json.dumps(report, ensure_ascii=False, indent=2)).encode("utf-8")
@@ -1444,7 +1448,7 @@ class PanelHandler(_RangeHandler):
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("log-pannello.txt", "\n".join(righe).encode("utf-8"))
             for name in ("generazione.log", "panel_errors.log"):
-                p = BASE / name
+                p = BASE / "logs" / name
                 if p.is_file():
                     try:
                         lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -1715,7 +1719,7 @@ class PanelHandler(_RangeHandler):
 
     def _progress(self):
         try:
-            data = json.loads((BASE / ".progress.json").read_text(encoding="utf-8"))
+            data = json.loads((BASE / "stato" / ".progress.json").read_text(encoding="utf-8"))
         except Exception:
             data = {"fase": "inattiva", "pct": 0}
         with _JOBS.lock:
@@ -1966,7 +1970,8 @@ class PanelHandler(_RangeHandler):
         if not os.environ.get("MINDSMITH_PANEL_DEBUG_REQ"):
             return
         try:
-            with (BASE / "panel_req_debug.log").open("a", encoding="utf-8") as f:
+            (BASE / "logs").mkdir(parents=True, exist_ok=True)
+            with (BASE / "logs" / "panel_req_debug.log").open("a", encoding="utf-8") as f:
                 f.write(f"{time.strftime('%H:%M:%S')}\t{method}\t{path}\t{status}\n")
         except Exception:
             pass

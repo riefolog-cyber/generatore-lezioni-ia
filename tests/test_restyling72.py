@@ -85,7 +85,7 @@ def test_avvio_pannello_senza_browser_e_csp(tmp_path):
         c.close()
         assert r.status == 200 and "lessons" in dato
         # l'avvio automatico ha lasciato la sua impronta, nessuna lezione da fare
-        assert (tmp_path / ".player_update.json").is_file()
+        assert (tmp_path / "stato" / ".player_update.json").is_file()
     finally:
         proc.terminate()
         try:

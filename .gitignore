@@ -7,6 +7,8 @@ assets/
 _archify/
 
 # cache ed esecuzione runtime
+logs/
+stato/
 __pycache__/
 .pytest_cache/
 .ruff_cache/
@@ -17,17 +19,11 @@ __pycache__/
 *.lock
 !requirements.lock
 .llm_cache/
-.generazione.lock
-_generated.json
 *_anteprima.json
-.progress.json
-.player_update.json
-job_history.json
 # testo incollato dal docente: file temporaneo, resta solo se il processo
 # e' morto prima della cancellazione
 _incollato_*.txt
 .opencode/
-lezione_in_classe.json
 
 # log di generazione/avvio
 *.log
@@ -68,8 +64,3 @@ out.json
 
 # config locale: contiene chiave LLM e PIN, non deve finire su GitHub
 config.json
-
-# log di avvio di 9router (diagnostica)
-.9router.log
-llm_probe_history.json
-llm_audit.log

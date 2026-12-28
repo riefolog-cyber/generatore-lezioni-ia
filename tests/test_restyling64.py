@@ -86,7 +86,7 @@ def test_rigenera_aggiorna_tutte_le_copie_singole(tmp_path):
     assert 'id="iph-noscript-hide"' in out
     assert "function vaiAlRiepilogo()" in out
     assert altro.read_text(encoding="utf-8") == "<html>non toccare</html>"
-    assert (tmp_path / ".player_update.json").is_file()
+    assert (tmp_path / "stato" / ".player_update.json").is_file()
 
 
 def test_ensure_updated_una_sola_volta(tmp_path):
@@ -96,7 +96,7 @@ def test_ensure_updated_una_sola_volta(tmp_path):
     ok, _ = rp.ensure_updated(tmp_path, log=righe.append)
     assert ok
     assert righe, "il primo avvio dopo un fix deve aggiornare"
-    assert (tmp_path / ".player_update.json").is_file()
+    assert (tmp_path / "stato" / ".player_update.json").is_file()
     righe2 = []
     ok2, msg2 = rp.ensure_updated(tmp_path, log=righe2.append)
     assert ok2
