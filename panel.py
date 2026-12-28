@@ -839,6 +839,7 @@ def redact_sensitive_text(s):
     import re, os, platform as _platform
     s = str(s or "")
     s = re.sub(r'(?i)(api[_-]?key|token|secret|password|authorization|bearer)\s*[:=]\s*([^\s,"\']+)', r'\1=<redatto>', s)
+    s = re.sub(r'(?i)\bBearer\s+[A-Za-z0-9._\-]+', 'Bearer <redatto>', s)
     s = re.sub(r'sk-[A-Za-z0-9_\-]{10,}', 'sk-<redatto>', s)
     s = re.sub(r'AIza[A-Za-z0-9_\-]{10,}', 'AIza<redatto>', s)
     s = re.sub(r'nvapi-[A-Za-z0-9_\-]{6,}', 'nvapi-<redatto>', s)
