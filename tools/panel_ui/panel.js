@@ -1485,10 +1485,14 @@ function _llmHint(cat) {
   return m[cat] || '';
 }
 function _esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function _catLabel(cat){
+  const m = {timeout:'timeout', auth:'auth', model_missing:'modello assente', router_down:'router down', empty_reply:'risposta vuota', error:'errore'};
+  return m[cat] || cat || 'errore';
+}
 function _badgeCat(cat, ok){
   if (ok) return '<span class="badge ok">OK</span>';
-  const cls = (cat === 'timeout' || cat === 'model_missing') ? 'warn' : 'err';
-  return '<span class="badge ' + cls + '">' + _esc(cat || 'error') + '</span>';
+  const cls = (cat === 'timeout' || cat === 'model_missing' || cat === 'empty_reply') ? 'warn' : 'err';
+  return '<span class="badge ' + cls + '">' + _esc(_catLabel(cat)) + '</span>';
 }
 
 function _renderLlmProbe(s) {
@@ -1593,13 +1597,14 @@ async function refreshLlmStatus() {
     const agg = (s.metrics && s.metrics.aggregate) ? s.metrics.aggregate : null;
     const fr = (s.metrics && s.metrics.fallback_refresh) ? (' · fallback: ' + s.metrics.fallback_refresh) : '';
     const ag = agg ? (' · probe ok/fail: ' + (agg.probe_ok||0) + '/' + (agg.probe_fail||0)) : '';
+    const mismatch = s.active && s.configured && s.active !== s.configured;
     const mIn = $('#llmModel'); if (mIn && !mIn.value) { if (mIn.tagName === 'SELECT') { const o=document.createElement('option'); o.value=s.configured||''; o.textContent=s.configured||'-'; mIn.appendChild(o); mIn.value=s.configured||''; } else { mIn.value = s.configured || ''; } }
     const tIn = $('#llmTtl'); if (tIn && !tIn.value) tIn.value = s.ttl || 300;
     const pIn = $('#llmProbeTimeout'); if (pIn && !pIn.value) pIn.value = s.probe_timeout || 12;
     const hmk = $('#llmHistoryMaxKb'); if (hmk && !hmk.value) hmk.value = (s.history_max_kb || 256);
     const amk = $('#llmAuditMaxKb'); if (amk && !amk.value) amk.value = (s.audit_max_kb || 256);
-    el.textContent = 'Stato LLM: ' + (ok ? 'attivo' : 'non verificato') + ' · modello: ' + mod + ' · ultimo probe: ' + when + ' · TTL: ' + (s.ttl || 300) + 's · timeout probe: ' + (s.probe_timeout || 12) + 's' + fr + ag;
-    el.className = 'upmsg ' + (ok ? 'ok' : 'warn');
+    el.textContent = 'Stato LLM: ' + (ok ? 'attivo' : 'non verificato') + ' · modello: ' + mod + (mismatch ? ' (configurato: ' + s.configured + ')' : '') + ' · ultimo probe: ' + when + ' · TTL: ' + (s.ttl || 300) + 's · timeout probe: ' + (s.probe_timeout || 12) + 's' + fr + ag;
+    el.className = 'upmsg ' + (mismatch ? 'warn' : (ok ? 'ok' : 'warn'));
     const h = $('#llmHistory');
     const hist = (s.metrics && s.metrics.history) ? s.metrics.history : [];
     if (h) {

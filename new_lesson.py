@@ -326,7 +326,16 @@ def probe_llm_candidates(force=True):
     available = set(available_llm_models())
     results = []
     active = None
+    t0 = time.time()
+    try:
+        budget = int(CONFIG.get("llm_probe_budget_s", 45))
+    except Exception:
+        budget = 45
+    budget = max(10, min(budget, 120))
     for m in cand:
+        if time.time() - t0 > budget:
+            results.append({"model": m, "ok": False, "ms": 0, "reply": "", "error": "budget probe esaurito", "category": "timeout"})
+            continue
         present = (not available) or (m in available)
         if not present:
             results.append({"model": m, "ok": False, "ms": 0, "reply": "", "error": "non presente in /v1/models", "category": "model_missing"})

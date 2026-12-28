@@ -37,7 +37,7 @@ window.addEventListener('load', async () => {
     await new Promise(r=>setTimeout(r, 1500));
     const out = document.getElementById('llmProbeOut');
     const html = out ? out.innerHTML : '';
-    fetch('/__done', {method:'POST', body: JSON.stringify({htmlHasBadge: html.includes('badge'), timeout: html.includes('timeout'), auth: html.includes('auth'), model_missing: html.includes('model_missing'), router_down: html.includes('router_down')})});
+    fetch('/__done', {method:'POST', body: JSON.stringify({htmlHasBadge: html.includes('badge'), timeout: html.includes('timeout'), auth: html.includes('auth'), model_missing: html.includes('modello assente') || html.includes('model_missing'), router_down: html.includes('router down') || html.includes('router_down')})});
   } catch(e) { fetch('/__done', {method:'POST', body: JSON.stringify({error:String(e)})}); }
 });
 """

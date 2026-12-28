@@ -1382,6 +1382,7 @@ class PanelHandler(_RangeHandler):
             check = {"exit_code": r.returncode, "output": _redact((r.stdout or "")[-8000:])}
         except Exception as e:  # noqa: BLE001
             check = {"exit_code": None, "output": f"<errore: {type(e).__name__}>"}
+        diag_cache = getattr(PanelHandler, "_DIAG_RAPIDA_CACHE", {}) or {}
         report = {
             "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
             "platform": _redact(platform.platform()),
@@ -1390,6 +1391,7 @@ class PanelHandler(_RangeHandler):
             "config": safe_cfg,
             "llm_probe": probe,
             "check_env": check,
+            "diagnostica_rapida": {k: {"at": v.get("at"), "duration_ms": (v.get("data") or {}).get("duration_ms"), "cached": (v.get("data") or {}).get("cached"), "skip_check_env": (v.get("data") or {}).get("skip_check_env")} for k, v in diag_cache.items() if isinstance(v, dict)},
             "logs_tail": ({
                 "panel_errors.log": _tail(BASE / "panel_errors.log"),
                 "generazione.log": _tail(BASE / "generazione.log"),
