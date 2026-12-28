@@ -920,7 +920,7 @@ class PanelHandler(_RangeHandler):
         from tools.netdiag import diagnose
         return self._json(diagnose(RUNTIME_PORT))
 
-    _DIAG_RAPIDA_CACHE = {}
+    _DIAG_RAPIDA_CACHE: dict[str, dict] = {}
 
     def _api_diagnostica_rapida(self, query):
         now = time.time()
