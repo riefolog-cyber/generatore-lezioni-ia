@@ -162,8 +162,8 @@ def search_lessons(base, query, limit=20):
         if not voce:
             continue
         try:
-            rel = lez.resolve().relative_to(base.resolve())
-            url = "/" + "/".join(rel.parts) + "/index.html"
+            from common import lesson_url
+            url = lesson_url(base, lez)
         except Exception:
             url = f"/{lez.name}/index.html"
         for s in voce["slides"]:

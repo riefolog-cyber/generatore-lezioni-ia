@@ -350,6 +350,12 @@ async function _refreshNow() {
         : ' · solo su questo PC — per la rete di classe riavvia con LEZIONI_LAN=1');
     $('#deps').innerHTML = depChips(s.deps);
     const stL = $('#statLessons'); if (stL) stL.textContent = (s.lessons || []).filter(l => !l.incompleta).length;
+    const orw = $('#outputRootWarn');
+    if (orw) {
+      const n = Number(s.output_root || 0);
+      if (n > 0) { orw.hidden = false; orw.textContent = 'Output in root: ' + n; orw.className = 'badge warn'; orw.title = 'Output generati ancora nella root (verranno migrati in lezioni/ al prossimo avvio).'; }
+      else { orw.hidden = true; orw.textContent = ''; }
+    }
     const stM = $('#statMats'); if (stM) stM.textContent = (s.materials || []).length;
     const stP = $('#statPort'); if (stP) stP.textContent = s.port || '–';
     $('#uptxt').textContent = 'Più file insieme · documenti, .png/.jpg/.webp/.gif (immagini, max 10 MB) · massimo ' +

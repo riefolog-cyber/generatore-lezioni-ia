@@ -30,3 +30,14 @@ def test_search_finds_root_lesson_compat(tmp_path):
     _mk_lesson(tmp_path, "Root_lesson", "Root", "acqua e ciclo idrologico")
     res = search_lessons(tmp_path, "acqua")
     assert res["results"][0]["url"] == "/Root_lesson/index.html"
+
+
+def test_search_unicode_name_url_quoted(tmp_path):
+    from lesson_search import search_lessons
+    _mk_lesson(tmp_path / "lezioni", "Città e Spazi_lesson", "Città", "spazi urbani e periferie")
+    res = search_lessons(tmp_path, "urbani")
+    assert res["results"]
+    url = res["results"][0]["url"]
+    assert url.startswith("/lezioni/")
+    assert url.endswith("/index.html")
+    assert " " not in url

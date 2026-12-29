@@ -307,3 +307,11 @@ def test_common_lesson_url_e_resolve_path(tmp_path):
     assert resolve_lesson_path(tmp_path, "A_lesson") == d
     # mancante -> fallback root
     assert resolve_lesson_path(tmp_path, "Missing_lesson") == tmp_path / "Missing_lesson"
+    # nome con spazi/unicode: URL quotato
+    d2 = tmp_path / "lezioni" / "Città e Spazi_lesson"
+    d2.mkdir(parents=True)
+    (d2 / "index.html").write_text("x", encoding="utf-8")
+    url = lesson_url(tmp_path, d2)
+    assert url.startswith("/lezioni/") and url.endswith("/index.html")
+    assert " " not in url
+    assert "%" in url

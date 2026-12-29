@@ -316,8 +316,10 @@ def test_schema_api_state_diagnostica_rapida_e_report(monkeypatch, tmp_path):
         state = json.loads(body)
         for k in ("materials", "lessons", "archived", "singles", "deps",
                   "lan_ip", "port", "lan_bind", "lan_warning", "max_upload_mb",
-                  "pipeline_stantia", "auto_update", "config"):
+                  "pipeline_stantia", "auto_update", "config", "output_root", "output_lezioni"):
             assert k in state, k
+        assert isinstance(state["output_root"], int)
+        assert isinstance(state["output_lezioni"], int)
         assert isinstance(state["lessons"], list)
         assert isinstance(state["materials"], list)
         assert isinstance(state["singles"], list)
@@ -346,8 +348,9 @@ def test_schema_api_state_diagnostica_rapida_e_report(monkeypatch, tmp_path):
         status, ct, body = _get(base + "/api/diagnostic_report?mode=tech")
         rep = json.loads(body)
         for k in ("generated_at", "platform", "python", "base", "config",
-                  "llm_probe", "check_env", "diagnostica_rapida", "logs_tail"):
+                  "llm_probe", "check_env", "diagnostica_rapida", "logs_tail", "output"):
             assert k in rep, k
+        assert isinstance(rep["output"], dict)
         assert rep["logs_tail"] == {"omessi": "usa mode=full per includere log redatti"}
         entry = rep["diagnostica_rapida"]["full"]
         assert {"at", "duration_ms", "cached", "skip_check_env", "cache_age_s"} <= entry.keys()
@@ -386,3 +389,29 @@ def test_diagnostic_report_redazione_logs_in_sottocartella(monkeypatch, tmp_path
         assert "api_key=<redatto>" in rep["logs_tail"]["generazione.log"]
     finally:
         srv.shutdown()
+
+def test_diagnostica_rapida_conta_output_root_e_lezioni(monkeypatch, tmp_path):
+    import subprocess
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "A_lesson").mkdir()
+        (tmp_path / "A_lesson" / "index.html").write_text("x", encoding="utf-8")
+        (tmp_path / "A_singola.html").write_text("x", encoding="utf-8")
+        (tmp_path / "lezioni" / "B_lesson").mkdir(parents=True)
+        (tmp_path / "lezioni" / "B_lesson" / "index.html").write_text("x", encoding="utf-8")
+        (tmp_path / "lezioni" / "B_singola.html").write_text("x", encoding="utf-8")
+
+        def fake_run(*a, **k):
+            class R: returncode = 0; stdout = "OK"; stderr = ""
+            return R()
+        monkeypatch.setattr(subprocess, "run", fake_run)
+        status, ct, body = _get(base + "/api/diagnostica_rapida?skip_check_env=1")
+        assert status == 200
+        d = json.loads(body)
+        assert d["output"]["root_lessons"] == 1
+        assert d["output"]["root_singles"] == 1
+        assert d["output"]["lezioni_lessons"] == 1
+        assert d["output"]["lezioni_singles"] == 1
+    finally:
+        srv.shutdown()
+

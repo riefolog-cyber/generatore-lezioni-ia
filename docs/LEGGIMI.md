@@ -271,6 +271,16 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
                      llm_deadline, llm_parallel, llm_cache_attivita
 ```
 
+## Checklist prima demo (manuale)
+
+1. Avvia AVVIA.bat e verifica che il pannello si apra senza errori bloccanti.
+2. Controlla “Dipendenze” nel pannello: LLM attivo (nessuna BOZZA/ridotta).
+3. Genera/importa una lezione di prova e aprila dal pannello (link /lezioni/...).
+4. Apri l’hub/indice studenti e verifica che la lezione si apra.
+5. Premi “Pulizia (solo elenco)”: deve mostrare solo anteprima (nessuna cancellazione) e il riepilogo output root/lezioni.
+6. Se ci sono export, prova “Archivia export”: annulla (nessuna modifica), poi conferma (solo export/report/archivi spostati).
+7. Se restano output in root, riavvia il pannello: devono migrare in lezioni/ (salvo MINDSMITH_NO_AUTO_MIGRATE_LEZIONI=1).
+
 ## Note
 
 - **9router** si avvia da solo quando apri il pannello (o generando da

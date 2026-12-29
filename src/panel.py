@@ -783,6 +783,7 @@ def _state():
             archived = list_archived(BASE)
         except Exception:
             archived = []
+        lez_dir = BASE / "lezioni"
         data = {
             "materials": _materials(), "lessons": lessons, "archived": archived,
             "singles": _single_files(), "deps": _deps(),
@@ -792,6 +793,8 @@ def _state():
             "max_upload_mb": MAX_UPLOAD_MB,
             "pipeline_stantia": _pipeline_mtime() != _PIPELINE_MTIME_START,
             "auto_update": _AUTO_UPDATE_NOTE or None,
+            "output_root": len([p for p in BASE.glob("*_lesson") if p.is_dir()]) + len([p for p in BASE.glob("*_singola.html") if p.is_file()]),
+            "output_lezioni": (len([p for p in lez_dir.glob("*_lesson") if p.is_dir()]) + len([p for p in lez_dir.glob("*_singola.html") if p.is_file()])) if lez_dir.is_dir() else 0,
             "config": {k: CONFIG.get(k) for k in
                        ("theme", "llm_model", "num_moduli_min", "num_moduli_max",
                         "profilo_durata", "profilo_livello", "profilo_obiettivo",
@@ -1509,6 +1512,13 @@ class PanelHandler(_RangeHandler):
         except Exception as e:  # noqa: BLE001
             check = {"exit_code": None, "output": f"<errore: {type(e).__name__}>"}
         diag_cache = getattr(PanelHandler, "_DIAG_RAPIDA_CACHE", {}) or {}
+        lez_dir = BASE / "lezioni"
+        output_summary = {
+            "root_lessons": len([p for p in BASE.glob("*_lesson") if p.is_dir()]),
+            "root_singles": len([p for p in BASE.glob("*_singola.html") if p.is_file()]),
+            "lezioni_lessons": len([p for p in lez_dir.glob("*_lesson") if p.is_dir()]) if lez_dir.is_dir() else 0,
+            "lezioni_singles": len([p for p in lez_dir.glob("*_singola.html") if p.is_file()]) if lez_dir.is_dir() else 0,
+        }
         report = {
             "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
             "platform": _redact(platform.platform()),
@@ -1517,6 +1527,7 @@ class PanelHandler(_RangeHandler):
             "config": safe_cfg,
             "llm_probe": probe,
             "check_env": check,
+            "output": output_summary,
             "diagnostica_rapida": {k: {"at": v.get("at"), "duration_ms": (v.get("data") or {}).get("duration_ms"), "cached": (v.get("data") or {}).get("cached"), "skip_check_env": (v.get("data") or {}).get("skip_check_env"), "cache_age_s": max(0, int(time.time() - (v.get("at") or 0.0)))} for k, v in diag_cache.items() if isinstance(v, dict)},
             "logs_tail": ({
                 "panel_errors.log": _tail(BASE / "logs" / "panel_errors.log"),
