@@ -1003,6 +1003,8 @@ class PanelHandler(_RangeHandler):
             "lezioni_lessons": len([p for p in lez_dir.glob("*_lesson") if p.is_dir()]) if lez_dir.is_dir() else 0,
             "lezioni_singles": len([p for p in lez_dir.glob("*_singola.html") if p.is_file()]) if lez_dir.is_dir() else 0,
         }
+        out["output_root"] = out["output"]["root_lessons"] + out["output"]["root_singles"]
+        out["output_lezioni"] = out["output"]["lezioni_lessons"] + out["output"]["lezioni_singles"]
         out["duration_ms"] = int((time.time() - t0) * 1000)
         cache[cache_key] = {"at": now, "data": dict(out)}
         return self._json(out)

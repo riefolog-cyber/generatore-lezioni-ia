@@ -1003,8 +1003,9 @@ function _outputSummary(out) {
   const n = (v) => Array.isArray(v) ? v.length : (Number(v) || 0);
   const rl = n((out||{}).root_lessons), rs = n((out||{}).root_singles);
   const ll = n((out||{}).lezioni_lessons), ls = n((out||{}).lezioni_singles);
-  return { rl, rs, ll, ls, rootTotal: rl + rs, lezioniTotal: ll + ls,
-    line: 'root: ' + rl + ' lezioni, ' + rs + ' singoli  |  lezioni/: ' + ll + ' lezioni, ' + ls + ' singoli' };
+  const rootTotal = rl + rs, lezioniTotal = ll + ls;
+  return { rl, rs, ll, ls, rootTotal, lezioniTotal,
+    line: 'root: ' + rl + ' lezioni, ' + rs + ' singoli (totale ' + rootTotal + ')  |  lezioni/: ' + ll + ' lezioni, ' + ls + ' singoli (totale ' + lezioniTotal + ')' };
 }
 
 function _renderDiagRapida(d) {
@@ -1072,7 +1073,7 @@ if (_btnCd) _btnCd.onclick = async () => {
       'LLM configurato=' + (d.llm && d.llm.configured || '-'),
       'Probe timeout=' + (d.llm && d.llm.probe_timeout || '-') + 's',
       'Rete ip=' + (d.net && d.net.ip || '-') + ' porta=' + (d.net && d.net.port || '-'),
-      'Output root=' + osum.rl + ' lezioni/' + osum.rs + ' singoli, lezioni/=' + osum.ll + '/' + osum.ls,
+      'Output root=' + osum.rl + ' lezioni/' + osum.rs + ' singoli (totale ' + osum.rootTotal + '), lezioni/=' + osum.ll + '/' + osum.ls + ' (totale ' + osum.lezioniTotal + ')',
       (osum.rootTotal > 0 ? 'ATTENZIONE=output in root presenti' : 'ATTENZIONE=nessuna'),
       'Durata=' + (d.duration_ms || 0) + 'ms' + _cacheAgeTxt(d)
     ];

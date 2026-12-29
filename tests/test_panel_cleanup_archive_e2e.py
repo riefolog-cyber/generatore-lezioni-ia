@@ -205,3 +205,42 @@ window.addEventListener('load', async () => {
         srv.shutdown()
     assert done.get("error") is None
     assert done.get("hidden") is True
+
+
+def test_diag_output_warn_badge_visible_e2e(monkeypatch, tmp_path):
+    eh.browser_or_skip()
+    import panel, panel_ui
+    d = tmp_path / "Vecchia_lesson"
+    d.mkdir(); (d / "index.html").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    panel._STATE_CACHE.update(at=0.0, data=None)
+    done = {}
+    script = r'''
+window.addEventListener('load', async () => {
+  try {
+    await _wait(1200);
+    const b = document.getElementById('diagOutputWarn');
+    await _done({hidden: b.hidden, text: (b.textContent||'').trim()});
+  } catch(e) { await _done({error: String(e)}); }
+});
+'''
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
+
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    panel.RUNTIME_PORT = srv.server_port
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        eh.run_chrome(f"http://127.0.0.1:{srv.server_port}/harness.html", timeout_ms=30000)
+    finally:
+        srv.shutdown()
+    assert done.get("error") is None
+    assert done.get("hidden") is False
+    assert "Output in root" in (done.get("text") or "")

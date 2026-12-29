@@ -96,3 +96,11 @@ def test_search_nome_con_caratteri_url_sensitive_windows_safe(tmp_path):
     assert url.endswith("/index.html")
     assert " " not in url
     assert "'" not in url
+
+
+def test_search_normalizza_accenti_e_spazi(tmp_path):
+    from lesson_search import search_lessons
+    _mk_lesson(tmp_path, "Citta_lesson", "Città", "La città urbana cresce rapidamente")
+    res = search_lessons(tmp_path, "  CITTÀ   URBANA  ")
+    assert res["results"]
+    assert res["results"][0]["lesson"] == "Citta_lesson"
