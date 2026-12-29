@@ -23,7 +23,7 @@ window.addEventListener('load', async () => {
     _click('btnCleanupPreview');
     await _wait(1200);
     const txt = _text('diagnostica');
-    await _done({ok: txt.includes('Solo anteprima'), hasTmp: txt.includes('_tmp_demo.txt')});
+    await _done({ok: txt.includes('Solo anteprima'), hasTmp: txt.includes('_tmp_demo.txt'), hasOutput: txt.includes('Output root:') && txt.includes('Output lezioni/:')});
   } catch(e) { await _done({error: String(e)}); }
 });
 '''
@@ -46,6 +46,7 @@ window.addEventListener('load', async () => {
     assert done.get("error") is None
     assert done.get("ok") is True
     assert done.get("hasTmp") is True
+    assert done.get("hasOutput") is True
 
 
 def test_archive_export_confirm_e2e(monkeypatch, tmp_path):

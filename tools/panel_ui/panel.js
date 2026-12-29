@@ -1003,6 +1003,10 @@ function _renderDiagRapida(d) {
   if (d.check_env && d.check_env.skipped) lines.push('saltato');
   else lines.push(((d.check_env && d.check_env.exit_code) === 0 ? 'OK' : ('exit=' + (d.check_env && d.check_env.exit_code))));
   if (d.check_env && d.check_env.output_tail) { lines.push(''); lines.push(d.check_env.output_tail); }
+  const out = d.output || {};
+  lines.push('');
+  lines.push('[OUTPUT]');
+  lines.push('root: ' + (out.root_lessons||0) + ' lezioni, ' + (out.root_singles||0) + ' singoli  |  lezioni/: ' + (out.lezioni_lessons||0) + ' lezioni, ' + (out.lezioni_singles||0) + ' singoli');
   lines.push('');
   lines.push('durata=' + (d.duration_ms || 0) + 'ms' + _cacheAgeTxt(d));
   if (box) { box.hidden = false; box.textContent = lines.join('\n'); }
@@ -1037,11 +1041,13 @@ const _btnCd = $('#btnCopyDiag');
 if (_btnCd) _btnCd.onclick = async () => {
   try {
     const d = await api('diagnostica_rapida?skip_check_env=1');
+    const out = d.output || {};
     const lines = [
       'LLM attivo=' + (d.llm && d.llm.active || '-'),
       'LLM configurato=' + (d.llm && d.llm.configured || '-'),
       'Probe timeout=' + (d.llm && d.llm.probe_timeout || '-') + 's',
       'Rete ip=' + (d.net && d.net.ip || '-') + ' porta=' + (d.net && d.net.port || '-'),
+      'Output root=' + (out.root_lessons||0) + ' lezioni/' + (out.root_singles||0) + ' singoli, lezioni/=' + (out.lezioni_lessons||0) + '/' + (out.lezioni_singles||0),
       'Durata=' + (d.duration_ms || 0) + 'ms' + _cacheAgeTxt(d)
     ];
     const text = lines.join('\n');

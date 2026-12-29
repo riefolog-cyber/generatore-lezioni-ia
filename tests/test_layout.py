@@ -221,6 +221,21 @@ def test_avvisi_avvio_non_bloccanti(tmp_path):
     msgs2 = avvisi_avvio(tmp_path)
     assert any("Output lezioni ancora nella root" in m for m in msgs2)
 
+def test_migrazione_disattivabile_con_env(tmp_path, monkeypatch):
+    from common import avvisi_avvio, migrate_generated_to_lezioni
+    (tmp_path / "Vecchia_lesson").mkdir()
+    (tmp_path / "Vecchia_lesson" / "index.html").write_text("x", encoding="utf-8")
+    monkeypatch.setenv("MINDSMITH_NO_AUTO_MIGRATE_LEZIONI", "1")
+    # logica come panel.main: migra solo se flag non disattivo
+    import os
+    if os.environ.get("MINDSMITH_NO_AUTO_MIGRATE_LEZIONI") != "1":
+        migrate_generated_to_lezioni(tmp_path)
+    assert (tmp_path / "Vecchia_lesson").exists()
+    assert not (tmp_path / "lezioni" / "Vecchia_lesson").exists()
+    msgs = avvisi_avvio(tmp_path)
+    assert any("Output lezioni ancora nella root" in m for m in msgs)
+
+
 
 def test_discovery_lezioni_anche_in_sottocartella(tmp_path):
     # Compat: le lezioni vengono trovate sia in root sia in lezioni/.

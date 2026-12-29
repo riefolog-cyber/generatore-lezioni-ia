@@ -13,6 +13,7 @@ import re
 import logging.handlers
 import os
 import shutil
+import urllib.parse
 import sys
 import tempfile
 from pathlib import Path
@@ -272,14 +273,15 @@ def lesson_url(base, lesson_path):
     p = Path(lesson_path)
     try:
         rel = p.resolve().relative_to(base.resolve())
-        parts = list(rel.parts)
+        parts = [urllib.parse.quote(part, safe="") for part in rel.parts]
         if p.is_dir():
             return "/" + "/".join(parts) + "/index.html"
         return "/" + "/".join(parts)
     except Exception:
+        name = urllib.parse.quote(p.name, safe="")
         if p.is_dir() or p.suffix != ".html":
-            return f"/{p.name}/index.html"
-        return f"/{p.name}"
+            return f"/{name}/index.html"
+        return f"/{name}"
 
 
 def migrate_generated_to_lezioni(base=None):

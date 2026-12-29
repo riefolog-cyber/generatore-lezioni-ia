@@ -993,6 +993,13 @@ class PanelHandler(_RangeHandler):
                 out["check_env"] = {"exit_code": r.returncode, "output_tail": redact_sensitive_text((r.stdout or "")[-1200:])[-1600:]}
             except Exception as e:  # noqa: BLE001
                 out["check_env"] = {"error": str(e)[:120]}
+        lez_dir = BASE / "lezioni"
+        out["output"] = {
+            "root_lessons": len([p for p in BASE.glob("*_lesson") if p.is_dir()]),
+            "root_singles": len([p for p in BASE.glob("*_singola.html") if p.is_file()]),
+            "lezioni_lessons": len([p for p in lez_dir.glob("*_lesson") if p.is_dir()]) if lez_dir.is_dir() else 0,
+            "lezioni_singles": len([p for p in lez_dir.glob("*_singola.html") if p.is_file()]) if lez_dir.is_dir() else 0,
+        }
         out["duration_ms"] = int((time.time() - t0) * 1000)
         cache[cache_key] = {"at": now, "data": dict(out)}
         return self._json(out)

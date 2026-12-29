@@ -49,11 +49,8 @@ def _lesson_roots():
 
 
 def _lesson_url(lesson_path):
-    try:
-        rel = Path(lesson_path).resolve().relative_to(BASE.resolve())
-        return "/" + "/".join(urllib.parse.quote(p, safe="") for p in rel.parts) + "/index.html"
-    except Exception:
-        return f"/{urllib.parse.quote(Path(lesson_path).name, safe='')}/index.html"
+    from common import lesson_url
+    return lesson_url(BASE, lesson_path)
 
 
 def list_lesson_dirs():
