@@ -1074,6 +1074,25 @@ if (_btnClean) _btnClean.onclick = async () => {
   }
 };
 
+const _btnArchive = $('#btnArchiveExports');
+if (_btnArchive) _btnArchive.onclick = async () => {
+  const box = $('#diagnostica');
+  if (!await dlgConferma('Spostare export/report/archivi in archivio_lezioni/? (nessuna lezione o config viene toccata)', 'Archivia')) return;
+  if (box) { box.hidden = false; box.textContent = 'Archiviazione export in corso…'; }
+  try {
+    const r = await pfetch('/api/archive_exports', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({confirm:true})});
+    const d = await r.json();
+    if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
+    const lines = ['Archiviazione export completata', 'Spostati: ' + (d.moved || []).length, 'Destinazione: ' + (d.dest || 'archivio_lezioni')];
+    for (const n of (d.moved || [])) lines.push('- ' + n);
+    if (d.errors && d.errors.length) { lines.push('', 'Errori:'); for (const e of d.errors) lines.push('- ' + (e.path || '') + ': ' + (e.error || '')); }
+    lines.push('', d.note || '');
+    if (box) box.textContent = lines.join('\n');
+  } catch (e) {
+    if (box) box.textContent = 'Archiviazione export non riuscita: ' + e.message;
+  }
+};
+
 async function runDiagnostica() {
   const box = $('#diagnostica');
   const btn = $('#btnDiagnostica');
@@ -1279,7 +1298,7 @@ async function doUpload(andGenerate) {
 const _apriUltima = () => {
   const l = (window._stateLessons || []).filter(x => !x.incompleta)
     .sort((a, b) => (b.modified || 0) - (a.modified || 0))[0];
-  if (l) window.open('/' + encodeURI(l.name) + '/index.html', '_blank');
+  if (l) window.open(l.url || ('/' + encodeURI(l.name) + '/index.html'), '_blank');
 };
 const _stOpen = $('#statOpen');
 if (_stOpen) {

@@ -2574,7 +2574,13 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
         # il nome porta l'impronta breve dell'insieme di link
         impronta = hashlib.sha1("|".join(ext["fonti"]).encode("utf-8")).hexdigest()[:6]
         stem = f"{stem[:33]}_{impronta}"
-    out_dir = BASE / f"{stem}_lesson"
+    out_root = BASE / "lezioni"
+    out_root.mkdir(parents=True, exist_ok=True)
+    out_dir = out_root / f"{stem}_lesson"
+    # compat: lezione già presente in root (vecchia posizione) -> riusa quella
+    legacy = BASE / f"{stem}_lesson"
+    if not out_dir.exists() and legacy.exists():
+        out_dir = legacy
     if out_dir.exists() and not force and (out_dir / "lesson-data.js").is_file():
         print(f"  → {out_dir.name} esiste già, salto (usa --force per rigenerare)")
         return out_dir, False
@@ -2689,7 +2695,12 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
     # Se esiste già un HTML unico di questa lezione (esportato con --single),
     # tienilo aggiornato anche quando si rigenera solo la cartella.
     if not single:
-        out_single_esistente = BASE / f"{out_dir.name.replace('_lesson', '')}_singola.html"
+        single_name = f"{out_dir.name.replace('_lesson', '')}_singola.html"
+        out_single_esistente = BASE / "lezioni" / single_name
+        if not out_single_esistente.is_file():
+            legacy_single = BASE / single_name
+            if legacy_single.is_file():
+                out_single_esistente = legacy_single
         if out_single_esistente.is_file():
             try:
                 from export_single import export_single
@@ -2703,7 +2714,12 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
     if single:
         try:
             from export_single import export_single
-            out_single = BASE / f"{out_dir.name.replace('_lesson', '')}_singola.html"
+            (BASE / "lezioni").mkdir(parents=True, exist_ok=True)
+            single_name = f"{out_dir.name.replace('_lesson', '')}_singola.html"
+            out_single = BASE / "lezioni" / single_name
+            legacy_single = BASE / single_name
+            if legacy_single.is_file() and not out_single.exists():
+                out_single = legacy_single
             export_single(out_dir, out_path=out_single)
             mb = out_single.stat().st_size / 1024 / 1024
             print(f"→ FILE UNICO PRONTO: {out_single} ({mb:.1f} MB — "

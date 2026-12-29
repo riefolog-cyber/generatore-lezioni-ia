@@ -59,7 +59,7 @@ def test_rename_updates_title_everywhere(tmp_path):
                                          encoding="utf-8")
     nuovo = "Educare ai sentimenti: Gisèle Pelicot"
     lesson_admin.rename_lesson(tmp_path, lesson.name, nuovo)
-    cartella = [p for p in tmp_path.glob("*_lesson")][0]
+    cartella = ([p for p in tmp_path.glob("*_lesson")] + [p for p in (tmp_path / "lezioni").glob("*_lesson")])[0]
     # accenti conservati nel nome della cartella
     assert "Gisèle" in cartella.name
     data = (cartella / "lesson-data.js").read_text(encoding="utf-8")
@@ -571,20 +571,20 @@ def test_piu_fonti_producono_una_sola_lezione(tmp_path, monkeypatch):
     monkeypatch.setattr(nl, "ensure_llm", lambda timeout=15: True)
     monkeypatch.setattr(nl, "llm_structure", lambda ext, **kw: (_struct_ok(ext["title"]), "llm"))
     out, _ok = nl.build_from_sources(["https://a.example/1", "https://b.example/2"])
-    lezioni = sorted(p.name for p in tmp_path.glob("*_lesson"))
+    lezioni = sorted(p.name for p in list(tmp_path.glob("*_lesson")) + list((tmp_path / "lezioni").glob("*_lesson")))
     assert len(lezioni) == 1, f"una lezione sola per due fonti, trovate: {lezioni}"
     # il nome porta il titolo unito piu' l'impronta dell'insieme di link
     assert lezioni[0].startswith("Alpha_Beta_"), lezioni[0]
-    assert (tmp_path / lezioni[0] / "lesson-data.js").is_file()
+    assert (out / "lesson-data.js").is_file()
 
     # una fonte irraggiungibile non annulla le altre: la lezione esce lo stesso
     out, _ok = nl.build_from_sources(["https://a.example/1", "https://c.example/3"])
-    lezioni = sorted(p.name for p in tmp_path.glob("*_lesson"))
+    lezioni = sorted(p.name for p in list(tmp_path.glob("*_lesson")) + list((tmp_path / "lezioni").glob("*_lesson")))
     assert len(lezioni) == 2, lezioni
 
     # due insiemi diversi che iniziano dallo stesso link non devono condividere
     # la cartella, altrimenti la seconda build si ferma su "esiste gia'"
-    terza = [p.name for p in tmp_path.glob("Alpha_*_lesson")
+    terza = [p.name for p in list(tmp_path.glob("Alpha_*_lesson")) + list((tmp_path / "lezioni").glob("Alpha_*_lesson"))
              if p.name != lezioni[0]]
     assert terza, "il nome della lezione non distingue l'insieme dei link"
 

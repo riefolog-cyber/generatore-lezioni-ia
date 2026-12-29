@@ -116,6 +116,7 @@ POST_ROUTES = {
     "/api/llm_history_clear": Route("llm_history_clear", LOCAL, "svuota storico probe"),
     "/api/save_slide": Route("save_slide", LOCAL, "salva una slide"),
     "/api/clear_history": Route("clear_history", LOCAL, "svuota la cronologia", err=None),
+    "/api/archive_exports": Route("archive_exports", LOCAL, "archivia export/report", err=None),
     "/api/refresh_player": Route("refresh_player", LOCAL, "aggiorna il player", err=None),
 }
 

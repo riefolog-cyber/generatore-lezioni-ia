@@ -240,3 +240,27 @@ def test_discovery_lezioni_anche_in_sottocartella(tmp_path):
     finally:
         start_lesson.BASE = old
 
+def test_migrate_generated_to_lezioni(tmp_path):
+    from common import migrate_generated_to_lezioni
+    (tmp_path / "Uno_lesson").mkdir()
+    (tmp_path / "Uno_lesson" / "index.html").write_text("ok", encoding="utf-8")
+    (tmp_path / "Due_singola.html").write_text("ok", encoding="utf-8")
+    # destinazione gia' esistente: non sovrascrive
+    dest = tmp_path / "lezioni" / "Tre_lesson"
+    dest.mkdir(parents=True)
+    (dest / "index.html").write_text("nuovo", encoding="utf-8")
+    (tmp_path / "Tre_lesson").mkdir()
+    (tmp_path / "Tre_lesson" / "index.html").write_text("vecchio", encoding="utf-8")
+
+    moved = migrate_generated_to_lezioni(tmp_path)
+    assert "Uno_lesson" in moved
+    assert "Due_singola.html" in moved
+    assert "Tre_lesson" not in moved
+    assert (tmp_path / "lezioni" / "Uno_lesson" / "index.html").exists()
+    assert (tmp_path / "lezioni" / "Due_singola.html").exists()
+    assert not (tmp_path / "Uno_lesson").exists()
+    assert not (tmp_path / "Due_singola.html").exists()
+    # non ha sovrascritto
+    assert (dest / "index.html").read_text(encoding="utf-8") == "nuovo"
+
+

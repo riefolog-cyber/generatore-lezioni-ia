@@ -703,6 +703,14 @@ def _tree_mtime(d):
     return mx
 
 
+def _lesson_path(name):
+    for root in _lesson_roots():
+        cand = root / name
+        if cand.is_dir() and (cand / "index.html").exists():
+            return cand
+    return BASE / name
+
+
 def _lesson_details(name):
     """Info di una lezione, memoizzate per mtime del pacchetto.
 
@@ -710,7 +718,7 @@ def _lesson_details(name):
     lesson-data.js: con 20 lezioni da ~60 file erano ~1200 stat() e 15
     riparse al minuto, solo perché il pannello fa refresh ogni 4 s.
     """
-    d = BASE / name
+    d = _lesson_path(name)
     stamp = _tree_mtime(d)
     with _LESSON_INFO_CACHE_LOCK:
         hit = _LESSON_INFO_CACHE.get(name)
@@ -723,6 +731,11 @@ def _lesson_details(name):
         info = {"name": name, "title": name.replace("_lesson", ""),
                 "size": 0, "duration": 0, "modified": 0,
                 "incompleta": not (d / "lesson-data.js").is_file()}
+    try:
+        rel = d.resolve().relative_to(BASE.resolve())
+        info["url"] = "/" + "/".join(rel.parts) + "/index.html"
+    except Exception:
+        info["url"] = f"/{name}/index.html"
     with _LESSON_INFO_CACHE_LOCK:
         _LESSON_INFO_CACHE[name] = (stamp, info)
     return info
@@ -1776,8 +1789,12 @@ class PanelHandler(_RangeHandler):
         except Exception as e:  # noqa: BLE001
             self._json({"error": str(e)}, 500)
             return
-        self._json({"url": f"/{lesson.name}/{p.name}",
-                    "size": p.stat().st_size})
+        try:
+            rel = p.resolve().relative_to(BASE.resolve())
+            url = "/" + "/".join(rel.parts)
+        except Exception:
+            url = f"/{lesson.name}/{p.name}"
+        self._json({"url": url, "size": p.stat().st_size})
 
     def _api_export_zip(self, query):
         """Scarica la lezione come ZIP pronta da condividere, senza scrivere
@@ -1829,28 +1846,28 @@ class PanelHandler(_RangeHandler):
         if not name or "\x00" in name or "/" in name or "\\" in name or ".." in name:
             raise ValueError("Lezione non valida")
         if name not in _allowed_lesson_names() and name not in _allowed_single_names():
-            # fallback strict: verifica comunque il path risolto
-            lesson = (BASE / name).resolve()
-            try:
-                lesson.relative_to(BASE.resolve())
-            except Exception:
-                raise ValueError("Lezione non valida")
-            if not lesson.is_dir() or not (lesson / "index.html").exists():
-                raise ValueError("Lezione non trovata")
-            return lesson
-        lesson = BASE / name
-        if not lesson.is_dir() or not (lesson / "index.html").exists():
-            raise ValueError("Lezione non trovata")
-        try:
-            # double-check che non sia symlink fuori da BASE
-            lesson.resolve().relative_to(BASE.resolve())
-            if lesson.resolve().parent != BASE.resolve():
-                raise ValueError("Lezione non valida")
-        except ValueError:
-            raise
-        except Exception:
             raise ValueError("Lezione non valida")
-        return lesson
+        # risolvi in root o lezioni/ (compat)
+        for root in _lesson_roots():
+            cand = root / name
+            if cand.is_dir() and (cand / "index.html").exists():
+                try:
+                    resolved = cand.resolve()
+                    resolved.relative_to(root.resolve())
+                except Exception:
+                    raise ValueError("Lezione non valida")
+                return resolved
+        # singolo HTML in root o lezioni/
+        for root in _lesson_roots():
+            cand = root / name
+            if cand.is_file() and cand.name.endswith("_singola.html"):
+                try:
+                    resolved = cand.resolve()
+                    resolved.relative_to(root.resolve())
+                except Exception:
+                    raise ValueError("Lezione non valida")
+                return resolved
+        raise ValueError("Lezione non trovata")
 
     def _lesson_data(self, query):
         name = query.get("lesson", [None])[0] or ""
@@ -2372,6 +2389,41 @@ class PanelHandler(_RangeHandler):
         except Exception as e:  # noqa: BLE001
             self._json({"ok": False, "error": str(e)}, 400)
 
+    def _post_archive_exports(self, parsed):
+        try:
+            data = self._read_json_body()
+        except ValueError as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+        if not data.get("confirm"):
+            return self._json({"ok": False, "error": "Conferma richiesta: nessun file spostato."}, 400)
+        dest = BASE / "archivio_lezioni"
+        dest.mkdir(parents=True, exist_ok=True)
+        moved = []
+        errors = []
+        candidates = []
+        for p in sorted(BASE.glob("*_export.zip")):
+            candidates.append(p)
+        for name in ("report_classe.csv", "report_classe.html"):
+            p = BASE / name
+            if p.exists():
+                candidates.append(p)
+        p = BASE / "archivio_backup"
+        if p.exists():
+            candidates.append(p)
+        for src in candidates:
+            target = dest / src.name
+            if target.exists():
+                errors.append({"path": src.name, "error": "destinazione già esistente"})
+                continue
+            try:
+                shutil.move(str(src), str(target))
+                moved.append(src.name)
+            except Exception as e:  # noqa: BLE001
+                errors.append({"path": src.name, "error": str(e)[:120]})
+        return self._json({"ok": True, "moved": moved, "errors": errors,
+                           "dest": "archivio_lezioni",
+                           "note": "Spostati solo export/report/archivi (nessuna lezione/config cancellata)."})
+
     def _post_refresh_player(self, parsed):
         """Riscrive il player di tutte le lezioni.
 
@@ -2407,9 +2459,13 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
-    from common import avvisi_avvio, migrate_runtime_files, verifica_struttura
+    from common import (avvisi_avvio, migrate_generated_to_lezioni,
+                        migrate_runtime_files, verifica_struttura)
     verifica_struttura()
     migrate_runtime_files()
+    moved = migrate_generated_to_lezioni()
+    if moved:
+        print(f"✓ Output spostati in lezioni/: {', '.join(moved[:5])}" + ("..." if len(moved) > 5 else ""))
     for msg in avvisi_avvio():
         print(f"⚠ {msg}")
 

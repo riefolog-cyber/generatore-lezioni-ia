@@ -133,6 +133,15 @@ def config_path(base=None):
     return p
 
 
+def save_config(cfg, base=None):
+    """Salva config.json nel path già in uso (root o config/), senza rompere compat."""
+    root = Path(base) if base else BASE
+    p = config_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return p
+
+
 def load_config():
     """Legge config.json. Il risultato è messo in cache per mtime del file:
     è chiamata 13+ volte per build e ogni chiamata rileggeva e riparsava il
@@ -228,6 +237,39 @@ def avvisi_avvio(base=None):
             "config.json non trovato: verranno usati i valori predefiniti. "
             "Percorsi supportati: config.json (root) oppure config/config.json.")
     return out
+
+def migrate_generated_to_lezioni(base=None):
+    # Sposta output generati dalla root a lezioni/ (solo se destinazione libera).
+    # Non distruttivo: non sovrascrive, non tocca sorgenti/config/log/stato.
+    base = Path(base) if base else BASE
+    dest = base / "lezioni"
+    moved = []
+    for p in sorted(base.glob("*_lesson")):
+        if not p.is_dir():
+            continue
+        target = dest / p.name
+        if target.exists():
+            continue
+        try:
+            dest.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(p), str(target))
+            moved.append(p.name)
+        except OSError:
+            continue
+    for p in sorted(base.glob("*_singola.html")):
+        if not p.is_file():
+            continue
+        target = dest / p.name
+        if target.exists():
+            continue
+        try:
+            dest.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(p), str(target))
+            moved.append(p.name)
+        except OSError:
+            continue
+    return moved
+
 
 
 def migrate_runtime_files(base=None):

@@ -35,7 +35,14 @@ def _safe_lesson(base, name, parent):
 
 def safe_lesson(base, name):
     """Restituisce una lezione attiva dopo tutti i controlli di sicurezza."""
-    return _safe_lesson(Path(base), name, Path(base))
+    base = Path(base)
+    try:
+        return _safe_lesson(base, name, base)
+    except ValueError:
+        lez = base / "lezioni"
+        if lez.is_dir():
+            return _safe_lesson(lez, name, lez)
+        raise
 
 
 def safe_archived(base, name):
