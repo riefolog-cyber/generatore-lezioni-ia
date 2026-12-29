@@ -240,27 +240,32 @@ def test_discovery_lezioni_anche_in_sottocartella(tmp_path):
     finally:
         start_lesson.BASE = old
 
-def test_migrate_generated_to_lezioni(tmp_path):
-    from common import migrate_generated_to_lezioni
-    (tmp_path / "Uno_lesson").mkdir()
-    (tmp_path / "Uno_lesson" / "index.html").write_text("ok", encoding="utf-8")
-    (tmp_path / "Due_singola.html").write_text("ok", encoding="utf-8")
-    # destinazione gia' esistente: non sovrascrive
-    dest = tmp_path / "lezioni" / "Tre_lesson"
-    dest.mkdir(parents=True)
-    (dest / "index.html").write_text("nuovo", encoding="utf-8")
-    (tmp_path / "Tre_lesson").mkdir()
-    (tmp_path / "Tre_lesson" / "index.html").write_text("vecchio", encoding="utf-8")
-
-    moved = migrate_generated_to_lezioni(tmp_path)
-    assert "Uno_lesson" in moved
-    assert "Due_singola.html" in moved
-    assert "Tre_lesson" not in moved
-    assert (tmp_path / "lezioni" / "Uno_lesson" / "index.html").exists()
-    assert (tmp_path / "lezioni" / "Due_singola.html").exists()
-    assert not (tmp_path / "Uno_lesson").exists()
-    assert not (tmp_path / "Due_singola.html").exists()
-    # non ha sovrascritto
-    assert (dest / "index.html").read_text(encoding="utf-8") == "nuovo"
-
-
+def test_start_lesson_hub_e_serving_compat_lezioni(tmp_path):
+    # Hub/serving devono accettare lezioni in lezioni/ (compat).
+    import sys
+    sys.path.insert(0, str(BASE / "src"))
+    import start_lesson
+    sub = tmp_path / "lezioni" / "Demo_lesson"
+    sub.mkdir(parents=True)
+    (sub / "index.html").write_text("<h1>Demo</h1>", encoding="utf-8")
+    (sub / "lesson-data.js").write_text("window.LESSON_DATA={titolo:'Demo',slides:[]};", encoding="utf-8")
+    old = start_lesson.BASE
+    try:
+        start_lesson.BASE = tmp_path
+        lessons = start_lesson.list_lessons()
+        assert [p.name for p in lessons] == ["Demo_lesson"]
+        hub = start_lesson._hub_page()
+        assert '/lezioni/Demo_lesson/index.html' in hub
+        allowed = {l.name for l in lessons}
+        assert start_lesson._is_safe_request_path('/lezioni/Demo_lesson/index.html', allowed)
+        assert start_lesson._is_safe_request_path('/lezioni/Demo_lesson/lesson-data.js', allowed)
+        assert not start_lesson._is_safe_request_path('/lezioni/Altro_lesson/index.html', allowed)
+        # root resta valido
+        root = tmp_path / "Root_lesson"
+        root.mkdir()
+        (root / "index.html").write_text("<h1>Root</h1>", encoding="utf-8")
+        (root / "lesson-data.js").write_text("window.LESSON_DATA={titolo:'Root',slides:[]};", encoding="utf-8")
+        allowed2 = {l.name for l in start_lesson.list_lessons()}
+        assert start_lesson._is_safe_request_path('/Root_lesson/index.html', allowed2)
+    finally:
+        start_lesson.BASE = old

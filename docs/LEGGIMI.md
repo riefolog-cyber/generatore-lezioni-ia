@@ -312,6 +312,16 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   imposta la variabile d'ambiente `MINDSMITH_WHISPER_CACHE` prima di avviare il
   programma. Così la cartella del progetto resta pulita e i file pesanti non
   finiscono in copie o sincronizzazioni.
+
+- **Output lezioni in lezioni/**: le nuove lezioni (*_lesson/) e gli HTML
+  singoli (*_singola.html) vengono creati in lezioni/. Le lezioni già
+  presenti nella root restano leggibili (compatibilità); all'avvio del pannello
+  vengono migrate in lezioni/ solo se la destinazione è libera.
+- **Config locale**: config.json può stare in root (compat) oppure in
+  config/config.json (fallback). Le chiavi restano solo locali (gitignored).
+- **Pulizia/archivio dal pannello**: “Pulizia (solo elenco)” mostra file
+  temporanei/rigenerabili senza cancellare; “Archivia export” sposta con
+  conferma solo export/report/archivi in rchivio_lezioni/.
 - **Codice modulare**: `panel.py` contiene logica HTTP e compatibilità API;
   interfaccia, coda/job, upload, impostazioni e rete vivono in moduli
   `tools/` separati e testati.

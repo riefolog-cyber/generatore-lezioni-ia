@@ -380,7 +380,7 @@ async function _refreshNow() {
       `<div class="row">
         <span class="name">${esc(f.stem)}</span>
         <span class="meta">${fmtSize(f.size)}</span>
-        <a class="apri" href="/${escAttr(f.name)}" target="_blank" rel="noopener" download="${escAttr(f.name)}">Apri / salva →</a>
+        <a class="apri" href="${escAttr(f.url || ('/' + f.name))}" target="_blank" rel="noopener" download="${escAttr(f.name)}">Apri / salva →</a>
       </div>`).join('')
       : '<div class="empty">Nessun file unico: spunta "Genera come file HTML unico" qui sopra la prossima volta.</div>';
     return true;
@@ -669,7 +669,7 @@ function updateFocusQr() {
   if (!url || !qr) return;
   const lan = $('#lanUrl').value || '';
   const m = /^https?:\/\/[^\/]+:\d+/.exec(lan);
-  const link = (_focusSel && m) ? (m[0] + '/' + _focusSel.name + '/index.html') : '';
+  const link = (_focusSel && m) ? (m[0] + (_focusSel.url || ('/' + _focusSel.name + '/index.html'))) : '';
   url.value = link || (_focusSel ? 'LAN non disponibile (stessa Wi-Fi del PC?)' : '');
   if (link) {
     qr.src = '/api/qr?scale=10&url=' + encodeURIComponent(link) + '&t=' + Date.now();
