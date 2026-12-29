@@ -274,3 +274,21 @@ def test_start_lesson_hub_e_serving_compat_lezioni(tmp_path):
         assert start_lesson._is_safe_request_path('/Root_lesson/index.html', allowed2)
     finally:
         start_lesson.BASE = old
+
+
+def test_common_lesson_url_e_resolve_path(tmp_path):
+    from common import lesson_url, resolve_lesson_path
+    # singolo in lezioni/
+    lez = tmp_path / "lezioni"
+    lez.mkdir()
+    sing = lez / "Demo_singola.html"
+    sing.write_text("ok", encoding="utf-8")
+    assert lesson_url(tmp_path, sing) == "/lezioni/Demo_singola.html"
+    assert resolve_lesson_path(tmp_path, "Demo_singola.html") == sing
+    # lezione in root
+    d = tmp_path / "A_lesson"
+    d.mkdir(); (d / "index.html").write_text("x", encoding="utf-8")
+    assert lesson_url(tmp_path, d) == "/A_lesson/index.html"
+    assert resolve_lesson_path(tmp_path, "A_lesson") == d
+    # mancante -> fallback root
+    assert resolve_lesson_path(tmp_path, "Missing_lesson") == tmp_path / "Missing_lesson"

@@ -660,11 +660,8 @@ def _single_files():
 
 
 def _single_url(path):
-    try:
-        rel = path.resolve().relative_to(BASE.resolve())
-        return "/" + "/".join(rel.parts)
-    except Exception:
-        return "/" + path.name
+    from common import lesson_url
+    return lesson_url(BASE, path)
 
 
 _LESSON_INFO_CACHE: dict = {}   # name -> (mtime_max, info)
@@ -725,11 +722,8 @@ def _lesson_details(name):
         info = {"name": name, "title": name.replace("_lesson", ""),
                 "size": 0, "duration": 0, "modified": 0,
                 "incompleta": not (d / "lesson-data.js").is_file()}
-    try:
-        rel = d.resolve().relative_to(BASE.resolve())
-        info["url"] = "/" + "/".join(rel.parts) + "/index.html"
-    except Exception:
-        info["url"] = f"/{name}/index.html"
+    from common import lesson_url
+    info["url"] = lesson_url(BASE, d)
     with _LESSON_INFO_CACHE_LOCK:
         _LESSON_INFO_CACHE[name] = (stamp, info)
     return info
@@ -1240,8 +1234,19 @@ class PanelHandler(_RangeHandler):
             seen.add(it["path"])
             uniq.append(it)
         total = sum((it["size"] or 0) for it in uniq)
+        root_lessons = [p.name for p in BASE.glob("*_lesson") if p.is_dir()]
+        root_singles = [p.name for p in BASE.glob("*_singola.html") if p.is_file()]
+        lez_dir = BASE / "lezioni"
+        lez_lessons = [p.name for p in lez_dir.glob("*_lesson") if p.is_dir()] if lez_dir.is_dir() else []
+        lez_singles = [p.name for p in lez_dir.glob("*_singola.html") if p.is_file()] if lez_dir.is_dir() else []
         return self._json({"ok": True, "count": len(uniq), "total_bytes": total,
                            "items": uniq,
+                           "output": {
+                               "root_lessons": root_lessons,
+                               "root_singles": root_singles,
+                               "lezioni_lessons": lez_lessons,
+                               "lezioni_singles": lez_singles,
+                           },
                            "note": "Solo anteprima: nessun file è stato cancellato."})
 
     def _api_logs_download(self, query):

@@ -312,6 +312,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   imposta la variabile d'ambiente `MINDSMITH_WHISPER_CACHE` prima di avviare il
   programma. Così la cartella del progetto resta pulita e i file pesanti non
   finiscono in copie o sincronizzazioni.
+- **Variabili utili**: MINDSMITH_WHISPER_CACHE (cache Whisper), MINDSMITH_LLM_NO_PROBE=1 (salta probe LLM), MINDSMITH_NO_AUTO_MIGRATE_LEZIONI=1 (non sposta automaticamente le lezioni dalla root a lezioni/).
 
 - **Output lezioni in lezioni/**: le nuove lezioni (*_lesson/) e gli HTML
   singoli (*_singola.html) vengono creati in lezioni/. Le lezioni già

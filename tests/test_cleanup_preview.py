@@ -42,6 +42,9 @@ def test_cleanup_preview_solo_elenco(monkeypatch, tmp_path):
         data = json.loads(body.decode("utf-8"))
         assert data["ok"] is True
         assert data["note"].startswith("Solo anteprima")
+        assert "output" in data
+        assert "root_lessons" in data["output"]
+        assert "lezioni_lessons" in data["output"]
         paths = [it["path"] for it in data["items"]]
         assert "_tmp_prova.txt" in paths
         assert "out.json" in paths

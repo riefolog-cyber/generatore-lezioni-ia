@@ -1063,6 +1063,10 @@ if (_btnClean) _btnClean.onclick = async () => {
   try {
     const d = await api('cleanup_preview');
     const lines = ['Pulizia (solo elenco, nessuna cancellazione)', 'Totale: ' + (d.count || 0) + ' elementi, ' + (d.total_bytes || 0) + ' byte', ''];
+    const out = d.output || {};
+    lines.push('Output root: ' + ((out.root_lessons||[]).length) + ' lezioni, ' + ((out.root_singles||[]).length) + ' singoli');
+    lines.push('Output lezioni/: ' + ((out.lezioni_lessons||[]).length) + ' lezioni, ' + ((out.lezioni_singles||[]).length) + ' singoli');
+    lines.push('');
     for (const it of (d.items || [])) {
       lines.push('- [' + (it.category || '?') + '] ' + (it.path || '') + ' (' + (it.size == null ? '?' : it.size + ' B') + ') ' + (it.note || ''));
     }
