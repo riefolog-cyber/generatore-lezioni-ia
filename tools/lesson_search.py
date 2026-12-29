@@ -144,11 +144,15 @@ def search_lessons(base, query, limit=20):
     base = Path(base)
     risultati = []
     trovate = set()
-    try:
-        cartelle = sorted(p for p in base.glob("*_lesson") if p.is_dir())
-    except OSError:
-        cartelle = []
+    cartelle = []
+    for root in (base, base / "lezioni"):
+        try:
+            cartelle.extend(sorted(p for p in root.glob("*_lesson") if p.is_dir()))
+        except OSError:
+            pass
     for lez in cartelle:
+        if lez.name in trovate:
+            continue
         dati = lez / "lesson-data.js"
         if not (lez / "index.html").is_file() or not dati.is_file():
             continue
@@ -156,6 +160,11 @@ def search_lessons(base, query, limit=20):
         voce = _costruisci_indice(dati)
         if not voce:
             continue
+        try:
+            rel = lez.resolve().relative_to(base.resolve())
+            url = "/" + "/".join(rel.parts) + "/index.html"
+        except Exception:
+            url = f"/{lez.name}/index.html"
         for s in voce["slides"]:
             hay = s["hay"]
             if not all(t in hay for t in termini):
@@ -172,6 +181,7 @@ def search_lessons(base, query, limit=20):
                 "slide_title": s["titolo"],
                 "snippet": _estratto(s["testo"], termini),
                 "score": punteggio,
+                "url": url,
             })
     # pota le voci di lezioni sparite
     with _CACHE_LOCK:

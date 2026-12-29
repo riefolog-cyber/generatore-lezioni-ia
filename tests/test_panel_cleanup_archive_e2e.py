@@ -1,0 +1,88 @@
+# -*- coding: utf-8 -*-
+import http.server
+import threading
+from pathlib import Path
+import sys
+
+BASE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BASE / "tools"))
+sys.path.insert(0, str(BASE / "src"))
+import e2e_harness as eh
+
+
+def test_cleanup_preview_button_e2e(monkeypatch, tmp_path):
+    eh.browser_or_skip()
+    import panel, panel_ui
+    (tmp_path / "_tmp_demo.txt").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    done = {}
+    script = r'''
+window.addEventListener('load', async () => {
+  try {
+    _click('btnCleanupPreview');
+    await _wait(1200);
+    const txt = _text('diagnostica');
+    await _done({ok: txt.includes('Solo anteprima'), hasTmp: txt.includes('_tmp_demo.txt')});
+  } catch(e) { await _done({error: String(e)}); }
+});
+'''
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
+
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    panel.RUNTIME_PORT = srv.server_port
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        eh.run_chrome(f"http://127.0.0.1:{srv.server_port}/harness.html", timeout_ms=30000)
+    finally:
+        srv.shutdown()
+    assert done.get("error") is None
+    assert done.get("ok") is True
+    assert done.get("hasTmp") is True
+
+
+def test_archive_export_confirm_e2e(monkeypatch, tmp_path):
+    eh.browser_or_skip()
+    import panel, panel_ui
+    (tmp_path / "Demo_export.zip").write_text("zip", encoding="utf-8")
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    done = {}
+    script = r'''
+window.addEventListener('load', async () => {
+  try {
+    _click('btnArchiveExports');
+    await _wait(400);
+    _click('dlgOk');
+    await _wait(1200);
+    const txt = _text('diagnostica');
+    await _done({ok: txt.includes('Archiviazione export completata'), moved: txt.includes('Demo_export.zip')});
+  } catch(e) { await _done({error: String(e)}); }
+});
+'''
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
+
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    panel.RUNTIME_PORT = srv.server_port
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        eh.run_chrome(f"http://127.0.0.1:{srv.server_port}/harness.html", timeout_ms=30000)
+    finally:
+        srv.shutdown()
+    assert done.get("error") is None
+    assert done.get("ok") is True
+    assert done.get("moved") is True

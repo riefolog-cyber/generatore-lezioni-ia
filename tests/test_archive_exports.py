@@ -98,3 +98,20 @@ def test_archive_exports_conflitto_non_sovrascrive(monkeypatch, tmp_path):
         assert (dest / "Mia_export.zip").read_text(encoding="utf-8") == "vecchio"
     finally:
         srv.shutdown()
+
+
+def test_archive_exports_ignora_file_fuori_allowlist(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "sorgente.zip").write_text("non export", encoding="utf-8")
+        (tmp_path / "appunti.txt").write_text("note", encoding="utf-8")
+        (tmp_path / "materiale.pdf").write_bytes(b"%PDF")
+        status, data = _post(base + "/api/archive_exports", {"confirm": True})
+        assert status == 200
+        assert data["ok"] is True
+        assert data["moved"] == []
+        assert (tmp_path / "sorgente.zip").exists()
+        assert (tmp_path / "appunti.txt").exists()
+        assert (tmp_path / "materiale.pdf").exists()
+    finally:
+        srv.shutdown()

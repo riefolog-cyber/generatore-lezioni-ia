@@ -316,7 +316,8 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
 - **Output lezioni in lezioni/**: le nuove lezioni (*_lesson/) e gli HTML
   singoli (*_singola.html) vengono creati in lezioni/. Le lezioni già
   presenti nella root restano leggibili (compatibilità); all'avvio del pannello
-  vengono migrate in lezioni/ solo se la destinazione è libera.
+  vengono migrate in lezioni/ solo se la destinazione è libera (disattivabile
+  con MINDSMITH_NO_AUTO_MIGRATE_LEZIONI=1).
 - **Config locale**: config.json può stare in root (compat) oppure in
   config/config.json (fallback). Le chiavi restano solo locali (gitignored).
 - **Pulizia/archivio dal pannello**: “Pulizia (solo elenco)” mostra file

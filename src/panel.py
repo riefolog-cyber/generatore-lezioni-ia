@@ -2463,9 +2463,10 @@ def main():
                         migrate_runtime_files, verifica_struttura)
     verifica_struttura()
     migrate_runtime_files()
-    moved = migrate_generated_to_lezioni()
-    if moved:
-        print(f"✓ Output spostati in lezioni/: {', '.join(moved[:5])}" + ("..." if len(moved) > 5 else ""))
+    if os.environ.get("MINDSMITH_NO_AUTO_MIGRATE_LEZIONI") != "1":
+        moved = migrate_generated_to_lezioni()
+        if moved:
+            print(f"✓ Output spostati in lezioni/: {', '.join(moved[:5])}" + ("..." if len(moved) > 5 else ""))
     for msg in avvisi_avvio():
         print(f"⚠ {msg}")
 
