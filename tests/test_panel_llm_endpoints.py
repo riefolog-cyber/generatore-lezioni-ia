@@ -329,12 +329,15 @@ def test_schema_api_state_diagnostica_rapida_e_report(monkeypatch, tmp_path):
         status, ct, body = _get(base + "/api/diagnostica_rapida")
         assert status == 200 and "application/json" in ct
         d = json.loads(body)
-        for k in ("ok", "cached", "skip_check_env", "duration_ms", "net", "llm", "check_env"):
+        for k in ("ok", "cached", "skip_check_env", "duration_ms", "net", "llm", "check_env", "output"):
             assert k in d, k
         assert isinstance(d["net"], dict) and isinstance(d["llm"], dict)
         assert isinstance(d["check_env"], dict)
         assert isinstance(d["cached"], bool) and isinstance(d["duration_ms"], int)
         assert d["cached"] is False and "cache_age_s" not in d
+        assert isinstance(d["output"], dict)
+        for k in ("root_lessons", "root_singles", "lezioni_lessons", "lezioni_singles"):
+            assert isinstance(d["output"][k], int)
 
         status, ct, body = _get(base + "/api/diagnostica_rapida")
         d2 = json.loads(body)
