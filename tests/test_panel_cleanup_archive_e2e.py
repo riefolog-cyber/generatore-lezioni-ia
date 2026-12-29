@@ -50,6 +50,45 @@ window.addEventListener('load', async () => {
     assert done.get("hasOutput") is True
 
 
+def test_cleanup_delete_niente_da_eliminare_e2e(monkeypatch, tmp_path):
+    eh.browser_or_skip()
+    import panel, panel_ui
+    (tmp_path / "archivio_lezioni").mkdir()
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    panel._STATE_CACHE.update(at=0.0, data=None)
+    done = {}
+    script = r'''
+window.addEventListener('load', async () => {
+  try {
+    _click('btnCleanupDelete');
+    await _wait(1200);
+    const txt = _text('diagnostica');
+    await _done({ok: txt.includes('Nessun file temporaneo da spostare nel cestino'), dialogHidden: document.getElementById('dlgOv').hidden});
+  } catch(e) { await _done({error: String(e)}); }
+});
+'''
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
+
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    panel.RUNTIME_PORT = srv.server_port
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        eh.run_chrome(f"http://127.0.0.1:{srv.server_port}/harness.html", timeout_ms=30000)
+    finally:
+        srv.shutdown()
+    assert done.get("error") is None
+    assert done.get("ok") is True
+    assert done.get("dialogHidden") is True
+
+
 def test_archive_export_confirm_e2e(monkeypatch, tmp_path):
     eh.browser_or_skip()
     import panel, panel_ui
@@ -62,7 +101,7 @@ def test_archive_export_confirm_e2e(monkeypatch, tmp_path):
 window.addEventListener('load', async () => {
   try {
     _click('btnArchiveExports');
-    await _wait(400);
+    for (let i=0;i<30;i++){ if(!document.getElementById('dlgOv').hidden) break; await _wait(100); }
     _click('dlgOk');
     await _wait(1200);
     const txt = _text('diagnostica');
@@ -103,7 +142,7 @@ def test_archive_export_cancel_e2e(monkeypatch, tmp_path):
 window.addEventListener('load', async () => {
   try {
     _click('btnArchiveExports');
-    await _wait(400);
+    for (let i=0;i<30;i++){ if(!document.getElementById('dlgOv').hidden) break; await _wait(100); }
     _click('dlgNo');
     await _wait(800);
     const txt = _text('diagnostica');

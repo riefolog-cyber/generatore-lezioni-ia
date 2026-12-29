@@ -306,8 +306,9 @@
       <button class="mini ghost" id="btnDiagReport" type="button" title="Scarica un report diagnostico (tecnico o con log redatti)">🩺 Report diagnostico</button>
       <button class="mini ghost" id="btnCopyDiag" type="button" title="Copia riepilogo diagnostico redatto">📋 Copia riepilogo</button>
       <span id="diagOutputWarn" class="badge warn" hidden></span>
-      <button class="mini ghost" id="btnCleanupPreview" type="button" title="Elenca file temporanei/rigenerabili (non cancella nulla)">🧹 Pulizia (solo elenco)</button>
-      <button class="mini ghost" id="btnCleanupDelete" type="button" title="Elimina i file temporanei/rigenerabili elencati (chiede conferma, non tocca lezioni/config/archivi)">Esegui pulizia</button>
+      <button class="mini ghost" id="btnCleanupPreview" type="button" title="Elenca file temporanei/rigenerabili (non sposta/cancella nulla)">🧹 Pulizia (solo elenco)</button>
+      <button class="mini ghost" id="btnCleanupDelete" type="button" title="Sposta nel cestino i file temporanei/rigenerabili elencati (chiede conferma, annullabile, non tocca lezioni/config/archivi)">Esegui pulizia</button>
+      <button class="mini ghost" id="btnCleanupUndo" type="button" title="Ripristina l'ultima pulizia dal cestino" hidden>Annulla ultima pulizia</button>
       <button class="mini ghost" id="btnArchiveExports" type="button" title="Sposta export/report/archivi in archivio_lezioni (chiede conferma)">Archivia export</button>
     </div>
     <p class="upmsg" id="llmStatus" aria-live="polite">Stato LLM: controllo in corso…</p>

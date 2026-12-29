@@ -819,12 +819,15 @@ async function refreshPlayer() {
   if (!await dlgConferma('Riscrivere il player (grafica, script) di tutte le lezioni?\n\n'
              + 'Contenuti e dati delle lezioni non vengono toccati.', 'Aggiorna il player')) return;
   const m = $('#maintMsg');
+  const btn = $('#btnRefreshPlayer');
+  if (btn) btn.disabled = true;
   m.textContent = 'Aggiorno il player…';
   try {
     const j = await teacherPost('refresh_player', {});
     m.textContent = j.messaggio || 'Player aggiornato.';
     refresh();
-  } catch (e) { m.textContent = '✗ ' + e.message; }
+  } catch (e) { m.textContent = 'Errore: ' + e.message; }
+  finally { if (btn) btn.disabled = false; }
 }
 function visibile() { return !document.hidden; }
 // il refresh del progresso e' continuo (vedi fondo file): deve valere anche a
@@ -1112,6 +1115,7 @@ if (_btnClean) _btnClean.onclick = async () => {
     if (!d.items || !d.items.length) lines.push('Nessun file temporaneo/rigenerabile trovato.');
     lines.push('', d.note || '');
     if (box) box.textContent = lines.join('\n');
+    _showUndo(d.undo_available || null);
   } catch (e) {
     if (box) box.textContent = 'Anteprima pulizia non riuscita: ' + e.message;
   } finally {
@@ -1119,6 +1123,13 @@ if (_btnClean) _btnClean.onclick = async () => {
   }
 };
 
+const _btnCleanUndo = $('#btnCleanupUndo');
+function _showUndo(info) {
+  if (!_btnCleanUndo) return;
+  const ok = !!(info && (info.count || info.batch));
+  _btnCleanUndo.hidden = !ok;
+  _btnCleanUndo.title = ok ? ('Ripristina l\'ultima pulizia (' + (info.count || 0) + ' elementi)') : 'Nessuna pulizia da annullare';
+}
 const _btnCleanDel = $('#btnCleanupDelete');
 if (_btnCleanDel) _btnCleanDel.onclick = async () => {
   const box = $('#diagnostica');
@@ -1128,53 +1139,89 @@ if (_btnCleanDel) _btnCleanDel.onclick = async () => {
     try { preview = await api('cleanup_preview'); } catch (_e) { preview = null; }
     const n = preview ? (preview.deletable_count ?? preview.count ?? 0) : null;
     const bytes = preview ? (preview.deletable_bytes ?? preview.total_bytes ?? 0) : null;
+    if (preview && preview.undo_available) _showUndo(preview.undo_available);
     if (n === 0) {
       if (box) {
         box.hidden = false;
         const kept = (preview && preview.kept_count) || 0;
         box.textContent = kept
-          ? 'Nessun file temporaneo da eliminare. Archivi conservati: ' + kept + ' (usa Archivia export se vuoi spostarli).'
-          : 'Nessun file temporaneo/rigenerabile da eliminare.';
+          ? 'Nessun file temporaneo da spostare nel cestino. Archivi conservati: ' + kept + ' (usa Archivia export se vuoi spostarli).'
+          : 'Nessun file temporaneo/rigenerabile da spostare nel cestino.';
       }
       return;
     }
     const msg = n == null
-      ? 'Eliminare i file temporanei/rigenerabili elencati? Lezioni, config e archivi non vengono toccati.'
-      : 'Eliminare ' + n + ' file temporanei/rigenerabili (' + bytes + ' byte)? Lezioni, config e archivi non vengono toccati.';
-    if (!await dlgConferma(msg, 'Elimina')) return;
-    if (box) { box.hidden = false; box.textContent = 'Pulizia file temporanei/rigenerabili in corso.'; }
+      ? 'Spostare nel cestino i file temporanei/rigenerabili elencati? Lezioni, config e archivi non vengono toccati. Potrai annullare l\'ultima pulizia.'
+      : 'Spostare nel cestino ' + n + ' file temporanei/rigenerabili (' + bytes + ' byte)? Lezioni, config e archivi non vengono toccati. Potrai annullare l\'ultima pulizia.';
+    if (!await dlgConferma(msg, 'Sposta nel cestino')) return;
+    if (box) { box.hidden = false; box.textContent = 'Spostamento file temporanei/rigenerabili nel cestino...'; }
     const r = await pfetch('/api/cleanup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({confirm:true})});
     const d = await r.json();
     if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
     const deleted = d.deleted || [];
     const kept = d.kept || [];
-    const lines = [deleted.length ? 'Pulizia completata' : 'Nessun file eliminabile trovato',
-      'Eliminati: ' + deleted.length + ' (' + (d.removed_bytes || 0) + ' byte)',
+    const lines = [deleted.length ? 'Pulizia completata (file nel cestino, annullabile)' : 'Nessun file eliminabile trovato',
+      'Spostati nel cestino: ' + deleted.length + ' (' + (d.removed_bytes || 0) + ' byte)',
       'Archivi conservati: ' + kept.length];
     for (const name of deleted) lines.push('- ' + name);
-    if (kept.length) { lines.push('', 'Conservati (archivi, non eliminati da qui):'); for (const name of kept) lines.push('- ' + name); }
+    if (kept.length) { lines.push('', 'Conservati (archivi, non toccati):'); for (const name of kept) lines.push('- ' + name); }
     if (d.errors && d.errors.length) { lines.push('', 'Errori:'); for (const e of d.errors) lines.push('- ' + (e.path || '') + ': ' + (e.error || '')); }
+    if (d.undo_available) lines.push('', 'Puoi annullare quest\'ultima pulizia con "Annulla ultima pulizia".');
     lines.push('', d.note || '');
     if (box) box.textContent = lines.join('\n');
+    _showUndo(d.undo_available || null);
   } catch (e) {
     if (box) box.textContent = 'Pulizia non riuscita: ' + e.message;
   } finally {
     _btnCleanDel.disabled = false;
   }
 };
+if (_btnCleanUndo) _btnCleanUndo.onclick = async () => {
+  const box = $('#diagnostica');
+  if (!await dlgConferma('Ripristinare i file dell\'ultima pulizia dal cestino?', 'Ripristina')) return;
+  _btnCleanUndo.disabled = true;
+  try {
+    const r = await pfetch('/api/cleanup_undo', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({confirm:true})});
+    const d = await r.json();
+    if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
+    const lines = ['Ripristino completato', 'Ripristinati: ' + ((d.restored || []).length) + ' file'];
+    for (const n of (d.restored || [])) lines.push('- ' + n);
+    if (d.errors && d.errors.length) { lines.push('', 'Errori:'); for (const e of d.errors) lines.push('- ' + (e.path || '') + ': ' + (e.error || '')); }
+    if (box) { box.hidden = false; box.textContent = lines.join('\n'); }
+    _showUndo(d.undo_available || null);
+  } catch (e) {
+    if (box) { box.hidden = false; box.textContent = 'Ripristino non riuscito: ' + e.message; }
+  } finally {
+    _btnCleanUndo.disabled = false;
+  }
+};
 
 const _btnArchive = $('#btnArchiveExports');
 if (_btnArchive) _btnArchive.onclick = async () => {
   const box = $('#diagnostica');
-  if (!await dlgConferma('Spostare export/report/archivi in archivio_lezioni/? (nessuna lezione o config viene toccata)', 'Archivia')) return;
-  if (box) { box.hidden = false; box.textContent = 'Archiviazione export in corso…'; }
   _btnArchive.disabled = true;
   try {
+    let preview = null;
+    try { preview = await api('archive_preview'); } catch (_e) { preview = null; }
+    const n = preview ? (preview.count ?? 0) : null;
+    const bytes = preview ? (preview.total_bytes ?? 0) : null;
+    if (n === 0) {
+      if (box) { box.hidden = false; box.textContent = 'Nessun export/report/archivio da spostare.'; }
+      return;
+    }
+    const names = (preview && preview.items ? preview.items.slice(0, 8).map(x => x.path).filter(Boolean) : []);
+    const more = (preview && preview.items && preview.items.length > 8) ? (' (+' + (preview.items.length - 8) + ' altri)') : '';
+    const detail = names.length ? ('\n' + names.join(', ') + more) : '';
+    const msg = n == null
+      ? 'Spostare export/report/archivi in archivio_lezioni/? (nessuna lezione o config viene toccata)'
+      : 'Spostare ' + n + ' elementi (' + bytes + ' byte) in archivio_lezioni/? (nessuna lezione o config viene toccata)' + detail;
+    if (!await dlgConferma(msg, 'Archivia')) return;
+    if (box) { box.hidden = false; box.textContent = 'Archiviazione export in corso\u2026'; }
     const r = await pfetch('/api/archive_exports', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({confirm:true})});
     const d = await r.json();
     if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
     const lines = ['Archiviazione export completata', 'Spostati: ' + (d.moved || []).length, 'Destinazione: ' + (d.dest || 'archivio_lezioni')];
-    for (const n of (d.moved || [])) lines.push('- ' + n);
+    for (const name of (d.moved || [])) lines.push('- ' + name);
     if (d.errors && d.errors.length) { lines.push('', 'Errori:'); for (const e of d.errors) lines.push('- ' + (e.path || '') + ': ' + (e.error || '')); }
     lines.push('', d.note || '');
     if (box) box.textContent = lines.join('\n');

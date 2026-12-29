@@ -1206,8 +1206,9 @@ class PanelHandler(_RangeHandler):
         return self._json({"ok": True, **summary,
                            "items": items,
                            "output": cleanup.output_summary(BASE),
-                           "note": "Solo anteprima: nessun file è stato cancellato. "
-                                   "Gli archivi sono mostrati ma non vengono eliminati da 'Esegui pulizia'."})
+                           "undo_available": cleanup.trash_info(BASE),
+                           "note": "Solo anteprima: nessun file è stato spostato. "
+                                   "Gli archivi sono mostrati ma non vengono toccati da 'Esegui pulizia'."})
 
     def _api_logs_download(self, query):
         tipo = str((query or {}).get("tipo") or "tutto").lower()
@@ -1225,6 +1226,32 @@ class PanelHandler(_RangeHandler):
         q = (query.get("q") or [""])[0]
         from tools.lesson_search import search_lessons
         return self._json(search_lessons(BASE, q))
+
+    def _api_archive_preview(self, query):
+        """Anteprima export/report/archivi spostabili: nessuna modifica."""
+        candidates = []
+        for p in sorted(BASE.glob("*_export.zip")):
+            candidates.append(p)
+        for name in ("report_classe.csv", "report_classe.html"):
+            p = BASE / name
+            if p.exists():
+                candidates.append(p)
+        p = BASE / "archivio_backup"
+        if p.exists():
+            candidates.append(p)
+        items = []
+        total = 0
+        for src in candidates:
+            try:
+                size = src.stat().st_size if src.is_file() else sum(f.stat().st_size for f in src.rglob("*") if f.is_file())
+            except OSError:
+                size = None
+            if size:
+                total += size
+            items.append({"path": src.name, "size": size})
+        return self._json({"ok": True, "count": len(items), "total_bytes": total,
+                           "items": items, "dest": "archivio_lezioni",
+                           "note": "Solo anteprima: nessun file sarà spostato."})
 
     def _api_log(self, query):
         s = _JOBS.snapshot()          # copia coerente sotto lock
@@ -2399,11 +2426,12 @@ class PanelHandler(_RangeHandler):
                            "note": "Spostati solo export/report/archivi (nessuna lezione/config cancellata)."})
 
     def _post_cleanup(self, parsed):
-        """Elimina i file temporanei/rigenerabili elencati dall'anteprima.
+        """Sposta nel cestino i file temporanei/rigenerabili elencati dall'anteprima.
 
         L'elenco viene ricalcolato sul server dall'allowlist chiusa di
         `tools/cleanup.py`: eventuali percorsi inviati dal client sono ignorati,
-        lezioni, config e archivi non vengono mai toccati.
+        lezioni, config e archivi non vengono mai toccati. I file spostati
+        possono essere ripristinati con /api/cleanup_undo (ultimo batch).
         """
         try:
             data = self._read_json_body()
@@ -2411,14 +2439,31 @@ class PanelHandler(_RangeHandler):
             return self._json({"ok": False, "error": str(e)}, 400)
         if not data.get("confirm"):
             return self._json({"ok": False,
-                               "error": "Conferma richiesta: nessun file eliminato."}, 400)
+                               "error": "Conferma richiesta: nessun file spostato."}, 400)
         from tools import cleanup
         res = cleanup.delete_items(BASE)
         return self._json({"ok": True, "deleted": res["deleted"],
+                           "moved_to_trash": res.get("moved_to_trash", res["deleted"]),
                            "kept": res["kept"], "errors": res["errors"],
                            "removed_bytes": res["removed_bytes"],
-                           "note": "Eliminati solo file temporanei/rigenerabili: "
+                           "trash": res.get("trash"),
+                           "undo_available": res.get("undo_available", False),
+                           "note": "File temporanei/rigenerabili spostati nel cestino (annullabili): "
                                    "lezioni, config e archivi non sono stati toccati."})
+
+    def _post_cleanup_undo(self, parsed):
+        """Ripristina l'ultimo batch di pulizia dal cestino."""
+        try:
+            data = self._read_json_body()
+        except ValueError as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+        if not data.get("confirm"):
+            return self._json({"ok": False, "error": "Conferma richiesta: nessun ripristino eseguito."}, 400)
+        from tools import cleanup
+        res = cleanup.undo_last_cleanup(BASE)
+        status = 200 if res.get("ok") else 400
+        res.setdefault("undo_available", cleanup.trash_info(BASE) is not None)
+        return self._json(res, status)
 
     def _post_refresh_player(self, parsed):
         """Riscrive il player di tutte le lezioni.

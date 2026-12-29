@@ -113,6 +113,7 @@ def test_cleanup_endpoint_richiede_conferma_e_rispetta_allowlist(monkeypatch, tm
         assert "archivio_lezioni" in data["kept"]
         assert "archivio_backup" in data["kept"]
         assert data["errors"] == []
+        assert data["undo_available"] is True
         assert not (tmp_path / "_tmp_prova.txt").exists()
         assert not (tmp_path / "out.json").exists()
         assert not cache.exists()
@@ -169,6 +170,27 @@ def test_cleanup_preview_include_pattern_sicuri_comuni(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_archive_preview_elenca_candidati(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "Mia_export.zip").write_text("zip", encoding="utf-8")
+        (tmp_path / "report_classe.csv").write_text("csv", encoding="utf-8")
+        status, body = _get(base + "/api/archive_preview")
+        assert status == 200
+        data = json.loads(body.decode("utf-8"))
+        assert data["ok"] is True
+        assert data["count"] == 2
+        names = {it["path"] for it in data["items"]}
+        assert "Mia_export.zip" in names
+        assert "report_classe.csv" in names
+        assert data["note"].startswith("Solo anteprima")
+        # nessuno spostamento
+        assert (tmp_path / "Mia_export.zip").exists()
+        assert (tmp_path / "report_classe.csv").exists()
+    finally:
+        srv.shutdown()
+
+
 def test_cleanup_preview_separa_archivi_da_eliminabili(monkeypatch, tmp_path):
     srv, base = _start_server(monkeypatch, tmp_path)
     try:
@@ -193,20 +215,81 @@ def test_cleanup_preview_separa_archivi_da_eliminabili(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_cleanup_undo_ripristina_ultimo_batch(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "_tmp_prova.txt").write_text("contenuto", encoding="utf-8")
+        (tmp_path / "out.json").write_text("{}", encoding="utf-8")
+        status, data = _post(base + "/api/cleanup", {"confirm": True})
+        assert status == 200
+        assert data["ok"] is True
+        assert data["undo_available"] is True
+        assert not (tmp_path / "_tmp_prova.txt").exists()
+        assert not (tmp_path / "out.json").exists()
+        # file nel cestino
+        trash = tmp_path / "stato" / "_trash"
+        assert trash.exists()
+
+        status, data = _post(base + "/api/cleanup_undo", {"confirm": True})
+        assert status == 200
+        assert data["ok"] is True
+        assert "_tmp_prova.txt" in data["restored"]
+        assert "out.json" in data["restored"]
+        assert (tmp_path / "_tmp_prova.txt").read_text(encoding="utf-8") == "contenuto"
+        assert (tmp_path / "out.json").read_text(encoding="utf-8") == "{}"
+    finally:
+        srv.shutdown()
+
+
+def test_cleanup_delete_ignora_symlink(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        reale = tmp_path / "_tmp_reale.txt"
+        reale.write_text("x", encoding="utf-8")
+        link = tmp_path / "_tmp_link.txt"
+        try:
+            link.symlink_to(reale)
+        except (OSError, NotImplementedError) as e:
+            import pytest
+            pytest.skip(f"symlink non disponibile: {e}")
+        status, data = _post(base + "/api/cleanup", {"confirm": True})
+        assert status == 200
+        assert data["ok"] is True
+        assert "_tmp_link.txt" not in data["deleted"]
+        assert any(e["path"] == "_tmp_link.txt" and "simbolico" in e["error"]
+                   for e in data["errors"])
+        # il file reale viene pulito normalmente
+        assert "_tmp_reale.txt" in data["deleted"]
+        assert not reale.exists()
+        assert link.is_symlink()
+    finally:
+        srv.shutdown()
+
+
+def test_cleanup_undo_senza_batch_restituisce_errore(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        status, data = _post(base + "/api/cleanup_undo", {"confirm": True})
+        assert status == 400
+        assert data["ok"] is False
+    finally:
+        srv.shutdown()
+
+
 def test_cleanup_delete_items_registra_errori_senza_interrompere(monkeypatch, tmp_path):
     from tools import cleanup
 
     (tmp_path / "_tmp_ok.txt").write_text("x", encoding="utf-8")
     (tmp_path / ".pytest_cache").mkdir()
     (tmp_path / ".pytest_cache" / "a").write_text("x", encoding="utf-8")
-    reale_rmtree = cleanup.shutil.rmtree
+    reale_move = cleanup.shutil.move
 
-    def rmtree_bloccato(path, *a, **kw):
-        if Path(path).name == ".pytest_cache":
+    def move_bloccato(src, dst, *a, **kw):
+        if Path(src).name == ".pytest_cache":
             raise PermissionError("in uso")
-        return reale_rmtree(path, *a, **kw)
+        return reale_move(src, dst, *a, **kw)
 
-    monkeypatch.setattr(cleanup.shutil, "rmtree", rmtree_bloccato)
+    monkeypatch.setattr(cleanup.shutil, "move", move_bloccato)
     scansione = cleanup.scan(tmp_path)
     scansione.append({"path": "sparito.txt", "category": "temporaneo",
                       "size": 1, "note": ""})

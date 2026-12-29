@@ -134,24 +134,112 @@ def output_summary(base):
     }
 
 
+def _trash_root(base):
+    return Path(base) / "stato" / "_trash"
+
+
+def _trash_latest_file(base):
+    return _trash_root(base) / "latest.json"
+
+
+def _safe_relpath(rel):
+    rel = str(rel or "").replace("\\", "/").strip()
+    if not rel or rel.startswith("/") or rel.startswith("../") or "/../" in f"/{rel}/":
+        return None
+    parts = [p for p in rel.split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts):
+        return None
+    return "/".join(parts)
+
+
+def _read_json(path, default):
+    try:
+        import json
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def _write_json(path, data):
+    import json
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def trash_info(base):
+    """Info sull'ultimo cestino ripristinabile (se presente)."""
+    base = Path(base)
+    info = _read_json(_trash_latest_file(base), None)
+    if not isinstance(info, dict):
+        return None
+    batch = str(info.get("batch") or "")
+    if not batch or "/" in batch or "\\" in batch or ".." in batch:
+        return None
+    batch_dir = _trash_root(base) / batch
+    manifest = _read_json(batch_dir / "manifest.json", None)
+    if not batch_dir.exists() or not isinstance(manifest, dict):
+        return None
+    items = manifest.get("items") or []
+    return {
+        "batch": batch,
+        "count": len(items),
+        "bytes": sum((it.get("size") or 0) for it in items if isinstance(it, dict)),
+        "created_at": manifest.get("created_at"),
+    }
+
+
+def _remove_trash_batch(base, batch):
+    base = Path(base)
+    batch = str(batch or "")
+    if not batch or "/" in batch or "\\" in batch or ".." in batch:
+        return
+    batch_dir = _trash_root(base) / batch
+    root = _trash_root(base).resolve()
+    try:
+        if batch_dir.exists():
+            resolved = batch_dir.resolve()
+            if resolved == root or not resolved.is_relative_to(root):
+                return
+            if batch_dir.is_symlink():
+                batch_dir.unlink()
+            else:
+                shutil.rmtree(batch_dir)
+    except OSError:
+        return
+
+
 def delete_items(base):
-    """Elimina gli elementi di `scan(base)` tranne gli archivi.
+    """Sposta nel cestino gli elementi di `scan(base)` tranne gli archivi.
 
     Nessun percorso arriva dal client: si ricalcola l'allowlist sul server.
     I collegamenti simbolici vengono ignorati per non seguire mai un bersaglio
-    esterno alla cartella del progetto.
+    esterno alla cartella del progetto. Un solo livello di undo: il batch
+    precedente viene rimosso quando ne viene creato uno nuovo.
     """
+    import time
     base = Path(base)
     deleted = []
     kept = []
     errors = []
     removed_bytes = 0
+    moved_items = []
+    batch = time.strftime("%Y%m%d-%H%M%S")
+    batch_dir = _trash_root(base) / batch
+    planned = []
     for it in scan(base):
         rel = it["path"]
         if it["category"] == "export/archivio":
             kept.append(rel)
             continue
+        planned.append(it)
+    prev = _read_json(_trash_latest_file(base), None)
+    if isinstance(prev, dict) and prev.get("batch"):
+        _remove_trash_batch(base, prev.get("batch"))
+    for it in planned:
+        rel = it["path"]
         src = base / rel
+        safe_rel = _safe_relpath(rel)
         try:
             if not src.exists() and not src.is_symlink():
                 # gia' sparito tra scansione e cancellazione: niente da fare
@@ -160,15 +248,102 @@ def delete_items(base):
             if err:
                 errors.append({"path": rel, "error": err})
                 continue
+            if not safe_rel:
+                errors.append({"path": rel, "error": "percorso non valido"})
+                continue
             if not src.exists():
                 continue
-            if src.is_dir():
-                shutil.rmtree(src)
-            else:
-                src.unlink()
+            dst = batch_dir / safe_rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if dst.exists() or dst.is_symlink():
+                errors.append({"path": rel, "error": "destinazione cestino gia' esistente"})
+                continue
+            shutil.move(str(src), str(dst))
             deleted.append(rel)
             removed_bytes += it.get("size") or 0
+            moved_items.append({"path": rel, "size": it.get("size"), "category": it.get("category")})
         except OSError as e:
             errors.append({"path": rel, "error": str(e)[:120]})
-    return {"deleted": deleted, "kept": kept, "errors": errors,
-            "removed_bytes": removed_bytes}
+    trash = None
+    if moved_items:
+        manifest = {"batch": batch, "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "items": moved_items}
+        _write_json(batch_dir / "manifest.json", manifest)
+        _write_json(_trash_latest_file(base), {"batch": batch, "created_at": manifest["created_at"]})
+        trash = {"batch": batch, "count": len(moved_items)}
+    else:
+        # nessun elemento spostato: non lasciare cartella vuota
+        try:
+            if batch_dir.exists() and not any(batch_dir.iterdir()):
+                batch_dir.rmdir()
+        except OSError:
+            pass
+    return {"deleted": deleted, "moved_to_trash": deleted, "kept": kept, "errors": errors,
+            "removed_bytes": removed_bytes, "trash": trash, "undo_available": trash_info(base) is not None}
+
+
+def undo_last_cleanup(base):
+    """Ripristina l'ultimo batch di pulizia dal cestino."""
+    base = Path(base)
+    info = _read_json(_trash_latest_file(base), None)
+    if not isinstance(info, dict) or not info.get("batch"):
+        return {"ok": False, "error": "Nessuna pulizia da annullare."}
+    batch = str(info.get("batch") or "")
+    if "/" in batch or "\\" in batch or ".." in batch:
+        return {"ok": False, "error": "Riferimento cestino non valido."}
+    batch_dir = _trash_root(base) / batch
+    manifest = _read_json(batch_dir / "manifest.json", None)
+    if not isinstance(manifest, dict):
+        return {"ok": False, "error": "Manifest cestino mancante o non valido."}
+    restored = []
+    errors = []
+    for it in manifest.get("items") or []:
+        if not isinstance(it, dict):
+            continue
+        rel = _safe_relpath(it.get("path"))
+        if not rel:
+            errors.append({"path": str(it.get("path") or ""), "error": "percorso non valido"})
+            continue
+        src = batch_dir / rel
+        dst = base / rel
+        try:
+            err = path_safety_error(base, dst)
+            if err:
+                errors.append({"path": rel, "error": err})
+                continue
+            if not src.exists() and not src.is_symlink():
+                errors.append({"path": rel, "error": "elemento nel cestino non trovato"})
+                continue
+            if dst.exists() or dst.is_symlink():
+                errors.append({"path": rel, "error": "destinazione gia' esistente"})
+                continue
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src), str(dst))
+            restored.append(rel)
+        except OSError as e:
+            errors.append({"path": rel, "error": str(e)[:120]})
+    # pulizia batch se vuoto
+    try:
+        if batch_dir.exists():
+            # rimuovi manifest e cartelle vuote
+            mf = batch_dir / "manifest.json"
+            if mf.exists():
+                mf.unlink()
+            for p in sorted(batch_dir.rglob("*"), reverse=True):
+                if p.is_dir():
+                    try:
+                        p.rmdir()
+                    except OSError:
+                        pass
+            try:
+                batch_dir.rmdir()
+            except OSError:
+                pass
+        latest = _trash_latest_file(base)
+        if latest.exists():
+            latest.unlink()
+    except OSError:
+        pass
+    remaining = trash_info(base)
+    return {"ok": True, "restored": restored, "errors": errors,
+            "batch": batch, "undo_available": remaining is not None}
