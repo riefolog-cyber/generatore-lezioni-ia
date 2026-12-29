@@ -86,3 +86,43 @@ window.addEventListener('load', async () => {
     assert done.get("error") is None
     assert done.get("ok") is True
     assert done.get("moved") is True
+
+
+def test_archive_export_cancel_e2e(monkeypatch, tmp_path):
+    eh.browser_or_skip()
+    import panel, panel_ui
+    (tmp_path / "Demo_export.zip").write_text("zip", encoding="utf-8")
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    done = {}
+    script = r'''
+window.addEventListener('load', async () => {
+  try {
+    _click('btnArchiveExports');
+    await _wait(400);
+    _click('dlgNo');
+    await _wait(800);
+    const txt = _text('diagnostica');
+    await _done({cancelled: !txt.includes('Archiviazione export completata'), dialogClosed: document.getElementById('dlgOv').hidden});
+  } catch(e) { await _done({error: String(e)}); }
+});
+'''
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
+
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    panel.RUNTIME_PORT = srv.server_port
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        eh.run_chrome(f"http://127.0.0.1:{srv.server_port}/harness.html", timeout_ms=30000)
+    finally:
+        srv.shutdown()
+    assert done.get("error") is None
+    assert done.get("cancelled") is True
+    assert done.get("dialogClosed") is True

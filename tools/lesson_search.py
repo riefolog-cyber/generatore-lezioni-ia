@@ -144,8 +144,9 @@ def search_lessons(base, query, limit=20):
     base = Path(base)
     risultati = []
     trovate = set()
+    from common import lesson_roots
     cartelle = []
-    for root in (base, base / "lezioni"):
+    for root in lesson_roots(base):
         try:
             cartelle.extend(sorted(p for p in root.glob("*_lesson") if p.is_dir()))
         except OSError:

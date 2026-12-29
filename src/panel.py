@@ -284,11 +284,8 @@ _STATE_LOCK = threading.RLock()           # serializza snapshot e sua invalidazi
 
 
 def _lesson_roots():
-    roots = [BASE]
-    extra = BASE / "lezioni"
-    if extra.is_dir():
-        roots.append(extra)
-    return roots
+    from common import lesson_roots
+    return lesson_roots(BASE)
 
 
 def _single_html_paths():
@@ -704,11 +701,8 @@ def _tree_mtime(d):
 
 
 def _lesson_path(name):
-    for root in _lesson_roots():
-        cand = root / name
-        if cand.is_dir() and (cand / "index.html").exists():
-            return cand
-    return BASE / name
+    from common import resolve_lesson_path
+    return resolve_lesson_path(BASE, name)
 
 
 def _lesson_details(name):

@@ -44,11 +44,8 @@ except Exception:
 
 
 def _lesson_roots():
-    roots = [BASE]
-    extra = BASE / "lezioni"
-    if extra.is_dir():
-        roots.append(extra)
-    return roots
+    from common import lesson_roots
+    return lesson_roots(BASE)
 
 
 def _lesson_url(lesson_path):

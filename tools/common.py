@@ -236,7 +236,51 @@ def avvisi_avvio(base=None):
         out.append(
             "config.json non trovato: verranno usati i valori predefiniti. "
             "Percorsi supportati: config.json (root) oppure config/config.json.")
+    legacy = [p.name for p in base.glob("*_lesson") if p.is_dir()]
+    legacy += [p.name for p in base.glob("*_singola.html") if p.is_file()]
+    if legacy:
+        out.append(
+            f"Output lezioni ancora nella root ({len(legacy)}): verranno migrati in lezioni/ "
+            "al prossimo avvio del pannello, oppure spostali in lezioni/.")
     return out
+
+def lesson_roots(base=None):
+    """Root (compat) + lezioni/ se esiste."""
+    base = Path(base) if base else BASE
+    roots = [base]
+    extra = base / "lezioni"
+    if extra.is_dir():
+        roots.append(extra)
+    return roots
+
+
+def resolve_lesson_path(base, name):
+    """Percorso reale di una lezione/singolo in root o lezioni/."""
+    base = Path(base) if base else BASE
+    for root in lesson_roots(base):
+        cand = root / name
+        if cand.is_dir() and (cand / "index.html").exists():
+            return cand
+        if cand.is_file() and cand.name.endswith("_singola.html"):
+            return cand
+    return base / name
+
+
+def lesson_url(base, lesson_path):
+    """URL relativo /... per una lezione o singolo."""
+    base = Path(base) if base else BASE
+    p = Path(lesson_path)
+    try:
+        rel = p.resolve().relative_to(base.resolve())
+        parts = list(rel.parts)
+        if p.is_dir():
+            return "/" + "/".join(parts) + "/index.html"
+        return "/" + "/".join(parts)
+    except Exception:
+        if p.is_dir() or p.suffix != ".html":
+            return f"/{p.name}/index.html"
+        return f"/{p.name}"
+
 
 def migrate_generated_to_lezioni(base=None):
     # Sposta output generati dalla root a lezioni/ (solo se destinazione libera).

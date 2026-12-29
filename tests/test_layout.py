@@ -215,6 +215,11 @@ def test_avvisi_avvio_non_bloccanti(tmp_path):
     (venv / "python.exe").write_text("", encoding="utf-8")
     (tmp_path / "config.json").write_text("{}", encoding="utf-8")
     assert avvisi_avvio(tmp_path) == []
+    # output legacy in root -> avviso informativo
+    (tmp_path / "Vecchia_lesson").mkdir()
+    (tmp_path / "Vecchia_lesson" / "index.html").write_text("x", encoding="utf-8")
+    msgs2 = avvisi_avvio(tmp_path)
+    assert any("Output lezioni ancora nella root" in m for m in msgs2)
 
 
 def test_discovery_lezioni_anche_in_sottocartella(tmp_path):
