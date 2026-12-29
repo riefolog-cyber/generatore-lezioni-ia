@@ -41,3 +41,45 @@ def test_search_unicode_name_url_quoted(tmp_path):
     assert url.startswith("/lezioni/")
     assert url.endswith("/index.html")
     assert " " not in url
+
+
+def test_search_ignora_lesson_data_malformato(tmp_path):
+    from lesson_search import search_lessons
+    d = tmp_path / "Broken_lesson"
+    d.mkdir()
+    (d / "index.html").write_text("<html></html>", encoding="utf-8")
+    (d / "lesson-data.js").write_text("NOT JS AT ALL {{{", encoding="utf-8")
+    _mk_lesson(tmp_path, "Ok_lesson", "Ok", "parola chiave presente")
+    res = search_lessons(tmp_path, "chiave")
+    assert any(r["lesson"] == "Ok_lesson" for r in res["results"])
+    assert all(r["lesson"] != "Broken_lesson" for r in res["results"])
+
+
+def test_search_ignora_cartella_senza_index(tmp_path):
+    from lesson_search import search_lessons
+    d = tmp_path / "NoIndex_lesson"
+    d.mkdir()
+    (d / "lesson-data.js").write_text("window.LESSON_DATA = {};", encoding="utf-8")
+    res = search_lessons(tmp_path, "qualsiasi")
+    assert res["results"] == []
+
+
+def test_search_salta_cartella_illeggibile(tmp_path):
+    import os, stat
+    from lesson_search import search_lessons
+    d = tmp_path / "NoPerm_lesson"
+    d.mkdir()
+    (d / "index.html").write_text("<html></html>", encoding="utf-8")
+    (d / "lesson-data.js").write_text("window.LESSON_DATA = {};", encoding="utf-8")
+    _mk_lesson(tmp_path, "Ok2_lesson", "Ok", "termine trovato")
+    if os.name == "nt":
+        # Windows: permessi POSIX non affidabili; verifica almeno nessun crash.
+        res = search_lessons(tmp_path, "trovato")
+        assert any(r["lesson"] == "Ok2_lesson" for r in res["results"])
+        return
+    os.chmod(d, 0)
+    try:
+        res = search_lessons(tmp_path, "trovato")
+        assert any(r["lesson"] == "Ok2_lesson" for r in res["results"])
+    finally:
+        os.chmod(d, stat.S_IRWXU)

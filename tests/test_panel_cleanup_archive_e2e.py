@@ -16,6 +16,7 @@ def test_cleanup_preview_button_e2e(monkeypatch, tmp_path):
     (tmp_path / "_tmp_demo.txt").write_text("x", encoding="utf-8")
     monkeypatch.setattr(panel, "BASE", tmp_path)
     monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    panel._STATE_CACHE.update(at=0.0, data=None)
     done = {}
     script = r'''
 window.addEventListener('load', async () => {
@@ -55,6 +56,7 @@ def test_archive_export_confirm_e2e(monkeypatch, tmp_path):
     (tmp_path / "Demo_export.zip").write_text("zip", encoding="utf-8")
     monkeypatch.setattr(panel, "BASE", tmp_path)
     monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    panel._STATE_CACHE.update(at=0.0, data=None)
     done = {}
     script = r'''
 window.addEventListener('load', async () => {
@@ -95,6 +97,7 @@ def test_archive_export_cancel_e2e(monkeypatch, tmp_path):
     (tmp_path / "Demo_export.zip").write_text("zip", encoding="utf-8")
     monkeypatch.setattr(panel, "BASE", tmp_path)
     monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    panel._STATE_CACHE.update(at=0.0, data=None)
     done = {}
     script = r'''
 window.addEventListener('load', async () => {
@@ -127,3 +130,78 @@ window.addEventListener('load', async () => {
     assert done.get("error") is None
     assert done.get("cancelled") is True
     assert done.get("dialogClosed") is True
+
+
+def test_output_root_badge_visible_e2e(monkeypatch, tmp_path):
+    eh.browser_or_skip()
+    import panel, panel_ui
+    d = tmp_path / "Vecchia_lesson"
+    d.mkdir(); (d / "index.html").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    panel._STATE_CACHE.update(at=0.0, data=None)
+    done = {}
+    script = r'''
+window.addEventListener('load', async () => {
+  try {
+    await _wait(1200);
+    const b = document.getElementById('outputRootWarn');
+    await _done({hidden: b.hidden, text: (b.textContent||'').trim()});
+  } catch(e) { await _done({error: String(e)}); }
+});
+'''
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
+
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    panel.RUNTIME_PORT = srv.server_port
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        eh.run_chrome(f"http://127.0.0.1:{srv.server_port}/harness.html", timeout_ms=30000)
+    finally:
+        srv.shutdown()
+    assert done.get("error") is None
+    assert done.get("hidden") is False
+    assert "Output in root" in (done.get("text") or "")
+
+
+def test_output_root_badge_hidden_when_clean_e2e(monkeypatch, tmp_path):
+    eh.browser_or_skip()
+    import panel, panel_ui
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    panel._STATE_CACHE.update(at=0.0, data=None)
+    done = {}
+    script = r'''
+window.addEventListener('load', async () => {
+  try {
+    await _wait(1200);
+    const b = document.getElementById('outputRootWarn');
+    await _done({hidden: b.hidden, text: (b.textContent||'').trim()});
+  } catch(e) { await _done({error: String(e)}); }
+});
+'''
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
+
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    panel.RUNTIME_PORT = srv.server_port
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        eh.run_chrome(f"http://127.0.0.1:{srv.server_port}/harness.html", timeout_ms=30000)
+    finally:
+        srv.shutdown()
+    assert done.get("error") is None
+    assert done.get("hidden") is True

@@ -1528,6 +1528,8 @@ class PanelHandler(_RangeHandler):
             "llm_probe": probe,
             "check_env": check,
             "output": output_summary,
+            "output_root": output_summary["root_lessons"] + output_summary["root_singles"],
+            "output_lezioni": output_summary["lezioni_lessons"] + output_summary["lezioni_singles"],
             "diagnostica_rapida": {k: {"at": v.get("at"), "duration_ms": (v.get("data") or {}).get("duration_ms"), "cached": (v.get("data") or {}).get("cached"), "skip_check_env": (v.get("data") or {}).get("skip_check_env"), "cache_age_s": max(0, int(time.time() - (v.get("at") or 0.0)))} for k, v in diag_cache.items() if isinstance(v, dict)},
             "logs_tail": ({
                 "panel_errors.log": _tail(BASE / "logs" / "panel_errors.log"),

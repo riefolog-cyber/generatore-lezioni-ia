@@ -994,6 +994,14 @@ function _cacheAgeTxt(d) {
   if (age == null && d.at) age = Math.max(0, Math.round(Date.now() / 1000 - d.at));
   return ' (cache)' + (age != null ? ' ' + age + 's fa' : '');
 }
+function _outputSummary(out) {
+  const n = (v) => Array.isArray(v) ? v.length : (Number(v) || 0);
+  const rl = n((out||{}).root_lessons), rs = n((out||{}).root_singles);
+  const ll = n((out||{}).lezioni_lessons), ls = n((out||{}).lezioni_singles);
+  return { rl, rs, ll, ls, rootTotal: rl + rs, lezioniTotal: ll + ls,
+    line: 'root: ' + rl + ' lezioni, ' + rs + ' singoli  |  lezioni/: ' + ll + ' lezioni, ' + ls + ' singoli' };
+}
+
 function _renderDiagRapida(d) {
   const box = $('#diagnostica');
   const lines = [];
@@ -1009,10 +1017,11 @@ function _renderDiagRapida(d) {
   if (d.check_env && d.check_env.skipped) lines.push('saltato');
   else lines.push(((d.check_env && d.check_env.exit_code) === 0 ? 'OK' : ('exit=' + (d.check_env && d.check_env.exit_code))));
   if (d.check_env && d.check_env.output_tail) { lines.push(''); lines.push(d.check_env.output_tail); }
-  const out = d.output || {};
+  const osum = _outputSummary(d.output || {});
   lines.push('');
   lines.push('[OUTPUT]');
-  lines.push('root: ' + (out.root_lessons||0) + ' lezioni, ' + (out.root_singles||0) + ' singoli  |  lezioni/: ' + (out.lezioni_lessons||0) + ' lezioni, ' + (out.lezioni_singles||0) + ' singoli');
+  lines.push(osum.line);
+  if (osum.rootTotal > 0) lines.push('ATTENZIONE: output ancora in root (migrazione automatica al prossimo avvio pannello).');
   lines.push('');
   lines.push('durata=' + (d.duration_ms || 0) + 'ms' + _cacheAgeTxt(d));
   if (box) { box.hidden = false; box.textContent = lines.join('\n'); }
@@ -1047,13 +1056,14 @@ const _btnCd = $('#btnCopyDiag');
 if (_btnCd) _btnCd.onclick = async () => {
   try {
     const d = await api('diagnostica_rapida?skip_check_env=1');
-    const out = d.output || {};
+    const osum = _outputSummary(d.output || {});
     const lines = [
       'LLM attivo=' + (d.llm && d.llm.active || '-'),
       'LLM configurato=' + (d.llm && d.llm.configured || '-'),
       'Probe timeout=' + (d.llm && d.llm.probe_timeout || '-') + 's',
       'Rete ip=' + (d.net && d.net.ip || '-') + ' porta=' + (d.net && d.net.port || '-'),
-      'Output root=' + (out.root_lessons||0) + ' lezioni/' + (out.root_singles||0) + ' singoli, lezioni/=' + (out.lezioni_lessons||0) + '/' + (out.lezioni_singles||0),
+      'Output root=' + osum.rl + ' lezioni/' + osum.rs + ' singoli, lezioni/=' + osum.ll + '/' + osum.ls,
+      (osum.rootTotal > 0 ? 'ATTENZIONE=output in root presenti' : 'ATTENZIONE=nessuna'),
       'Durata=' + (d.duration_ms || 0) + 'ms' + _cacheAgeTxt(d)
     ];
     const text = lines.join('\n');
@@ -1075,9 +1085,9 @@ if (_btnClean) _btnClean.onclick = async () => {
   try {
     const d = await api('cleanup_preview');
     const lines = ['Pulizia (solo elenco, nessuna cancellazione)', 'Totale: ' + (d.count || 0) + ' elementi, ' + (d.total_bytes || 0) + ' byte', ''];
-    const out = d.output || {};
-    lines.push('Output root: ' + ((out.root_lessons||[]).length) + ' lezioni, ' + ((out.root_singles||[]).length) + ' singoli');
-    lines.push('Output lezioni/: ' + ((out.lezioni_lessons||[]).length) + ' lezioni, ' + ((out.lezioni_singles||[]).length) + ' singoli');
+    const osum = _outputSummary(d.output || {});
+    lines.push('Output root: ' + osum.rl + ' lezioni, ' + osum.rs + ' singoli');
+    lines.push('Output lezioni/: ' + osum.ll + ' lezioni, ' + osum.ls + ' singoli');
     lines.push('');
     for (const it of (d.items || [])) {
       lines.push('- [' + (it.category || '?') + '] ' + (it.path || '') + ' (' + (it.size == null ? '?' : it.size + ' B') + ') ' + (it.note || ''));

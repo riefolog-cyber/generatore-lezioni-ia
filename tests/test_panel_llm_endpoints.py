@@ -351,6 +351,8 @@ def test_schema_api_state_diagnostica_rapida_e_report(monkeypatch, tmp_path):
                   "llm_probe", "check_env", "diagnostica_rapida", "logs_tail", "output"):
             assert k in rep, k
         assert isinstance(rep["output"], dict)
+        assert isinstance(rep.get("output_root"), int)
+        assert isinstance(rep.get("output_lezioni"), int)
         assert rep["logs_tail"] == {"omessi": "usa mode=full per includere log redatti"}
         entry = rep["diagnostica_rapida"]["full"]
         assert {"at", "duration_ms", "cached", "skip_check_env", "cache_age_s"} <= entry.keys()
