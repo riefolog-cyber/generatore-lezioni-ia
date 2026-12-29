@@ -84,6 +84,20 @@ def scan(base):
     return uniq
 
 
+def summarize(items):
+    """Riepilogo: archivi sono mostrati ma non eliminati da delete_items."""
+    deletable = [it for it in items if it.get("category") != "export/archivio"]
+    kept = [it for it in items if it.get("category") == "export/archivio"]
+    return {
+        "count": len(items),
+        "total_bytes": sum((it.get("size") or 0) for it in items),
+        "deletable_count": len(deletable),
+        "deletable_bytes": sum((it.get("size") or 0) for it in deletable),
+        "kept_count": len(kept),
+        "kept_bytes": sum((it.get("size") or 0) for it in kept),
+    }
+
+
 def output_summary(base):
     """Conteggi delle lezioni in root (legacy) e in lezioni/."""
     base = Path(base)
@@ -121,6 +135,9 @@ def delete_items(base):
             if src.is_symlink():
                 errors.append({"path": rel, "error": "collegamento simbolico ignorato"})
                 continue
+            if not src.exists():
+                # gia' sparito tra scansione e cancellazione: niente da fare
+                continue
             resolved = src.resolve()
             if resolved == root or not resolved.is_relative_to(root):
                 errors.append({"path": rel, "error": "percorso fuori dalla cartella progetto"})
@@ -130,7 +147,7 @@ def delete_items(base):
             else:
                 src.unlink()
             deleted.append(rel)
-            removed_bytes += it["size"] or 0
+            removed_bytes += it.get("size") or 0
         except OSError as e:
             errors.append({"path": rel, "error": str(e)[:120]})
     return {"deleted": deleted, "kept": kept, "errors": errors,

@@ -1095,13 +1095,18 @@ if (_btnClean) _btnClean.onclick = async () => {
   if (box) { box.hidden = false; box.textContent = 'Analisi file temporanei/rigenerabili…'; }
   try {
     const d = await api('cleanup_preview');
-    const lines = ['Pulizia (solo elenco, nessuna cancellazione)', 'Totale: ' + (d.count || 0) + ' elementi, ' + (d.total_bytes || 0) + ' byte', ''];
+    const lines = ['Pulizia (solo elenco, nessuna cancellazione)'];
+    lines.push('Eliminabili ora: ' + (d.deletable_count ?? d.count ?? 0) + ' elementi, ' + (d.deletable_bytes ?? d.total_bytes ?? 0) + ' byte');
+    lines.push('Archivi conservati: ' + (d.kept_count || 0) + ' elementi, ' + (d.kept_bytes || 0) + ' byte (non toccati da "Esegui pulizia")');
+    lines.push('Totale mostrato: ' + (d.count || 0) + ' elementi, ' + (d.total_bytes || 0) + ' byte');
+    lines.push('');
     const osum = _outputSummary(d.output || {});
     lines.push('Output root: ' + osum.rl + ' lezioni, ' + osum.rs + ' singoli');
     lines.push('Output lezioni/: ' + osum.ll + ' lezioni, ' + osum.ls + ' singoli');
     lines.push('');
     for (const it of (d.items || [])) {
-      lines.push('- [' + (it.category || '?') + '] ' + (it.path || '') + ' (' + (it.size == null ? '?' : it.size + ' B') + ') ' + (it.note || ''));
+      const tag = it.category === 'export/archivio' ? 'archivio/conservato' : (it.category || '?');
+      lines.push('- [' + tag + '] ' + (it.path || '') + ' (' + (it.size == null ? '?' : it.size + ' B') + ') ' + (it.note || ''));
     }
     if (!d.items || !d.items.length) lines.push('Nessun file temporaneo/rigenerabile trovato.');
     lines.push('', d.note || '');
@@ -1116,18 +1121,25 @@ if (_btnCleanDel) _btnCleanDel.onclick = async () => {
   const box = $('#diagnostica');
   if (!await dlgConferma('Eliminare i file temporanei/rigenerabili elencati? Lezioni, config e archivi non vengono toccati.', 'Elimina')) return;
   if (box) { box.hidden = false; box.textContent = 'Pulizia file temporanei/rigenerabili in corso.'; }
+  _btnCleanDel.disabled = true;
   try {
     const r = await pfetch('/api/cleanup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({confirm:true})});
     const d = await r.json();
     if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
-    const lines = ['Pulizia completata', 'Eliminati: ' + (d.deleted || []).length + ' (' + (d.removed_bytes || 0) + ' byte)', 'Archivi conservati: ' + (d.kept || []).length];
-    for (const n of (d.deleted || [])) lines.push('- ' + n);
-    if (d.kept && d.kept.length) { lines.push('', 'Conservati (archivi):'); for (const n of d.kept) lines.push('- ' + n); }
+    const deleted = d.deleted || [];
+    const kept = d.kept || [];
+    const lines = [deleted.length ? 'Pulizia completata' : 'Nessun file eliminabile trovato',
+      'Eliminati: ' + deleted.length + ' (' + (d.removed_bytes || 0) + ' byte)',
+      'Archivi conservati: ' + kept.length];
+    for (const n of deleted) lines.push('- ' + n);
+    if (kept.length) { lines.push('', 'Conservati (archivi, non eliminati da qui):'); for (const n of kept) lines.push('- ' + n); }
     if (d.errors && d.errors.length) { lines.push('', 'Errori:'); for (const e of d.errors) lines.push('- ' + (e.path || '') + ': ' + (e.error || '')); }
     lines.push('', d.note || '');
     if (box) box.textContent = lines.join('\n');
   } catch (e) {
     if (box) box.textContent = 'Pulizia non riuscita: ' + e.message;
+  } finally {
+    _btnCleanDel.disabled = false;
   }
 };
 

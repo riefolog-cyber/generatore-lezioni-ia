@@ -60,6 +60,10 @@ def test_cleanup_preview_solo_elenco(monkeypatch, tmp_path):
         paths = [it["path"] for it in data["items"]]
         assert "_tmp_prova.txt" in paths
         assert "out.json" in paths
+        # riepilogo: elementi eliminabili vs archivi conservati
+        assert data["deletable_count"] == data["count"]
+        assert data["kept_count"] == 0
+        assert data["deletable_bytes"] == data["total_bytes"]
         # nessuna cancellazione
         assert (tmp_path / "_tmp_prova.txt").exists()
         assert (tmp_path / "out.json").exists()
@@ -146,6 +150,30 @@ def test_cleanup_ignora_percorsi_inviati_dal_client(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_cleanup_preview_separa_archivi_da_eliminabili(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "_tmp_prova.txt").write_text("x", encoding="utf-8")
+        (tmp_path / "archivio_lezioni").mkdir()
+        (tmp_path / "archivio_backup").mkdir()
+        status, body = _get(base + "/api/cleanup_preview")
+        assert status == 200
+        data = json.loads(body.decode("utf-8"))
+        assert data["ok"] is True
+        assert data["count"] == 3
+        assert data["deletable_count"] == 1
+        assert data["kept_count"] == 2
+        assert data["kept_bytes"] >= 0
+        cats = {it["path"]: it["category"] for it in data["items"]}
+        assert cats["_tmp_prova.txt"] == "temporaneo"
+        assert cats["archivio_lezioni"] == "export/archivio"
+        # niente cancellazioni
+        assert (tmp_path / "_tmp_prova.txt").exists()
+        assert (tmp_path / "archivio_lezioni").exists()
+    finally:
+        srv.shutdown()
+
+
 def test_cleanup_delete_items_registra_errori_senza_interrompere(monkeypatch, tmp_path):
     from tools import cleanup
 
@@ -171,4 +199,5 @@ def test_cleanup_delete_items_registra_errori_senza_interrompere(monkeypatch, tm
     assert (tmp_path / ".pytest_cache").exists()
     assert any(e["path"] == ".pytest_cache" and "in uso" in e["error"]
                for e in res["errors"])
-    assert any(e["path"] == "sparito.txt" for e in res["errors"])
+    # file gia' sparito: ignorato senza errore (race innocua)
+    assert not any(e["path"] == "sparito.txt" for e in res["errors"])

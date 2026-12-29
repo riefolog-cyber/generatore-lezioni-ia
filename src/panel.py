@@ -1202,11 +1202,12 @@ class PanelHandler(_RangeHandler):
         from tools import cleanup
 
         items = cleanup.scan(BASE)
-        total = sum((it["size"] or 0) for it in items)
-        return self._json({"ok": True, "count": len(items), "total_bytes": total,
+        summary = cleanup.summarize(items)
+        return self._json({"ok": True, **summary,
                            "items": items,
                            "output": cleanup.output_summary(BASE),
-                           "note": "Solo anteprima: nessun file è stato cancellato."})
+                           "note": "Solo anteprima: nessun file è stato cancellato. "
+                                   "Gli archivi sono mostrati ma non vengono eliminati da 'Esegui pulizia'."})
 
     def _api_logs_download(self, query):
         tipo = str((query or {}).get("tipo") or "tutto").lower()
@@ -2378,12 +2379,20 @@ class PanelHandler(_RangeHandler):
         p = BASE / "archivio_backup"
         if p.exists():
             candidates.append(p)
+        root = BASE.resolve()
         for src in candidates:
             target = dest / src.name
             if target.exists():
                 errors.append({"path": src.name, "error": "destinazione già esistente"})
                 continue
             try:
+                if src.is_symlink():
+                    errors.append({"path": src.name, "error": "collegamento simbolico ignorato"})
+                    continue
+                resolved = src.resolve()
+                if not resolved.is_relative_to(root):
+                    errors.append({"path": src.name, "error": "percorso fuori dalla cartella progetto"})
+                    continue
                 shutil.move(str(src), str(target))
                 moved.append(src.name)
             except Exception as e:  # noqa: BLE001
