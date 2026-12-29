@@ -382,6 +382,75 @@ def test_cleanup_undo_symlink_nel_cestino_rifiutato(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_trash_detail_batch_invalido(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        for bad in ["../x", "..\\x", "a/b", "a\\b", ""]:
+            url = base + "/api/trash_detail?batch=" + bad.replace('\\','%5C')
+            req = urllib.request.Request(url)
+            try:
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    status, data = r.status, json.loads(r.read().decode('utf-8'))
+            except urllib.error.HTTPError as e:
+                status, data = e.code, json.loads(e.read().decode('utf-8'))
+            assert status == 400
+            assert data["ok"] is False
+    finally:
+        srv.shutdown()
+
+
+def test_trash_detail_e_undo_preview(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "_tmp_prova.txt").write_text("ciao", encoding="utf-8")
+        status, data = _post(base + "/api/cleanup", {"confirm": True})
+        assert data["ok"] is True
+        status, body = _get(base + "/api/trash_batches")
+        info = json.loads(body.decode("utf-8"))
+        batch = info["batches"][0]["batch"]
+
+        status, body = _get(base + "/api/trash_detail?batch=" + batch)
+        d = json.loads(body.decode("utf-8"))
+        assert status == 200
+        assert d["ok"] is True
+        assert d["batch"] == batch
+        assert any(it["path"] == "_tmp_prova.txt" for it in d["items"])
+
+        status, body = _get(base + "/api/trash_undo_preview?batch=" + batch)
+        pvw = json.loads(body.decode("utf-8"))
+        assert status == 200
+        assert pvw["ok"] is True
+        assert pvw["restorable"] >= 1
+        assert pvw["conflicts"] == []
+
+        # crea conflitto poi preview deve segnalarlo
+        (tmp_path / "_tmp_prova.txt").write_text("nuovo", encoding="utf-8")
+        status, body = _get(base + "/api/trash_undo_preview?batch=" + batch)
+        pvw = json.loads(body.decode("utf-8"))
+        assert pvw["ok"] is True
+        assert len(pvw["conflicts"]) == 1
+    finally:
+        srv.shutdown()
+
+
+def test_space_summary_endpoint(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "_tmp_a.txt").write_text("x", encoding="utf-8")
+        (tmp_path / "Mia_export.zip").write_text("zip", encoding="utf-8")
+        status, body = _get(base + "/api/space_summary")
+        d = json.loads(body.decode("utf-8"))
+        assert status == 200
+        assert d["ok"] is True
+        assert d["cleanup"]["deletable_count"] >= 1
+        assert d["archives"]["count"] >= 1
+        # read-only
+        assert (tmp_path / "_tmp_a.txt").exists()
+        assert (tmp_path / "Mia_export.zip").exists()
+    finally:
+        srv.shutdown()
+
+
 def test_cleanup_undo_conflitto_non_sovrascrive(monkeypatch, tmp_path):
     srv, base = _start_server(monkeypatch, tmp_path)
     try:

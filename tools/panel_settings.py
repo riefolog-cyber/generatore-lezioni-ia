@@ -37,11 +37,24 @@ PUBLIC_FIELDS = {
     "llm_probe_budget_s": ("number", 10, 120, 45),
     "trash_keep_batches": ("number", 1, 20, 2),
     "trash_keep_days": ("number", 1, 365, 30),
+    "trash_auto_prune": ("bool", None, None, True),
 }
 
 
 def _validate(name, value):
     kind, lo, hi, default = PUBLIC_FIELDS[name]
+    if kind == "bool":
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)) and value in (0, 1):
+            return bool(value)
+        if isinstance(value, str):
+            v = value.strip().lower()
+            if v in {"1", "true", "yes", "on"}:
+                return True
+            if v in {"0", "false", "no", "off", ""}:
+                return False
+        raise ValueError(f"Valore non valido per {name}.")
     if kind == "number":
         try:
             clean = int(value)

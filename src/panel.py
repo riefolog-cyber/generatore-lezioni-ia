@@ -1238,6 +1238,22 @@ class PanelHandler(_RangeHandler):
         return self._json({"ok": True, "batches": batches,
                            "undo_available": cleanup.trash_info(BASE)})
 
+    def _api_trash_detail(self, query):
+        from tools import cleanup
+        batch = (query.get("batch") or [""])[0]
+        res = cleanup.trash_batch_detail(BASE, batch)
+        return self._json(res, 200 if res.get("ok") else 400)
+
+    def _api_trash_undo_preview(self, query):
+        from tools import cleanup
+        batch = (query.get("batch") or [""])[0] or None
+        res = cleanup.preview_undo(BASE, batch=batch)
+        return self._json(res, 200 if res.get("ok") else 400)
+
+    def _api_space_summary(self, query):
+        from tools import cleanup
+        return self._json(cleanup.space_summary(BASE))
+
     def _api_archive_preview(self, query):
         """Anteprima export/report/archivi spostabili: nessuna modifica."""
         candidates = []

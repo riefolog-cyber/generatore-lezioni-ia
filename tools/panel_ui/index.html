@@ -272,6 +272,7 @@
       <label>PIN docente (facoltativo) <input id="setPin" type="password" maxlength="12" inputmode="numeric"></label>
       <label>Batch cestino da mantenere <input id="setTrashBatches" type="number" min="1" max="20"></label>
       <label>Giorni retention cestino <input id="setTrashDays" type="number" min="1" max="365"></label>
+      <label class="mini"><input type="checkbox" id="setTrashAutoPrune" checked> Pulizia automatica cestino (retention)</label>
     </div>
     <label class="mini chkline">
       <input type="checkbox" id="clearPin"> Rimuovi il PIN docente</label>
@@ -315,6 +316,9 @@
       <select id="trashBatch" class="mini ghost" title="Batch cestino da ripristinare" hidden></select>
       <button class="mini ghost" id="btnCleanupUndo" type="button" title="Ripristina il batch selezionato dal cestino" hidden>Annulla pulizia</button>
       <button class="mini ghost" id="btnTrashEmpty" type="button" title="Svuota definitivamente il cestino pulizie" hidden>Svuota cestino</button>
+      <button class="mini ghost" id="btnTrashDetail" type="button" title="Mostra dettagli del batch cestino selezionato" hidden>Dettagli cestino</button>
+      <button class="mini ghost" id="btnSpaceSummary" type="button" title="Riepilogo spazio recuperabile (cache/cestino/export)">Riepilogo spazio</button>
+      <button class="mini ghost" id="btnActionReport" type="button" title="Scarica il report JSON dell'ultima azione" hidden>Scarica report azione</button>
       <button class="mini ghost" id="btnArchiveExports" type="button" title="Sposta export/report/archivi in archivio_lezioni (chiede conferma)">Archivia export</button>
     </div>
     <p class="upmsg" id="llmStatus" aria-live="polite">Stato LLM: controllo in corso…</p>

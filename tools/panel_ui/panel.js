@@ -185,6 +185,7 @@ async function loadSettings() {
     $('#clearPin').checked = false;
     if ($('#setTrashBatches')) $('#setTrashBatches').value = s.trash_keep_batches ?? 2;
     if ($('#setTrashDays')) $('#setTrashDays').value = s.trash_keep_days ?? 30;
+    if ($('#setTrashAutoPrune')) $('#setTrashAutoPrune').checked = !!s.trash_auto_prune;
   } catch (e) { /* conserva i valori già inseriti */ }
 }
 $('#btnSaveSettings').onclick = async () => {
@@ -195,7 +196,8 @@ $('#btnSaveSettings').onclick = async () => {
       whisper_model:$('#setWhisper').value,
       lan_ip_fisso:$('#setLanIp').value.trim(),
       trash_keep_batches: +($('#setTrashBatches')?.value || 2),
-      trash_keep_days: +($('#setTrashDays')?.value || 30) };
+      trash_keep_days: +($('#setTrashDays')?.value || 30),
+      trash_auto_prune: !!$('#setTrashAutoPrune')?.checked };
     const pin = $('#setPin').value.trim();
     if ($('#clearPin').checked) body.pin_docente = '';
     else if (pin && pin !== '••••') body.pin_docente = pin;
@@ -1128,6 +1130,7 @@ if (_btnClean) _btnClean.onclick = async () => {
     if (d.undo_available) lines.push('Cestino: ultimo batch ' + (d.undo_available.count||0) + ' elementi (' + (d.undo_available.bytes||0) + ' byte), totale cestino ' + (d.undo_available.batches||0) + ' batch (' + (d.undo_available.total_bytes||0) + ' byte).');
     if (box) box.textContent = lines.join('\n');
     _showUndo(d.undo_available || null);
+    _setActionReport('cleanup', d);
   } catch (e) {
     if (box) box.textContent = 'Anteprima pulizia non riuscita: ' + e.message;
   } finally {
@@ -1136,6 +1139,21 @@ if (_btnClean) _btnClean.onclick = async () => {
 };
 
 function _busy(btn, v){ if(!btn) return; btn.disabled = !!v; btn.setAttribute('aria-busy', v ? 'true' : 'false'); }
+let _lastActionReport = null;
+function _setActionReport(kind, payload){
+  _lastActionReport = {kind, at: new Date().toISOString(), payload};
+  const b = $('#btnActionReport'); if (b) b.hidden = false;
+}
+const _btnActionReport = $('#btnActionReport');
+if (_btnActionReport) _btnActionReport.onclick = () => {
+  if (!_lastActionReport) return;
+  const blob = new Blob([JSON.stringify(_lastActionReport, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'mindsmith-action-report.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+};
 function _showTrash(info){
   const el = $('#trashStatus');
   if (!el) return;
@@ -1162,6 +1180,8 @@ async function _refreshTrashBatches() {
       _trashBatchSel.hidden = batches.length === 0;
     }
     if (_btnTrashEmpty) _btnTrashEmpty.hidden = batches.length === 0;
+    const _btnTrashDetail = $('#btnTrashDetail');
+    if (_btnTrashDetail) _btnTrashDetail.hidden = batches.length === 0;
     _showUndo(d.undo_available || (batches[0] || null));
     return d;
   } catch (_e) { return null; }
@@ -1172,6 +1192,8 @@ function _showUndo(info) {
   _btnCleanUndo.hidden = !ok;
   _btnCleanUndo.title = ok ? 'Ripristina il batch selezionato dal cestino' : 'Nessuna pulizia da annullare';
   if (_btnTrashEmpty && !ok) _btnTrashEmpty.hidden = !(_trashBatchSel && _trashBatchSel.options.length > 0);
+  const _btnTrashDetail = $('#btnTrashDetail');
+  if (_btnTrashDetail && !ok) _btnTrashDetail.hidden = !(_trashBatchSel && _trashBatchSel.options.length > 0);
   _showTrash(info || null);
 }
 async function _runCleanup(only) {
@@ -1233,7 +1255,22 @@ if (_btnCleanCache) _btnCleanCache.onclick = () => _runCleanup('cache');
 if (_btnCleanUndo) _btnCleanUndo.onclick = async () => {
   const box = $('#diagnostica');
   const batch = _trashBatchSel && !_trashBatchSel.hidden && _trashBatchSel.value ? _trashBatchSel.value : null;
-  const label = batch ? ('Ripristinare il batch "' + batch + '" dal cestino?') : "Ripristinare l'ultima pulizia dal cestino?";
+  let label = batch ? ('Ripristinare il batch "' + batch + '" dal cestino?') : "Ripristinare l'ultima pulizia dal cestino?";
+  try {
+    const q = batch ? ('?batch=' + encodeURIComponent(batch)) : '';
+    const pvw = await api('trash_undo_preview' + q);
+    if (pvw && pvw.ok) {
+      const conf = (pvw.conflicts || []).length;
+      const miss = (pvw.missing || []).length;
+      label = 'Ripristinare batch ' + (pvw.batch||batch||'') + '?\nRipristinabili: ' + (pvw.restorable||0) + '/' + (pvw.count||0) +
+        (conf ? '\nConflitti (verranno saltati): ' + conf : '') +
+        (miss ? '\nMancanti nel cestino: ' + miss : '');
+      if (conf) {
+        const names = (pvw.conflicts||[]).slice(0,5).map(x=>x.path).join(', ');
+        if (names) label += '\n' + names;
+      }
+    }
+  } catch (_e) {}
   if (!await dlgConferma(label, 'Ripristina')) return;
   _busy(_btnCleanUndo, true);
   try {
@@ -1247,6 +1284,7 @@ if (_btnCleanUndo) _btnCleanUndo.onclick = async () => {
     if (d.errors && d.errors.length) { lines.push('', 'Errori:'); for (const e of d.errors) lines.push('- ' + (e.path || '') + ': ' + (e.error || '')); }
     if (box) { box.hidden = false; box.textContent = lines.join('\n'); }
     await _refreshTrashBatches();
+    _setActionReport('cleanup_undo', d);
   } catch (e) {
     if (box) { box.hidden = false; box.textContent = 'Ripristino non riuscito: ' + e.message; }
   } finally {
@@ -1255,7 +1293,16 @@ if (_btnCleanUndo) _btnCleanUndo.onclick = async () => {
 };
 if (_btnTrashEmpty) _btnTrashEmpty.onclick = async () => {
   const box = $('#diagnostica');
-  if (!await dlgConferma('Svuotare definitivamente il cestino delle pulizie? I file nel cestino non saranno pi\u00f9 ripristinabili.', 'Svuota cestino')) return;
+  let msg = 'Svuotare definitivamente il cestino delle pulizie? I file nel cestino non saranno pi\u00f9 ripristinabili.';
+  try {
+    const d = await api('trash_batches');
+    const batches = d.batches || [];
+    const totalBytes = batches.reduce((a,b)=>a + (b.bytes||0), 0);
+    const totalCount = batches.reduce((a,b)=>a + (b.count||0), 0);
+    if (batches.length) msg = 'Svuotare definitivamente il cestino?\nBatch: ' + batches.length + '\nElementi: ' + totalCount + '\nSpazio: ' + totalBytes + ' byte\n\nI file nel cestino non saranno pi\u00f9 ripristinabili.';
+    else { if (box) { box.hidden=false; box.textContent='Cestino gi\u00e0 vuoto.'; } await _refreshTrashBatches(); return; }
+  } catch (_e) {}
+  if (!await dlgConferma(msg, 'Svuota cestino')) return;
   _busy(_btnTrashEmpty, true);
   try {
     const r = await pfetch('/api/trash_empty', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({confirm:true})});
@@ -1263,13 +1310,54 @@ if (_btnTrashEmpty) _btnTrashEmpty.onclick = async () => {
     if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
     if (box) { box.hidden = false; box.textContent = 'Cestino svuotato. Batch rimossi: ' + (d.removed_batches || 0) + '.'; }
     await _refreshTrashBatches();
+    _setActionReport('trash_empty', d);
   } catch (e) {
     if (box) { box.hidden = false; box.textContent = 'Svuotamento cestino non riuscito: ' + e.message; }
   } finally {
     _busy(_btnTrashEmpty, false);
   }
 };
-
+const _btnTrashDetail = $('#btnTrashDetail');
+if (_btnTrashDetail) _btnTrashDetail.onclick = async () => {
+  const box = $('#diagnostica');
+  const batch = _trashBatchSel && !_trashBatchSel.hidden && _trashBatchSel.value ? _trashBatchSel.value : null;
+  if (!batch) { if (box) { box.hidden=false; box.textContent='Nessun batch cestino selezionato.'; } return; }
+  _busy(_btnTrashDetail, true);
+  try {
+    const d = await api('trash_detail?batch=' + encodeURIComponent(batch));
+    const lines = ['Dettaglio cestino (solo lettura)', 'Batch: ' + (d.batch||batch), 'Creato: ' + (d.created_at||'-'), 'Elementi: ' + (d.count||0)];
+    for (const it of (d.items||[])) {
+      const flags = [];
+      if (it.conflict) flags.push('CONFLITTO');
+      if (!it.in_trash) flags.push('MANCANTE');
+      lines.push('- ' + (it.path||'') + ' (' + (it.size||0) + ' B)' + (flags.length ? ' ['+flags.join(', ')+']' : ''));
+    }
+    if (box) { box.hidden=false; box.textContent = lines.join('\n'); }
+  } catch (e) {
+    if (box) { box.hidden=false; box.textContent = 'Dettaglio cestino non disponibile: ' + e.message; }
+  } finally { _busy(_btnTrashDetail, false); }
+};
+const _btnSpace = $('#btnSpaceSummary');
+if (_btnSpace) _btnSpace.onclick = async () => {
+  const box = $('#diagnostica');
+  _busy(_btnSpace, true);
+  try {
+    const d = await api('space_summary');
+    const c = d.cleanup || {}, t = d.trash || {}, a = d.archives || {};
+    const lines = [
+      'Riepilogo spazio (solo lettura)',
+      'Cache/temporanei eliminabili: ' + (c.deletable_count||0) + ' (' + (c.deletable_bytes||0) + ' byte)',
+      'Totale candidati pulizia: ' + (c.count||0) + ' (' + (c.total_bytes||0) + ' byte)',
+      'Cestino pulizia: ' + (t.batches||0) + ' batch, ' + (t.total_count||0) + ' elementi (' + (t.total_bytes||0) + ' byte)',
+      'Export/report archiviabili: ' + (a.count||0) + ' (' + (a.total_bytes||0) + ' byte)',
+      '',
+      'Nessun file è stato modificato.'
+    ];
+    if (box) { box.hidden=false; box.textContent = lines.join('\n'); }
+  } catch (e) {
+    if (box) { box.hidden=false; box.textContent = 'Riepilogo spazio non disponibile: ' + e.message; }
+  } finally { _busy(_btnSpace, false); }
+};
 
 const _btnArchive = $('#btnArchiveExports');
 if (_btnArchive) _btnArchive.onclick = async () => {
@@ -1292,13 +1380,15 @@ if (_btnArchive) _btnArchive.onclick = async () => {
     const msg = n == null
       ? 'Spostare export/report/archivi in archivio_lezioni/? (nessuna lezione o config viene toccata)'
       : 'Spostare ' + n + ' elementi (' + bytes + ' byte) in archivio_lezioni/? (nessuna lezione o config viene toccata)' + conflictNote + detail;
-    let onConflict = 'skip';
+    let onConflict = (localStorage.getItem('mindsmith_archive_conflict') === 'rename') ? 'rename' : 'skip';
     if (conflicts > 0) {
+      const last = onConflict;
       const choice = await _dlgApri('Conflitti archivio',
-        'Trovati ' + conflicts + ' conflitti in archivio_lezioni.\n' + msg + '\n\nScegli come gestire i conflitti:',
+        'Trovati ' + conflicts + ' conflitti in archivio_lezioni.\n' + msg + '\n\nScegli come gestire i conflitti:' + '\n(ultima scelta: ' + (last === 'rename' ? 'rinomina' : 'salta') + ')',
         {ok:'Rinomina conflitti', okValue:'rename', extraLabel:'Salta conflitti', extraValue:'skip', noLabel:'Annulla', noValue:null, cancelValue:null});
       if (!choice) return;
       onConflict = choice;
+      try { localStorage.setItem('mindsmith_archive_conflict', onConflict); } catch (_e) {}
     } else {
       if (!await dlgConferma(msg, 'Archivia')) return;
     }
@@ -1311,6 +1401,7 @@ if (_btnArchive) _btnArchive.onclick = async () => {
     if (d.errors && d.errors.length) { lines.push('', 'Errori:'); for (const e of d.errors) lines.push('- ' + (e.path || '') + ': ' + (e.error || '')); }
     lines.push('', d.note || '');
     if (box) box.textContent = lines.join('\n');
+    _setActionReport('archive_exports', d);
   } catch (e) {
     if (box) box.textContent = 'Archiviazione export non riuscita: ' + e.message;
   } finally {

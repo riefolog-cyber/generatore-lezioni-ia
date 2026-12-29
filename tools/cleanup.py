@@ -356,7 +356,7 @@ def delete_items(base, only=None):
             errors.append({"path": rel, "error": str(e)[:120]})
     trash = None
     if moved_items:
-        manifest = {"batch": batch, "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        manifest = {"schema": 1, "batch": batch, "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
                     "items": moved_items, "only": only}
         _write_json(batch_dir / "manifest.json", manifest)
         _write_json(_trash_latest_file(base), {"batch": batch, "created_at": manifest["created_at"]})
@@ -414,6 +414,109 @@ def empty_trash(base):
             pass
     return {"ok": not errors, "removed_batches": removed, "errors": errors,
             "undo_available": trash_info(base) is not None}
+
+
+def _safe_batch_name(batch):
+    batch = str(batch or "")
+    if not batch or "/" in batch or "\\" in batch or ".." in batch:
+        return None
+    import re
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", batch):
+        return None
+    return batch
+
+
+def trash_batch_detail(base, batch):
+    """Dettaglio read-only di un batch cestino (nessuna modifica)."""
+    base = Path(base)
+    batch = _safe_batch_name(batch)
+    if not batch:
+        return {"ok": False, "error": "Riferimento cestino non valido."}
+    batch_dir = _trash_root(base) / batch
+    manifest = _read_json(batch_dir / "manifest.json", None)
+    if not isinstance(manifest, dict):
+        return {"ok": False, "error": "Manifest cestino mancante o non valido."}
+    items = []
+    for it in manifest.get("items") or []:
+        if not isinstance(it, dict):
+            continue
+        rel = _safe_relpath(it.get("path"))
+        if not rel:
+            continue
+        entry = {"path": rel, "category": it.get("category"), "size": it.get("size")}
+        src = batch_dir / rel
+        dst = base / rel
+        entry["in_trash"] = src.exists() and not src.is_symlink()
+        entry["conflict"] = dst.exists() or dst.is_symlink()
+        items.append(entry)
+    return {"ok": True, "batch": batch, "created_at": manifest.get("created_at"),
+            "only": manifest.get("only") or "", "count": len(items), "items": items,
+            "schema": manifest.get("schema")}
+
+
+def preview_undo(base, batch=None):
+    """Preflight ripristino: nessuna modifica."""
+    base = Path(base)
+    if batch:
+        batch = _safe_batch_name(batch)
+        if not batch:
+            return {"ok": False, "error": "Riferimento cestino non valido."}
+    else:
+        info = _read_json(_trash_latest_file(base), None)
+        if not isinstance(info, dict) or not info.get("batch"):
+            return {"ok": False, "error": "Nessuna pulizia da annullare."}
+        batch = _safe_batch_name(info.get("batch"))
+        if not batch:
+            return {"ok": False, "error": "Riferimento cestino non valido."}
+    detail = trash_batch_detail(base, batch)
+    if not detail.get("ok"):
+        return detail
+    conflicts = [it for it in detail["items"] if it.get("conflict")]
+    missing = [it for it in detail["items"] if not it.get("in_trash")]
+    restorable = [it for it in detail["items"] if it.get("in_trash") and not it.get("conflict")]
+    return {"ok": True, "batch": batch, "count": detail["count"],
+            "restorable": len(restorable), "conflicts": conflicts,
+            "missing": [it["path"] for it in missing],
+            "items": detail["items"]}
+
+
+def space_summary(base):
+    """Riepilogo read-only spazio recuperabile/gestibile (nessuna modifica)."""
+    base = Path(base)
+    items = scan(base)
+    preview = summarize(items)
+    trash_bytes, trash_batches = _trash_totals(base)
+    # count elementi da manifest (read-only, no prune)
+    trash_count = 0
+    root = _trash_root(base)
+    if root.exists():
+        for p in root.iterdir():
+            if not p.is_dir():
+                continue
+            mf = _read_json(p / "manifest.json", {})
+            its = (mf or {}).get("items") or []
+            trash_count += len(its)
+    archive_items = []
+    for p in sorted(base.glob("*_export.zip")):
+        archive_items.append(p)
+    for name in ("report_classe.csv", "report_classe.html"):
+        pp = base / name
+        if pp.exists():
+            archive_items.append(pp)
+    arc = base / "archivio_backup"
+    if arc.exists():
+        archive_items.append(arc)
+    arc_bytes = 0
+    for src in archive_items:
+        try:
+            arc_bytes += src.stat().st_size if src.is_file() else sum(f.stat().st_size for f in src.rglob("*") if f.is_file())
+        except OSError:
+            pass
+    return {"ok": True,
+            "cleanup": {"count": preview.get("count", 0), "total_bytes": preview.get("total_bytes", 0),
+                        "deletable_count": preview.get("deletable_count", 0), "deletable_bytes": preview.get("deletable_bytes", 0)},
+            "trash": {"batches": trash_batches, "total_bytes": trash_bytes, "total_count": trash_count},
+            "archives": {"count": len(archive_items), "total_bytes": arc_bytes}}
 
 
 def undo_last_cleanup(base, batch=None):
