@@ -376,6 +376,7 @@ def delete_items(base, only=None):
 
 def list_trash_batches(base):
     base = Path(base)
+    _prune_trash(base)
     root = _trash_root(base)
     out = []
     if not root.exists():
@@ -447,7 +448,10 @@ def undo_last_cleanup(base, batch=None):
             if err:
                 errors.append({"path": rel, "error": err})
                 continue
-            if not src.exists() and not src.is_symlink():
+            if src.is_symlink():
+                errors.append({"path": rel, "error": "rifiutato: symlink nel cestino"})
+                continue
+            if not src.exists():
                 errors.append({"path": rel, "error": "elemento nel cestino non trovato"})
                 continue
             if dst.exists() or dst.is_symlink():

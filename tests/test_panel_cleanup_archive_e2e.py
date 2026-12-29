@@ -376,6 +376,57 @@ window.addEventListener('load', async () => {
     assert (tmp_path / "config.json").exists()
 
 
+def test_cleanup_cache_only_e2e(monkeypatch, tmp_path):
+    eh.browser_or_skip()
+    import panel, panel_ui
+    # cache + temp: solo cache deve sparire
+    cache = tmp_path / ".pytest_cache"
+    cache.mkdir()
+    (cache / "v").write_text("x", encoding="utf-8")
+    (tmp_path / "_tmp_keep.txt").write_text("keep", encoding="utf-8")
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    panel._STATE_CACHE.update(at=0.0, data=None)
+    done = {}
+    script = r'''
+window.addEventListener('load', async () => {
+  try {
+    _click('btnCleanupCache');
+    for (let i=0;i<30;i++){ if(!document.getElementById('dlgOv').hidden) break; await _wait(100); }
+    _click('dlgOk');
+    await _wait(1500);
+    const txt = _text('diagnostica');
+    const trash = document.getElementById('trashStatus');
+    const trashTxt = trash ? trash.textContent : '';
+    const trashVisible = !!(trash && !trash.hidden && trashTxt.includes('Cestino pulizia'));
+    await _done({ok: txt.includes('.pytest_cache'), kept: !txt.includes('_tmp_keep.txt'), trashVisible, trashTxt});
+  } catch(e) { await _done({error: String(e)}); }
+});
+'''
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
+
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    panel.RUNTIME_PORT = srv.server_port
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        eh.run_chrome(f"http://127.0.0.1:{srv.server_port}/harness.html", timeout_ms=45000)
+    finally:
+        srv.shutdown()
+    assert done.get("error") is None
+    assert done.get("ok") is True
+    assert done.get("kept") is True
+    assert done.get("trashVisible") is True
+    assert not (tmp_path / ".pytest_cache").exists()
+    assert (tmp_path / "_tmp_keep.txt").exists()
+
+
 def test_cleanup_delete_cancel_e2e(monkeypatch, tmp_path):
     eh.browser_or_skip()
     import panel, panel_ui

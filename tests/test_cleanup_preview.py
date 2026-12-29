@@ -337,6 +337,51 @@ def test_trash_empty_e_undo_batch_selettivo(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_cleanup_undo_batch_inesistente(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        status, data = _post(base + "/api/cleanup_undo", {"confirm": True, "batch": "nope"})
+        assert status == 400
+        assert data["ok"] is False
+        assert "Manifest" in (data.get("error") or "") or "Nessuna" in (data.get("error") or "")
+    finally:
+        srv.shutdown()
+
+
+def test_cleanup_undo_symlink_nel_cestino_rifiutato(monkeypatch, tmp_path):
+    import pytest
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "_tmp_real.txt").write_text("x", encoding="utf-8")
+        status, data = _post(base + "/api/cleanup", {"confirm": True})
+        assert data["ok"] is True
+        trash = tmp_path / "stato" / "_trash"
+        batches = [p for p in trash.iterdir() if p.is_dir()]
+        assert batches
+        batch = batches[0]
+        payload = None
+        for f in batch.rglob("*"):
+            if f.is_file() and f.name == "_tmp_real.txt":
+                payload = f
+                break
+        if payload is None:
+            pytest.skip("payload non trovato")
+        target_outside = tmp_path / "outside_target.txt"
+        target_outside.write_text("outside", encoding="utf-8")
+        payload.unlink()
+        try:
+            payload.symlink_to(target_outside)
+        except (OSError, NotImplementedError):
+            pytest.skip("symlink non supportato")
+        status, data = _post(base + "/api/cleanup_undo", {"confirm": True, "batch": batch.name})
+        assert status == 200
+        assert data["ok"] is True
+        assert any("symlink" in (e.get("error") or "").lower() for e in (data.get("errors") or []))
+        assert not (tmp_path / "_tmp_real.txt").exists()
+    finally:
+        srv.shutdown()
+
+
 def test_cleanup_undo_conflitto_non_sovrascrive(monkeypatch, tmp_path):
     srv, base = _start_server(monkeypatch, tmp_path)
     try:

@@ -126,6 +126,19 @@ def test_archive_exports_ignora_symlink(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_archive_exports_on_conflict_invalido(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "Mia_export.zip").write_text("x", encoding="utf-8")
+        status, data = _post(base + "/api/archive_exports", {"confirm": True, "on_conflict": "boom"})
+        assert status == 400
+        assert data["ok"] is False
+        assert "on_conflict" in (data.get("error") or "")
+        assert (tmp_path / "Mia_export.zip").exists()
+    finally:
+        srv.shutdown()
+
+
 def test_archive_exports_rinomina_conflitto(monkeypatch, tmp_path):
     srv, base = _start_server(monkeypatch, tmp_path)
     try:

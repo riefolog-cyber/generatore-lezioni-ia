@@ -61,30 +61,36 @@ function withPin(opts) {
 // sfondo valgono come annullo; il Tab resta dentro la finestra.
 function _dlgApri(titolo, testo, opts) {
   const ov = $('#dlgOv'), tit = $('#dlgTit'), msg = $('#dlgMsg'),
-        inp = $('#dlgInp'), ok = $('#dlgOk'), no = $('#dlgNo');
+        inp = $('#dlgInp'), ok = $('#dlgOk'), no = $('#dlgNo'), extra = $('#dlgExtra');
   if (!ov || !ok || !no) return Promise.resolve(opts && opts.prompt ? null : false);
   const prima = document.activeElement;
   const promptMode = !!(opts && opts.prompt), msgOnly = !!(opts && opts.msgOnly);
+  const extraMode = !!(opts && opts.extraLabel);
   tit.textContent = titolo || (msgOnly ? 'Avviso' : 'Conferma');
   msg.textContent = testo || '';
   msg.hidden = !testo;
   inp.hidden = !promptMode;
   if (promptMode) { inp.type = (opts && opts.password) ? 'password' : 'text'; inp.value = opts.def || ''; }
   ok.textContent = (opts && opts.ok) || (msgOnly ? 'Ho capito' : 'OK');
+  no.textContent = (opts && opts.noLabel) || 'Annulla';
   no.hidden = msgOnly;
+  if (extra) { extra.hidden = !extraMode; extra.textContent = (opts && opts.extraLabel) || ''; }
   ov.hidden = false;
   return new Promise(res => {
     const chiudi = v => {
       ov.hidden = true;
       ov.removeEventListener('keydown', suTasti, true);
       ok.onclick = no.onclick = inp.onkeydown = ov.onclick = null;
+      if (extra) extra.onclick = null;
+      no.textContent = 'Annulla';
+      if (extra) { extra.hidden = true; extra.textContent = ''; }
       if (prima && prima.focus) prima.focus();
       res(v);
     };
     const suTasti = e => {
-      if (e.key === 'Escape') { e.stopPropagation(); chiudi(promptMode ? null : false); }
+      if (e.key === 'Escape') { e.stopPropagation(); chiudi(promptMode ? null : (extraMode ? (opts.cancelValue ?? null) : false)); }
       else if (e.key === 'Tab') {
-        const f = [inp, no, ok].filter(x => x && !x.hidden && !x.disabled);
+        const f = [inp, no, extra, ok].filter(x => x && !x.hidden && !x.disabled);
         if (!f.length) return;
         const first = f[0], last = f[f.length - 1];
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -92,10 +98,11 @@ function _dlgApri(titolo, testo, opts) {
       }
     };
     ov.addEventListener('keydown', suTasti, true);
-    ok.onclick = () => chiudi(promptMode ? inp.value : true);
-    no.onclick = () => chiudi(promptMode ? null : false);
+    ok.onclick = () => chiudi(promptMode ? inp.value : (opts && opts.okValue !== undefined ? opts.okValue : true));
+    no.onclick = () => chiudi(promptMode ? null : (opts && opts.noValue !== undefined ? opts.noValue : false));
+    if (extra) extra.onclick = () => chiudi(opts.extraValue);
     inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok.click(); } };
-    ov.onclick = e => { if (e.target === ov) chiudi(promptMode ? null : false); };
+    ov.onclick = e => { if (e.target === ov) chiudi(promptMode ? null : (extraMode ? (opts.cancelValue ?? null) : false)); };
     setTimeout(() => {
       if (promptMode) { inp.focus(); inp.select(); }
       else if (msgOnly) ok.focus();
@@ -1287,10 +1294,14 @@ if (_btnArchive) _btnArchive.onclick = async () => {
       : 'Spostare ' + n + ' elementi (' + bytes + ' byte) in archivio_lezioni/? (nessuna lezione o config viene toccata)' + conflictNote + detail;
     let onConflict = 'skip';
     if (conflicts > 0) {
-      const rename = await dlgConferma('Trovati ' + conflicts + ' conflitti in archivio_lezioni.\nOK = rinomina automaticamente i file in conflitto.\nAnnulla = salta i conflitti (archivia gli altri).', 'Rinomina conflitti');
-      onConflict = rename ? 'rename' : 'skip';
+      const choice = await _dlgApri('Conflitti archivio',
+        'Trovati ' + conflicts + ' conflitti in archivio_lezioni.\n' + msg + '\n\nScegli come gestire i conflitti:',
+        {ok:'Rinomina conflitti', okValue:'rename', extraLabel:'Salta conflitti', extraValue:'skip', noLabel:'Annulla', noValue:null, cancelValue:null});
+      if (!choice) return;
+      onConflict = choice;
+    } else {
+      if (!await dlgConferma(msg, 'Archivia')) return;
     }
-    if (!await dlgConferma(msg + (conflicts ? ('\nModalit\u00e0 conflitti: ' + (onConflict === 'rename' ? 'rinomina' : 'salta')) : ''), 'Archivia')) return;
     if (box) { box.hidden = false; box.textContent = 'Archiviazione export in corso\u2026'; }
     const r = await pfetch('/api/archive_exports', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({confirm:true, on_conflict:onConflict})});
     const d = await r.json();
@@ -1901,6 +1912,7 @@ document.querySelector('#btnTheme').onclick = () =>
 refresh();
 loadLan();
 loadSettings();
+_refreshTrashBatches();
 refreshProg();
 refreshLlmStatus();
 loadLlmModels();
