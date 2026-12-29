@@ -1111,6 +1111,26 @@ if (_btnClean) _btnClean.onclick = async () => {
   }
 };
 
+const _btnCleanDel = $('#btnCleanupDelete');
+if (_btnCleanDel) _btnCleanDel.onclick = async () => {
+  const box = $('#diagnostica');
+  if (!await dlgConferma('Eliminare i file temporanei/rigenerabili elencati? Lezioni, config e archivi non vengono toccati.', 'Elimina')) return;
+  if (box) { box.hidden = false; box.textContent = 'Pulizia file temporanei/rigenerabili in corso.'; }
+  try {
+    const r = await pfetch('/api/cleanup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({confirm:true})});
+    const d = await r.json();
+    if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
+    const lines = ['Pulizia completata', 'Eliminati: ' + (d.deleted || []).length + ' (' + (d.removed_bytes || 0) + ' byte)', 'Archivi conservati: ' + (d.kept || []).length];
+    for (const n of (d.deleted || [])) lines.push('- ' + n);
+    if (d.kept && d.kept.length) { lines.push('', 'Conservati (archivi):'); for (const n of d.kept) lines.push('- ' + n); }
+    if (d.errors && d.errors.length) { lines.push('', 'Errori:'); for (const e of d.errors) lines.push('- ' + (e.path || '') + ': ' + (e.error || '')); }
+    lines.push('', d.note || '');
+    if (box) box.textContent = lines.join('\n');
+  } catch (e) {
+    if (box) box.textContent = 'Pulizia non riuscita: ' + e.message;
+  }
+};
+
 const _btnArchive = $('#btnArchiveExports');
 if (_btnArchive) _btnArchive.onclick = async () => {
   const box = $('#diagnostica');

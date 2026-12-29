@@ -86,13 +86,14 @@ def test_ensure_llm_va_in_grande_senza_infinite_attese(monkeypatch):
     assert new_lesson.ensure_llm(timeout=6) is False
 
 
-def test_start_9router_usa_la_cli_trovata_senza_shell(monkeypatch):
+def test_start_9router_usa_la_cli_trovata_senza_shell(monkeypatch, tmp_path):
     """La CLI va lanciata con shell=False.
 
     Su Windows con shell=True la lista finisce in `cmd.exe /c` e il percorso
     deriva da %APPDATA%: un valore con `&` o `^` diventerebbe esecuzione di
     comandi arbitrari. Il percorso passato come lista è la difesa.
     """
+    monkeypatch.setattr(new_lesson, "BASE", tmp_path)
     catturati = {}
 
     class _Proc:

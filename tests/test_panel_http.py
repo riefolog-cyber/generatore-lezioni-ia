@@ -20,13 +20,14 @@ sys.path.insert(0, str(BASE / "src"))
 
 
 @pytest.fixture
-def server(monkeypatch):
+def server(monkeypatch, tmp_path):
     """Pannello in ascolto su porta effimera, in 127.0.0.1."""
     import functools
     import http.server
 
     import panel
 
+    monkeypatch.setattr(panel, "BASE", tmp_path)
     monkeypatch.setattr(panel, "RUNTIME_PORT", 0)
     # whitelist vuota: i test vogliono provare le guardie, non i contenuti
     monkeypatch.setattr(panel, "_allowed_lesson_names", lambda: set())

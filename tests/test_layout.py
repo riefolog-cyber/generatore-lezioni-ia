@@ -190,6 +190,53 @@ def test_setup_logging_scrive_in_logs_con_rotazione(tmp_path, monkeypatch):
             h.close()
             log.removeHandler(h)
 
+def test_setup_logging_segue_la_base_indicata(tmp_path, monkeypatch):
+    """Con `base` esplicita il logger scrive solo nella cartella indicata e,
+    se la base cambia, gli handler vengono riagganciati (niente log nel
+    progetto reale durante i test)."""
+    import common
+    b1, b2 = tmp_path / "primo", tmp_path / "secondo"
+    log = common.setup_logging(name="test_layout_base", base=b1)
+    try:
+        log.info("primo")
+        log2 = common.setup_logging(name="test_layout_base", base=b2)
+        assert log2 is log
+        log.info("secondo")
+        assert (b1 / "logs" / "generazione.log").read_text(encoding="utf-8").count("primo") == 1
+        assert "secondo" not in (b1 / "logs" / "generazione.log").read_text(encoding="utf-8")
+        assert "secondo" in (b2 / "logs" / "generazione.log").read_text(encoding="utf-8")
+    finally:
+        for h in list(log.handlers):
+            h.close()
+            log.removeHandler(h)
+
+
+def test_fixture_isola_runtime_dentro_tmp_path(tmp_path):
+    """La fixture autouse tiene log e stato fuori dal progetto reale."""
+    import common
+    import new_lesson as nl
+    import panel
+    assert common.BASE == tmp_path
+    assert nl.BASE == tmp_path
+    assert panel.BASE == tmp_path
+    assert nl.STATE == tmp_path / "stato" / "_generated.json"
+    assert nl.LOCK == tmp_path / "stato" / ".generazione.lock"
+    assert nl.PROGRESS_FILE == tmp_path / "stato" / ".progress.json"
+    assert nl._LLM_HISTORY_FILE == tmp_path / "stato" / "llm_probe_history.json"
+    assert panel.HISTORY_FILE == tmp_path / "stato" / "job_history.json"
+    assert nl.LLM_CACHE_DIR == tmp_path / ".llm_cache"
+
+
+def test_percorsi_stato_seguono_base(tmp_path, monkeypatch):
+    """Cronologia e storico probe seguono BASE quando non sono forzati."""
+    import new_lesson as nl
+    import panel
+    monkeypatch.setattr(nl, "BASE", tmp_path)
+    assert nl._llm_history_path() == tmp_path / "stato" / "llm_probe_history.json"
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    assert panel._history_path() == tmp_path / "stato" / "job_history.json"
+
+
 def test_config_path_fallback_compat(tmp_path):
     from common import config_path
     # nessun config: default root

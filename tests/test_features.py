@@ -438,6 +438,8 @@ def test_estrazione_immagine(tmp_path, monkeypatch):
 def test_build_immagine_senza_llm_si_blocca(tmp_path, monkeypatch):
     """Senza LLM la generazione deve bloccarsi: nessuna lezione BOZZA."""
     monkeypatch.setattr(new_lesson, "BASE", tmp_path)
+    monkeypatch.setattr(new_lesson, "PROGRESS_FILE", tmp_path / ".progress.json")
+    monkeypatch.setattr(new_lesson, "LOCK", tmp_path / ".generazione.lock")
     monkeypatch.setattr(new_lesson, "ensure_llm", lambda timeout=15: False)
     p = _png_finta(tmp_path / "foto_gatto.png")
     with pytest.raises(new_lesson.LLMIndisponibile):
@@ -447,6 +449,8 @@ def test_build_immagine_senza_llm_si_blocca(tmp_path, monkeypatch):
 def test_build_immagine_errore_llm_si_blocca(tmp_path, monkeypatch):
     """LLM in errore sulla visione: la build si blocca (niente fallback)."""
     monkeypatch.setattr(new_lesson, "BASE", tmp_path)
+    monkeypatch.setattr(new_lesson, "PROGRESS_FILE", tmp_path / ".progress.json")
+    monkeypatch.setattr(new_lesson, "LOCK", tmp_path / ".generazione.lock")
     monkeypatch.setattr(new_lesson, "ensure_llm", lambda timeout=15: True)
     monkeypatch.setattr(new_lesson, "_vision_models", lambda: ["comboact"])
     monkeypatch.setattr(new_lesson, "pick_model", lambda: "comboact")

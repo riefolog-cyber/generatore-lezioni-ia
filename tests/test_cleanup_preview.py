@@ -32,6 +32,18 @@ def _get(url):
         return r.status, r.read()
 
 
+def _post(url, body):
+    data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method="POST",
+        headers={"Content-Type": "application/json", "Origin": url.rsplit('/', 1)[0],
+                 "Host": url.split('/')[2]})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read().decode("utf-8"))
+
+
 def test_cleanup_preview_solo_elenco(monkeypatch, tmp_path):
     srv, base = _start_server(monkeypatch, tmp_path)
     try:
@@ -53,3 +65,110 @@ def test_cleanup_preview_solo_elenco(monkeypatch, tmp_path):
         assert (tmp_path / "out.json").exists()
     finally:
         srv.shutdown()
+
+
+def test_cleanup_endpoint_richiede_conferma_e_rispetta_allowlist(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "_tmp_prova.txt").write_text("x", encoding="utf-8")
+        (tmp_path / "out.json").write_text("{}", encoding="utf-8")
+        cache = tmp_path / ".pytest_cache"
+        cache.mkdir()
+        (cache / "stato").write_text("cache", encoding="utf-8")
+        archivio = tmp_path / "archivio_lezioni"
+        archivio.mkdir()
+        (archivio / "vecchio.zip").write_text("zip", encoding="utf-8")
+        backup = tmp_path / "archivio_backup"
+        backup.mkdir()
+        (backup / "nota.txt").write_text("x", encoding="utf-8")
+        # Intoccabili
+        (tmp_path / "config.json").write_text('{"porta":8341}', encoding="utf-8")
+        (tmp_path / "appunti.txt").write_text("note", encoding="utf-8")
+        lezione = tmp_path / "Lezione_lesson"
+        lezione.mkdir()
+        (lezione / "index.html").write_text("ok", encoding="utf-8")
+        (tmp_path / "lezioni" / "Gia_lesson").mkdir(parents=True)
+        (tmp_path / "lezioni" / "Gia_lesson" / "index.html").write_text("ok", encoding="utf-8")
+
+        # Senza conferma non cancella nulla
+        status, data = _post(base + "/api/cleanup", {})
+        assert status == 400
+        assert data["ok"] is False
+        assert (tmp_path / "_tmp_prova.txt").exists()
+        assert (tmp_path / "out.json").exists()
+        assert cache.exists()
+
+        # Con conferma elimina solo i rigenerabili, conserva archivi e dati utente
+        status, data = _post(base + "/api/cleanup", {"confirm": True})
+        assert status == 200
+        assert data["ok"] is True
+        assert "_tmp_prova.txt" in data["deleted"]
+        assert "out.json" in data["deleted"]
+        assert ".pytest_cache" in data["deleted"]
+        assert data["removed_bytes"] > 0
+        assert "archivio_lezioni" in data["kept"]
+        assert "archivio_backup" in data["kept"]
+        assert data["errors"] == []
+        assert not (tmp_path / "_tmp_prova.txt").exists()
+        assert not (tmp_path / "out.json").exists()
+        assert not cache.exists()
+        assert (archivio / "vecchio.zip").exists()
+        assert (backup / "nota.txt").exists()
+        assert (tmp_path / "config.json").exists()
+        assert (tmp_path / "appunti.txt").exists()
+        assert (lezione / "index.html").exists()
+        assert (tmp_path / "lezioni" / "Gia_lesson" / "index.html").exists()
+    finally:
+        srv.shutdown()
+
+
+def test_cleanup_ignora_percorsi_inviati_dal_client(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "config.json").write_text("{}", encoding="utf-8")
+        (tmp_path / "Lezione_lesson").mkdir()
+        (tmp_path / "Lezione_lesson" / "index.html").write_text("ok", encoding="utf-8")
+        (tmp_path / "lezioni" / "Altra_lesson").mkdir(parents=True)
+        (tmp_path / "lezioni" / "Altra_lesson" / "index.html").write_text("ok", encoding="utf-8")
+        (tmp_path / "_tmp_elimina.txt").write_text("x", encoding="utf-8")
+        body = {"confirm": True,
+                "paths": ["../../config.json", "config.json",
+                          "Lezione_lesson/index.html", "lezioni/Altra_lesson"]}
+        status, data = _post(base + "/api/cleanup", body)
+        assert status == 200
+        assert data["ok"] is True
+        assert "_tmp_elimina.txt" in data["deleted"]
+        assert not (tmp_path / "_tmp_elimina.txt").exists()
+        assert (tmp_path / "config.json").exists()
+        assert (tmp_path / "Lezione_lesson" / "index.html").exists()
+        assert (tmp_path / "lezioni" / "Altra_lesson" / "index.html").exists()
+    finally:
+        srv.shutdown()
+
+
+def test_cleanup_delete_items_registra_errori_senza_interrompere(monkeypatch, tmp_path):
+    from tools import cleanup
+
+    (tmp_path / "_tmp_ok.txt").write_text("x", encoding="utf-8")
+    (tmp_path / ".pytest_cache").mkdir()
+    (tmp_path / ".pytest_cache" / "a").write_text("x", encoding="utf-8")
+    reale_rmtree = cleanup.shutil.rmtree
+
+    def rmtree_bloccato(path, *a, **kw):
+        if Path(path).name == ".pytest_cache":
+            raise PermissionError("in uso")
+        return reale_rmtree(path, *a, **kw)
+
+    monkeypatch.setattr(cleanup.shutil, "rmtree", rmtree_bloccato)
+    scansione = cleanup.scan(tmp_path)
+    scansione.append({"path": "sparito.txt", "category": "temporaneo",
+                      "size": 1, "note": ""})
+    monkeypatch.setattr(cleanup, "scan", lambda base: scansione)
+
+    res = cleanup.delete_items(tmp_path)
+    assert "_tmp_ok.txt" in res["deleted"]
+    assert not (tmp_path / "_tmp_ok.txt").exists()
+    assert (tmp_path / ".pytest_cache").exists()
+    assert any(e["path"] == ".pytest_cache" and "in uso" in e["error"]
+               for e in res["errors"])
+    assert any(e["path"] == "sparito.txt" for e in res["errors"])

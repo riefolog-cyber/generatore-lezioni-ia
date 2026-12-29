@@ -152,6 +152,14 @@ def _lan_selftest_cached(ip, port):
 
 
 HISTORY_FILE = BASE / "stato" / "job_history.json"
+_HISTORY_FILE_DEFAULT = HISTORY_FILE
+
+
+def _history_path():
+    """Percorso cronologia: segue BASE se HISTORY_FILE non e' stato forzato."""
+    if HISTORY_FILE != _HISTORY_FILE_DEFAULT:
+        return HISTORY_FILE
+    return BASE / "stato" / "job_history.json"
 
 # rate-limit build: max 60 build/ora per IP (rete scolastica / click multipli)
 # 20/ora era SOTTO l'uso naturale ("Carica e genera tutto" con 10 file ne fa
@@ -238,16 +246,17 @@ def _history_append(kind, source, ok, secs):
     """
     try:
         with _HISTORY_LOCK:
-            HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+            path = _history_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
             hist = []
-            if HISTORY_FILE.exists():
-                hist = json.loads(HISTORY_FILE.read_text(encoding="utf-8") or "[]")
+            if path.exists():
+                hist = json.loads(path.read_text(encoding="utf-8") or "[]")
             if not isinstance(hist, list):
                 hist = []
             hist.append({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "kind": kind,
                          "source": str(source)[:160], "ok": bool(ok),
                          "secs": round(secs or 0, 1)})
-            write_text_atomic(HISTORY_FILE, json.dumps(hist[-100:], ensure_ascii=False))
+            write_text_atomic(path, json.dumps(hist[-100:], ensure_ascii=False))
     except Exception as e:  # noqa: BLE001
         _flog(f"cronologia non salvata: {type(e).__name__}: {str(e)[:160]}")
 
@@ -263,8 +272,9 @@ def _history_clear():
     """
     try:
         with _HISTORY_LOCK:
-            HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
-            write_text_atomic(HISTORY_FILE, "[]")
+            path = _history_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            write_text_atomic(path, "[]")
     except OSError:
         pass
 
@@ -1065,7 +1075,7 @@ class PanelHandler(_RangeHandler):
             with new_lesson._LLM_VERIFIED_LOCK:
                 new_lesson._LLM_METRICS["history"] = []
             try:
-                p = new_lesson._LLM_HISTORY_FILE
+                p = new_lesson._llm_history_path()
                 if p.exists():
                     p.unlink()
             except Exception:
@@ -1189,76 +1199,13 @@ class PanelHandler(_RangeHandler):
 
     def _api_cleanup_preview(self, query):
         """Elenca file temporanei/rigenerabili: SOLO anteprima, nessuna cancellazione."""
-        items = []
+        from tools import cleanup
 
-        def add(path, category, note=""):
-            try:
-                if path.is_file():
-                    size = path.stat().st_size
-                else:
-                    size = sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
-            except OSError:
-                size = None
-            try:
-                rel = str(path.relative_to(BASE))
-            except Exception:
-                rel = str(path)
-            items.append({"path": rel, "category": category, "size": size, "note": note})
-
-        for pat, cat, note in [
-            ("_tmp*", "temporaneo", "file temporaneo di lavoro"),
-            ("_incollato_*.txt", "temporaneo", "testo incollato non ripulito"),
-            ("prova_*.py", "temporaneo", "script di prova"),
-            ("*.err", "temporaneo", "stderr di processi in background"),
-            ("out.json", "temporaneo", "output di prova"),
-            ("report_classe.csv", "report", "report esportato (rigenerabile)"),
-            ("report_classe.html", "report", "report esportato (rigenerabile)"),
-            (".9router.log", "log/stato", "log residuo in root (migra in logs/)"),
-        ]:
-            for p in BASE.glob(pat):
-                if p.exists():
-                    add(p, cat, note)
-        for name, cat, note in [
-            (".pytest_cache", "cache", "cache test (rigenerabile)"),
-            (".ruff_cache", "cache", "cache lint (rigenerabile)"),
-            (".mypy_cache", "cache", "cache type-check (rigenerabile)"),
-            ("__pycache__", "cache", "bytecode Python (rigenerabile)"),
-            (".cloud-attachments", "temporaneo", "allegati temporanei di sessione"),
-            (".freebuff", "temporaneo", "file temporanei di sessione"),
-        ]:
-            p = BASE / name
-            if p.exists():
-                add(p, cat, note)
-        for top in ("src", "tools", "tests", "config"):
-            root = BASE / top
-            if root.exists():
-                for p in root.rglob("__pycache__"):
-                    add(p, "cache", "bytecode Python (rigenerabile)")
-        for name in ("archivio_lezioni", "archivio_backup"):
-            p = BASE / name
-            if p.exists():
-                add(p, "export/archivio", "archivio esportato (controlla prima di eliminare)")
-        seen = set()
-        uniq = []
-        for it in items:
-            if it["path"] in seen:
-                continue
-            seen.add(it["path"])
-            uniq.append(it)
-        total = sum((it["size"] or 0) for it in uniq)
-        root_lessons = [p.name for p in BASE.glob("*_lesson") if p.is_dir()]
-        root_singles = [p.name for p in BASE.glob("*_singola.html") if p.is_file()]
-        lez_dir = BASE / "lezioni"
-        lez_lessons = [p.name for p in lez_dir.glob("*_lesson") if p.is_dir()] if lez_dir.is_dir() else []
-        lez_singles = [p.name for p in lez_dir.glob("*_singola.html") if p.is_file()] if lez_dir.is_dir() else []
-        return self._json({"ok": True, "count": len(uniq), "total_bytes": total,
-                           "items": uniq,
-                           "output": {
-                               "root_lessons": root_lessons,
-                               "root_singles": root_singles,
-                               "lezioni_lessons": lez_lessons,
-                               "lezioni_singles": lez_singles,
-                           },
+        items = cleanup.scan(BASE)
+        total = sum((it["size"] or 0) for it in items)
+        return self._json({"ok": True, "count": len(items), "total_bytes": total,
+                           "items": items,
+                           "output": cleanup.output_summary(BASE),
                            "note": "Solo anteprima: nessun file è stato cancellato."})
 
     def _api_logs_download(self, query):
@@ -1857,7 +1804,7 @@ class PanelHandler(_RangeHandler):
 
     def _history(self):
         try:
-            hist = json.loads(HISTORY_FILE.read_text(encoding="utf-8") or "[]")
+            hist = json.loads(_history_path().read_text(encoding="utf-8") or "[]")
         except Exception:
             hist = []
         return self._json({"history": hist[-20:]})
@@ -2444,6 +2391,28 @@ class PanelHandler(_RangeHandler):
         return self._json({"ok": True, "moved": moved, "errors": errors,
                            "dest": "archivio_lezioni",
                            "note": "Spostati solo export/report/archivi (nessuna lezione/config cancellata)."})
+
+    def _post_cleanup(self, parsed):
+        """Elimina i file temporanei/rigenerabili elencati dall'anteprima.
+
+        L'elenco viene ricalcolato sul server dall'allowlist chiusa di
+        `tools/cleanup.py`: eventuali percorsi inviati dal client sono ignorati,
+        lezioni, config e archivi non vengono mai toccati.
+        """
+        try:
+            data = self._read_json_body()
+        except ValueError as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+        if not data.get("confirm"):
+            return self._json({"ok": False,
+                               "error": "Conferma richiesta: nessun file eliminato."}, 400)
+        from tools import cleanup
+        res = cleanup.delete_items(BASE)
+        return self._json({"ok": True, "deleted": res["deleted"],
+                           "kept": res["kept"], "errors": res["errors"],
+                           "removed_bytes": res["removed_bytes"],
+                           "note": "Eliminati solo file temporanei/rigenerabili: "
+                                   "lezioni, config e archivi non sono stati toccati."})
 
     def _post_refresh_player(self, parsed):
         """Riscrive il player di tutte le lezioni.

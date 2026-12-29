@@ -413,7 +413,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   rimette le aree sicure del notch nei padding del corpo. La configurazione
   in cache si invalida sui nanosecondi e restituisce una copia; una POST con
   JSON che non è un oggetto risponde 400 con un messaggio chiaro.
-  `tests/test_restyling77.py` controlla il layer e queste correzioni.
+  `tests/test_restyling_visual.py` controlla il layer e queste correzioni.
 - **Restyling 78 — Inchiostro, finiture**: anche attività, opzioni,
   flashcard, mappa e controlli del player diventano piatti (filetto d'accento
   a sinistra sulle attività, niente bagliori); tessere e frecce squadrate nel
@@ -421,7 +421,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   tolte le animazioni infinite rimaste (icona della slide, medaglia del
   riepilogo, pulsante di stato del pannello che ridisegnava l'ombra a ogni
   frame). Accessibilità: terra principale (`role="main"`) su pannello e hub e
-  tasto `/` che porta alla ricerca dell'hub. `tests/test_restyling78.py`
+  tasto `/` che porta alla ricerca dell'hub. `tests/test_restyling_visual.py`
   controlla il layer e queste correzioni.
 - **Restyling 79 — Inchiostro sulle ultime superfici**: stessa livrea
   editoriale (titoli con grazie, bottoni piatti d'accento, angoli compatti)
@@ -432,12 +432,12 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   sola e riusati dalla cache; un Range HTTP con cifre enormi non blocca più
   il server; rimossa la guardia morta `pin_classe` dal registro delle rotte.
   Nell'hub il tasto Invio apre la prima lezione visibile. Test:
-  `tests/test_restyling79.py`.
+  `tests/test_restyling_visual.py`.
 - **Restyling 81 — Penna**: rifinitura tipografica su tutto il player:
   selezione d'accento, contorno di focus visibile, numeri tabulari per
   punteggi e contatori, scorrimento fluido che rispetta la preferenza di
   riduzione del movimento. Nessuna animazione nuova (compatibilità iPhone
-  invariata). Test: `tests/test_restyling81.py`.
+  invariata). Test: `tests/test_restyling_visual.py`.
 - **Restyling 82 — Carta**: crenatura tipografica e comandi tattili più
   comodi sul player, bordi rinforzati quando il sistema chiede più contrasto,
   collegamenti leggibili in stampa su player, pannello, hub e report. Review:
@@ -445,29 +445,29 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   simbolici non fanno più uscire dalla cartella servita né finiscono nello
   ZIP. Follow-up: dalla lezione servita via HTTP il menu offre "Pagina
   iniziale" per tornare all'elenco delle lezioni o al pannello. Test:
-  `tests/test_restyling82.py`.
+  `tests/test_restyling_visual.py`.
 - **Restyling 83 — Review**: lo snapshot del pannello e la sua invalidazione
   condividono un lock (niente build doppie né dati vecchi dopo una
   generazione); le whitelist restituiscono copie. Il server locale incluso
   nello ZIP controlla l'header Host e manda CSP e intestazioni di isolamento.
   Follow-up: dalla lezione servita via HTTP il menu ha "Copia link". Test:
-  `tests/test_restyling83.py`.
+  `tests/test_restyling_panel.py`.
 - **Restyling 84 — Review**: cache degli host e dell'IP LAN del pannello sotto
   lock (una sola ricostruzione alla volta); stato del job e log letti sotto
   lock; l'upload riporta i veri flag "sostituito"/"copia"; il foglio CSS
   dell'hub è protetto da un lock e il nome lezione è quotato in modo stretto.
   Anche `avvia_qui.py` dello ZIP rifiuta le POST (405) e non elenca le
   cartelle. Follow-up: "Copia link" avvisa se il link è localhost (vale solo
-  su quel PC). Test: `tests/test_restyling84.py`.
+  su quel PC). Test: `tests/test_restyling_panel.py`.
 - **Restyling 85 — Review**: `UPLOADED` e la cache delle info lezioni del
   pannello sono protetti da lock (una sola scrittura/lettura alla volta);
   `_resolve_source` registra il materiale sotto lock. `logs/panel_errors.log`
   ruota quando supera 1 MB (si tiene la coda). Test:
-  `tests/test_restyling85.py`.
+  `tests/test_restyling_panel.py`.
 - **Restyling 86 — Review**: i globali di `sources.py` (`_OCR_LINGUE`,
   `_WHISPER_MODEL`/`_WHISPER_BACKEND`, `_TRANSCRIBE_PROGRESS`) sono protetti
   da lock: una sola esecuzione di Tesseract alla volta e niente scritture
-  sovrapposte da job paralleli. Test: `tests/test_restyling86.py`.
+  sovrapposte da job paralleli. Test: `tests/test_restyling_api_security.py`.
 - **Follow-up — Note docente per slide**: nel pannello, nell'editor delle
   slide, c'è ora un campo "Note private del docente" (max 2000 caratteri)
   salvato nella lezione (campo `note` in `lesson-data.js`) e non mostrato
@@ -475,7 +475,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
 - **Restyling 87 — Vetro**: nuovo layer su player, pannello, hub e report:
   superfici leggermente traslucide (backdrop-filter), angoli più dolci,
   ombre morbide; nessun token nuovo, nessuna animazione. Test:
-  `tests/test_restyling87.py`.
+  `tests/test_restyling_visual.py`.
 - **Follow-up — Download log filtrato**: il pulsante "Scarica log per
   assistenza" ha ora un selettore (Tutti / Solo errori / Solo recenti)
   che filtra il contenuto dello ZIP scaricato (`/api/logs_download?tipo=...`).
@@ -484,7 +484,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   la pagina intera (la barra di navigazione resta in fondo) e il pulsante
   sceglie il contenitore che scorre davvero, con salto diretto e una rete di
   sicurezza; anche lo swipe a sinistra sull'ultima slide apre il riepilogo.
-  Test: `tests/test_restyling80.py` (prova anche in Chrome mobile).
+  Test: `tests/test_restyling_player.py` (prova anche in Chrome mobile).
 - **Sicurezza del pannello e delle lezioni**: le API sono raggiungibili solo
   da localhost (le vecchie eccezioni per la classifica e per il timer di classe
   non esistono più:
@@ -533,7 +533,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   superfici piene dai raggi generosi, testata e barra di navigazione staccate
   come schede, gerarchia tipografica più ariosa, controlli a pillola; rimossa
   la sfocatura residua del layer 87, nessun token o `color-mix` nuovo,
-  nessuna animazione nuova, stampa azzerata. Test: `tests/test_restyling88.py`.
+  nessuna animazione nuova, stampa azzerata. Test: `tests/test_restyling_visual.py`.
 - **Restyling 88 — Review**: consegna dei job FIFO atomica in `JobManager`
   (la coda non può più essere scavalcata tra la fine di un lavoro e il
   successivo), cache di `load_config` legata anche agli override d'ambiente,
@@ -549,7 +549,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
 - **Restyling 89 — Bottega**: nuovo layer su player, pannello, hub e report:
   atelier editoriale con filetti doppi, ombre nette stampate, angoli compatti
   e controlli squadrati; rimossi i selettori generici morti `.card/.panel/.box`
-  dei layer 87-88 (la sfocatura era già annullata). Test: `tests/test_restyling89.py`.
+  dei layer 87-88 (la sfocatura era già annullata). Test: `tests/test_restyling_visual.py`.
 - **Restyling 89 — Review**: cache LLM protetta da lock e chiavi che includono
   l'accessibilità del profilo; voce negativa in cache gzip per i file che non
   conviene comprimere; `fsync` sul salvataggio impostazioni; errori di rete
@@ -561,7 +561,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   nella riga di ogni lezione.
 - **Restyling 90 — Grafite**: nuovo layer su player, pannello, hub e report:
   scheda tecnica piatta, angoli netti, filetti d'accento, etichette
-  monospaziali maiuscole e nessuna ombra. Test: `tests/test_restyling90.py`.
+  monospaziali maiuscole e nessuna ombra. Test: `tests/test_restyling_visual.py`.
 - **Restyling 90 — Review**: `shared_lesson` scrive con `write_text_atomic`
   (niente `.tmp` fisso condiviso tra schede) e valida i percorsi risolti dentro
   `BASE`; `lesson_admin` usa lo stesso helper atomico per aggiornare
@@ -571,7 +571,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   file singolo); il ripiego di copia è ora un helper condiviso con "Copia link".
 - **Restyling 91 — Velluto**: nuovo layer su player, pannello, hub e report:
   raggi morbidi, gradienti del marchio, ombre diffuse e bordi luminosi.
-  Test: `tests/test_restyling91.py`.
+  Test: `tests/test_restyling_visual.py`.
 - **Restyling 91 — Review**: il salvataggio dei materiali rifiuta cartelle o
   collegamenti con lo stesso nome del file e non segue i symlink nel `chmod`;
   `rigenera_player` scrive lo stamp `stato/.player_update.json` in modo atomico.
@@ -582,11 +582,11 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   volta alla volta in un temporaneo univoco, riattende il figlio dopo il kill
   e chiude lo stderr; la build da testo incollato rilascia il lock se
   `mkstemp` fallisce. Il pannello ora ricorda anche le opzioni avanzate di
-  generazione (forza, file unico, Whisper). Test: `tests/test_restyling92.py`.
+  generazione (forza, file unico, Whisper). Test: `tests/test_restyling_panel.py`.
 - **Giro 93 — Review service worker**: lo SW della lezione ora intercetta e
   mette in cache solo le richieste sotto lo scope della lezione, non più
   qualsiasi GET same-origin (es. `/api/state` del pannello). Test:
-  `tests/test_restyling93.py`.
+  `tests/test_restyling_player.py`.
 - **Giro 94 — Appunti personali e Ascolta slide**: nel menu del player due
   nuove funzioni. "Appunti slide" apre un pannello sotto la slide, salva gli
   appunti sul dispositivo e li include nella progressione esportata/importata;
@@ -594,10 +594,10 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   italiana se disponibile), si ferma al cambio slide e si nasconde se l'API
   non c'è. Review: "HTML singolo" del pannello apre la nuova scheda dentro il
   gesto dell'utente (niente più popup bloccati dopo gli await). Test:
-  `tests/test_restyling94.py`.
+  `tests/test_restyling_player.py`.
 - **Restyling 95 — Progetto**: nuovo layer su player, pannello, hub e report:
   carta millimetrata, bordi netti, etichette monospaziali maiuscole, filetti
-  d'accento e nessuna ombra. Test: `tests/test_restyling95.py`.
+  d'accento e nessuna ombra. Test: `tests/test_restyling_visual.py`.
 - **Giro 95 — Review e follow-up**: `panel._deps()` non duplica più `tools` in
   `sys.path` a ogni chiamata; nel pannello appunti del player c'è "Scarica
   appunti" che esporta tutte le note in un file Markdown ordinato per slide.
@@ -606,11 +606,11 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   da rivedere, appunti da scaricare) con pulsanti diretti. Gli appunti
   salvano subito la nota locale ma rimandano di 350 ms il salvataggio
   dell'intera progressione (meno serializzazioni mentre si digita). Test:
-  `tests/test_restyling96.py`.
+  `tests/test_restyling_player.py`.
 - **Restyling 97 — Rivista**: nuovo layer su player, pannello, hub e report:
   impaginazione editoriale con testata a banda d'accento, titoli serif
   corsivi, goccia sul primo paragrafo, schede con filetto laterale e
-  paginazione a pillola. Test: `tests/test_restyling97.py`.
+  paginazione a pillola. Test: `tests/test_restyling_player.py`.
 - **Giro 97 — Ascolta lezione e review**: nuova voce "Ascolta lezione" che
   legge dalla slide corrente fino alla fine avanzando da sola (salta le slide
   senza testo, si ferma cambiando slide o premendo di nuovo); il download dei
@@ -619,7 +619,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   hub e report: colonna centrata (900/980/1040 px), misura di lettura a 72ch,
   lettere opzione ad alto contrasto, stati disabled e focus espliciti,
   bersagli tactili da 44px su puntatori grossi, righe alternate nel report.
-  Test: `tests/test_restyling98.py`.
+  Test: `tests/test_restyling_visual.py`.
 - **Evoluzioni punto 8**: ricerca full-text nel contenuto delle lezioni dal
   pannello (`GET /api/search`, indice in memoria, accenti ignorati); import ZIP
   con estrazione asset in streaming e controllo anti zip-bomb; icone PWA
@@ -635,7 +635,7 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   dichiarato: cadeva sul font di ripiego); l'estratto della ricerca nel
   contenuto ora si posiziona sul termine trovato anche quando la query è
   senza accenti e il testo no ("citta" trova "città"). Test:
-  `tests/test_restyling99.py`.
+  `tests/test_restyling_player.py`.
 
 ## Diagnostica LLM (pannello)
 

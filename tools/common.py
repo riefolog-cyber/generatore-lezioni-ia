@@ -341,13 +341,31 @@ def migrate_runtime_files(base=None):
                 pass
 
 
-def setup_logging(name="lezioni", max_bytes=2 * 1024 * 1024, backup=3):
-    migrate_runtime_files()
-    logs_dir = BASE / "logs"
+def setup_logging(name="lezioni", max_bytes=2 * 1024 * 1024, backup=3, base=None):
+    """Log su console + <base>/logs/generazione.log.
+
+    `base` permette a test e chiamanti con una radice diversa di scrivere il
+    log nella propria cartella: prima il logger condiviso restava legato alla
+    prima BASE vista e continuava a scrivere nel progetto reale.
+    """
+    root = Path(base) if base is not None else BASE
+    migrate_runtime_files(root)
+    logs_dir = root / "logs"
     logfile = logs_dir / "generazione.log"
     logger = logging.getLogger(name)
-    if logger.handlers:
+    target = os.path.normcase(os.path.abspath(str(logfile)))
+    file_handlers = [h for h in logger.handlers
+                     if isinstance(h, logging.handlers.RotatingFileHandler)]
+    if (logger.handlers and file_handlers
+            and os.path.normcase(os.path.abspath(
+                getattr(file_handlers[0], "baseFilename", ""))) == target):
         return logger
+    if logger.handlers:
+        # radice cambiata (es. test con BASE temporanea): chiudi i vecchi
+        # handler invece di accumularli o di scrivere nel percorso sbagliato
+        for h in list(logger.handlers):
+            h.close()
+            logger.removeHandler(h)
     logs_dir.mkdir(parents=True, exist_ok=True)
     logger.setLevel(logging.INFO)
     logger.propagate = False  # niente record duplicati sul root logger

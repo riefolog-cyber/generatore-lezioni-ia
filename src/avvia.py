@@ -83,7 +83,7 @@ def main():
     # 3. genera le lezioni mancanti (una sola alla volta: blocco anti-concorrenza)
     from new_lesson import sanitize_stem, build_from_source
     from common import setup_logging
-    log = setup_logging()
+    log = setup_logging(base=BASE)
     docs = materiali_cartella()
     failures = 0
     new_ok = 0

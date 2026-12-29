@@ -121,11 +121,21 @@ _LLM_VERIFIED_LOCK = threading.Lock()
 _LLM_VERIFY_TTL = int(CONFIG.get("llm_verify_ttl", 300))
 _LLM_METRICS = {"fallback_refresh": 0, "history": []}
 _LLM_HISTORY_FILE = BASE / "stato" / "llm_probe_history.json"
+_LLM_HISTORY_FILE_DEFAULT = _LLM_HISTORY_FILE
+
+
+def _llm_history_path():
+    """Percorso dello storico probe: segue BASE se non e' stato forzato."""
+    if _LLM_HISTORY_FILE != _LLM_HISTORY_FILE_DEFAULT:
+        return _LLM_HISTORY_FILE
+    return BASE / "stato" / "llm_probe_history.json"
+
 
 def _llm_history_load():
     try:
-        if _LLM_HISTORY_FILE.exists():
-            data = json.loads(_LLM_HISTORY_FILE.read_text(encoding="utf-8"))
+        path = _llm_history_path()
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(data, list):
                 return data[-30:]
     except Exception:
@@ -166,8 +176,9 @@ def _llm_history_add(event):
         if len(text.encode("utf-8")) > max_kb * 1024:
             snap = snap[-max(10, limit // 2):]
             text = json.dumps(snap, ensure_ascii=False, indent=1)
-        _LLM_HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
-        write_text_atomic(_LLM_HISTORY_FILE, text)
+        path = _llm_history_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_text_atomic(path, text)
     except Exception:
         pass
 
@@ -2523,7 +2534,7 @@ def _complete_modules(testo, struct, nmin, profilo):
 
 def _build_impl(source, force=False, bozza=False, no_cache=False,
                 single=False, keep_folder=False, profilo=None, ext=None, display=None):
-    log = setup_logging()
+    log = setup_logging(base=BASE)
     src = str(source or "")
     if display is None:
         display = src if is_url(src) else (Path(src).name if src else "materiale")
@@ -2973,7 +2984,7 @@ def save_state(state):
 
 
 def watch():
-    log = setup_logging()
+    log = setup_logging(base=BASE)
     state = load_state()
     def _c(code, s):
         on = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
@@ -3267,7 +3278,7 @@ def main():
     except Exception:
         pass
     args, _topic, _opt, _flags = _parse_cli(sys.argv[1:])
-    log = setup_logging()
+    log = setup_logging(base=BASE)
 
     def need_file(p, label):
         f = Path(p)

@@ -3,11 +3,25 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE / "src"))
 
 import new_lesson as nl  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _isola_storico_probe(tmp_path, monkeypatch):
+    """Lo storico probe e' un file di stato: ogni test parte da una cartella
+    temporanea e non lascia voci (ne' memoria condivisa) al test successivo."""
+    monkeypatch.setattr(nl, "_LLM_HISTORY_FILE",
+                        tmp_path / "llm_probe_history.json")
+    vecchio = list(nl._LLM_METRICS.get("history", []))
+    nl._LLM_METRICS["history"] = []
+    yield
+    nl._LLM_METRICS["history"] = vecchio
 
 
 def test_resolve_llm_models_skip_probe_env(monkeypatch):
