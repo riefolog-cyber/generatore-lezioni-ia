@@ -13,6 +13,7 @@ def _start_server(monkeypatch, tmp_path):
     with nl._LLM_VERIFIED_LOCK:
         nl._LLM_VERIFIED.update({"at": 1000.0, "models": ["comboact"], "active": "comboact", "error": None})
     panel._RATE.clear()
+    panel._STATE_CACHE.update(at=0.0, data=None)
     panel.PanelHandler._LLM_PROBE_LAST = 0.0
     panel.PanelHandler._LLM_CLEAR_LAST = 0.0
     panel.PanelHandler._DIAG_RAPIDA_CACHE = {}
@@ -414,6 +415,47 @@ def test_diagnostica_rapida_conta_output_root_e_lezioni(monkeypatch, tmp_path):
         assert d["output"]["root_singles"] == 1
         assert d["output"]["lezioni_lessons"] == 1
         assert d["output"]["lezioni_singles"] == 1
+    finally:
+        srv.shutdown()
+
+def test_state_output_root_e_lezioni_counts(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "A_lesson").mkdir()
+        (tmp_path / "A_lesson" / "index.html").write_text("x", encoding="utf-8")
+        (tmp_path / "A_singola.html").write_text("x", encoding="utf-8")
+        (tmp_path / "lezioni" / "B_lesson").mkdir(parents=True)
+        (tmp_path / "lezioni" / "B_lesson" / "index.html").write_text("x", encoding="utf-8")
+        (tmp_path / "lezioni" / "B_singola.html").write_text("x", encoding="utf-8")
+        status, ct, body = _get(base + "/api/state")
+        assert status == 200
+        st = json.loads(body)
+        assert st["output_root"] == 2
+        assert st["output_lezioni"] == 2
+    finally:
+        srv.shutdown()
+
+
+def test_diagnostic_report_include_output(monkeypatch, tmp_path):
+    import subprocess
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "Root_lesson").mkdir()
+        (tmp_path / "Root_lesson" / "index.html").write_text("x", encoding="utf-8")
+        (tmp_path / "lezioni" / "L_lesson").mkdir(parents=True)
+        (tmp_path / "lezioni" / "L_lesson" / "index.html").write_text("x", encoding="utf-8")
+
+        def fake_run(*a, **k):
+            class R: returncode = 0; stdout = "OK"; stderr = ""
+            return R()
+        monkeypatch.setattr(subprocess, "run", fake_run)
+        status, ct, body = _get(base + "/api/diagnostic_report?mode=tech")
+        assert status == 200
+        rep = json.loads(body)
+        assert rep["output"]["root_lessons"] == 1
+        assert rep["output"]["lezioni_lessons"] == 1
+        assert rep["output_root"] == 1
+        assert rep["output_lezioni"] == 1
     finally:
         srv.shutdown()
 

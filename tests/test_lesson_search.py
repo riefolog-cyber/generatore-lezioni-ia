@@ -83,3 +83,16 @@ def test_search_salta_cartella_illeggibile(tmp_path):
         assert any(r["lesson"] == "Ok2_lesson" for r in res["results"])
     finally:
         os.chmod(d, stat.S_IRWXU)
+
+
+def test_search_nome_con_caratteri_url_sensitive_windows_safe(tmp_path):
+    from lesson_search import search_lessons
+    name = "L'arte (modulo 2)_lesson"
+    _mk_lesson(tmp_path / "lezioni", name, "Arte", "pittura rinascimentale italiana")
+    res = search_lessons(tmp_path, "rinascimentale")
+    assert res["results"]
+    url = res["results"][0]["url"]
+    assert url.startswith("/lezioni/")
+    assert url.endswith("/index.html")
+    assert " " not in url
+    assert "'" not in url

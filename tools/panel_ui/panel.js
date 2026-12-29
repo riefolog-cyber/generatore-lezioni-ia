@@ -351,10 +351,15 @@ async function _refreshNow() {
     $('#deps').innerHTML = depChips(s.deps);
     const stL = $('#statLessons'); if (stL) stL.textContent = (s.lessons || []).filter(l => !l.incompleta).length;
     const orw = $('#outputRootWarn');
+    const drw = $('#diagOutputWarn');
+    const nRoot = Number(s.output_root || 0);
     if (orw) {
-      const n = Number(s.output_root || 0);
-      if (n > 0) { orw.hidden = false; orw.textContent = 'Output in root: ' + n; orw.className = 'badge warn'; orw.title = 'Output generati ancora nella root (verranno migrati in lezioni/ al prossimo avvio).'; }
+      if (nRoot > 0) { orw.hidden = false; orw.textContent = 'Output in root: ' + nRoot; orw.className = 'badge warn'; orw.title = 'Output generati ancora nella root (verranno migrati in lezioni/ al prossimo avvio).'; }
       else { orw.hidden = true; orw.textContent = ''; }
+    }
+    if (drw) {
+      if (nRoot > 0) { drw.hidden = false; drw.textContent = 'Output in root: ' + nRoot; drw.className = 'badge warn'; }
+      else { drw.hidden = true; drw.textContent = ''; }
     }
     const stM = $('#statMats'); if (stM) stM.textContent = (s.materials || []).length;
     const stP = $('#statPort'); if (stP) stP.textContent = s.port || '–';
@@ -1018,6 +1023,11 @@ function _renderDiagRapida(d) {
   else lines.push(((d.check_env && d.check_env.exit_code) === 0 ? 'OK' : ('exit=' + (d.check_env && d.check_env.exit_code))));
   if (d.check_env && d.check_env.output_tail) { lines.push(''); lines.push(d.check_env.output_tail); }
   const osum = _outputSummary(d.output || {});
+  const drw = $('#diagOutputWarn');
+  if (drw) {
+    if (osum.rootTotal > 0) { drw.hidden = false; drw.textContent = 'Output in root: ' + osum.rootTotal; drw.className = 'badge warn'; }
+    else { drw.hidden = true; drw.textContent = ''; }
+  }
   lines.push('');
   lines.push('[OUTPUT]');
   lines.push(osum.line);

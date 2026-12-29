@@ -8,10 +8,13 @@ Il confronto è case-insensitive e ignora gli accenti ("citta" trova "città").
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import unicodedata
 from pathlib import Path
+
+_log = logging.getLogger(__name__)
 
 _CACHE: dict = {}
 _CACHE_LOCK = threading.Lock()
@@ -160,6 +163,7 @@ def search_lessons(base, query, limit=20):
         trovate.add(lez.name)
         voce = _costruisci_indice(dati)
         if not voce:
+            _log.debug("lesson_search: skip indice non disponibile: %s", lez.name)
             continue
         try:
             from common import lesson_url
