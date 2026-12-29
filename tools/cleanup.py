@@ -263,21 +263,23 @@ def _prune_trash(base, keep_latest=None):
     batches = [p for p in root.iterdir() if p.is_dir()]
     batches.sort(key=lambda p: p.name, reverse=True)
     now = __import__("time").time()
+    keep = set()
+    for idx, p in enumerate(batches[:keep_batches]):
+        keep.add(p.name)
+    if keep_latest:
+        keep.add(keep_latest)
+    if latest_batch:
+        keep.add(latest_batch)
     for idx, p in enumerate(batches):
         name = p.name
-        if keep_latest and name == keep_latest:
-            continue
-        if name == latest_batch and idx < keep_batches:
-            # mantiene latest entro quota
-            pass
         age_days = None
         try:
             age_days = (now - p.stat().st_mtime) / 86400
         except OSError:
             age_days = None
         too_old = age_days is not None and age_days > keep_days
-        over_count = idx >= keep_batches
-        if (over_count or too_old) and name != latest_batch:
+        over_count = name not in keep and idx >= keep_batches
+        if too_old or over_count:
             _remove_trash_batch(base, name)
     # rivaluta latest
     latest = _read_json(_trash_latest_file(base), {})
@@ -372,13 +374,57 @@ def delete_items(base, only=None):
             "undo_available": trash_info(base) is not None, "only": only}
 
 
-def undo_last_cleanup(base):
-    """Ripristina l'ultimo batch di pulizia dal cestino."""
+def list_trash_batches(base):
     base = Path(base)
-    info = _read_json(_trash_latest_file(base), None)
-    if not isinstance(info, dict) or not info.get("batch"):
-        return {"ok": False, "error": "Nessuna pulizia da annullare."}
-    batch = str(info.get("batch") or "")
+    root = _trash_root(base)
+    out = []
+    if not root.exists():
+        return out
+    for p in sorted(root.iterdir(), reverse=True):
+        if not p.is_dir():
+            continue
+        mf = _read_json(p / "manifest.json", {})
+        items = (mf or {}).get("items") or []
+        out.append({"batch": p.name, "created_at": (mf or {}).get("created_at"),
+                    "count": len(items),
+                    "bytes": sum((it.get("size") or 0) for it in items if isinstance(it, dict)),
+                    "only": (mf or {}).get("only") or ""})
+    return out
+
+
+def empty_trash(base):
+    base = Path(base)
+    root = _trash_root(base)
+    removed = 0
+    errors = []
+    if root.exists():
+        for p in sorted(root.iterdir()):
+            if p.is_dir():
+                try:
+                    _remove_trash_batch(base, p.name)
+                    removed += 1
+                except Exception as e:  # noqa: BLE001
+                    errors.append({"path": p.name, "error": str(e)[:120]})
+        try:
+            latest = _trash_latest_file(base)
+            if latest.exists():
+                latest.unlink()
+        except OSError:
+            pass
+    return {"ok": not errors, "removed_batches": removed, "errors": errors,
+            "undo_available": trash_info(base) is not None}
+
+
+def undo_last_cleanup(base, batch=None):
+    """Ripristina un batch di pulizia dal cestino (default: ultimo)."""
+    base = Path(base)
+    if batch:
+        batch = str(batch)
+    else:
+        info = _read_json(_trash_latest_file(base), None)
+        if not isinstance(info, dict) or not info.get("batch"):
+            return {"ok": False, "error": "Nessuna pulizia da annullare."}
+        batch = str(info.get("batch") or "")
     if "/" in batch or "\\" in batch or ".." in batch:
         return {"ok": False, "error": "Riferimento cestino non valido."}
     batch_dir = _trash_root(base) / batch
@@ -429,11 +475,17 @@ def undo_last_cleanup(base):
                 batch_dir.rmdir()
             except OSError:
                 pass
+        # aggiorna latest al batch piu recente rimasto
+        remaining_batches = list_trash_batches(base)
         latest = _trash_latest_file(base)
-        if latest.exists():
+        if remaining_batches:
+            _write_json(latest, {"batch": remaining_batches[0]["batch"],
+                                 "created_at": remaining_batches[0].get("created_at")})
+        elif latest.exists():
             latest.unlink()
     except OSError:
         pass
     remaining = trash_info(base)
     return {"ok": True, "restored": restored, "errors": errors,
-            "batch": batch, "undo_available": remaining is not None}
+            "batch": batch, "undo_available": remaining is not None,
+            "batches": list_trash_batches(base)}

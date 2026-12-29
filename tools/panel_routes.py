@@ -86,6 +86,7 @@ GET_ROUTES = {
     "/api/diagnostic_report": Route("diagnostic_report", LOCAL, "report diagnostico"),
     "/api/cleanup_preview": Route("cleanup_preview", LOCAL, "anteprima pulizia file temporanei"),
     "/api/archive_preview": Route("archive_preview", LOCAL, "anteprima archiviazione export/report"),
+    "/api/trash_batches": Route("trash_batches", LOCAL, "batch cestino pulizia"),
     "/api/logs_download": Route("logs_download", LOCAL, "scarica i log"),
     "/api/lesson_data": Route("lesson_data", LOCAL, "dati di una slide"),
     "/api/settings": Route("settings", LOCAL, "impostazioni pubbliche"),
@@ -119,7 +120,8 @@ POST_ROUTES = {
     "/api/clear_history": Route("clear_history", LOCAL, "svuota la cronologia", err=None),
     "/api/archive_exports": Route("archive_exports", LOCAL, "archivia export/report", err=None),
     "/api/cleanup": Route("cleanup", LOCAL, "sposta nel cestino file temporanei/rigenerabili", err=None),
-    "/api/cleanup_undo": Route("cleanup_undo", LOCAL, "ripristina ultima pulizia", err=None),
+    "/api/cleanup_undo": Route("cleanup_undo", LOCAL, "ripristina pulizia da cestino", err=None),
+    "/api/trash_empty": Route("trash_empty", LOCAL, "svuota cestino pulizia", err=None),
     "/api/refresh_player": Route("refresh_player", LOCAL, "aggiorna il player", err=None),
 }
 

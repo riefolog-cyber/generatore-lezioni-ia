@@ -1232,6 +1232,12 @@ class PanelHandler(_RangeHandler):
         from tools.lesson_search import search_lessons
         return self._json(search_lessons(BASE, q))
 
+    def _api_trash_batches(self, query):
+        from tools import cleanup
+        batches = cleanup.list_trash_batches(BASE)
+        return self._json({"ok": True, "batches": batches,
+                           "undo_available": cleanup.trash_info(BASE)})
+
     def _api_archive_preview(self, query):
         """Anteprima export/report/archivi spostabili: nessuna modifica."""
         candidates = []
@@ -2421,9 +2427,27 @@ class PanelHandler(_RangeHandler):
         if p.exists():
             candidates.append(p)
         from tools.cleanup import path_safety_error
+        on_conflict = str(data.get("on_conflict") or "skip").strip().lower()
+        if on_conflict not in {"skip", "rename"}:
+            return self._json({"ok": False, "error": "on_conflict non valido (usa skip o rename)."}, 400)
+
+        def _target(name):
+            cand = dest / name
+            if not cand.exists():
+                return cand
+            if on_conflict == "skip":
+                return None
+            stem = cand.stem
+            suf = cand.suffix
+            for i in range(2, 1000):
+                alt = dest / f"{stem} ({i}){suf}"
+                if not alt.exists():
+                    return alt
+            return None
+
         for src in candidates:
-            target = dest / src.name
-            if target.exists():
+            target = _target(src.name)
+            if target is None:
                 errors.append({"path": src.name, "error": "destinazione già esistente"})
                 continue
             try:
@@ -2432,11 +2456,11 @@ class PanelHandler(_RangeHandler):
                     errors.append({"path": src.name, "error": err})
                     continue
                 shutil.move(str(src), str(target))
-                moved.append(src.name)
+                moved.append(target.name)
             except Exception as e:  # noqa: BLE001
                 errors.append({"path": src.name, "error": str(e)[:120]})
         return self._json({"ok": True, "moved": moved, "errors": errors,
-                           "dest": "archivio_lezioni",
+                           "dest": "archivio_lezioni", "on_conflict": on_conflict,
                            "note": "Spostati solo export/report/archivi (nessuna lezione/config cancellata)."})
 
     def _post_cleanup(self, parsed):
@@ -2472,7 +2496,7 @@ class PanelHandler(_RangeHandler):
                                          "lezioni, config e archivi non sono stati toccati.")})
 
     def _post_cleanup_undo(self, parsed):
-        """Ripristina l'ultimo batch di pulizia dal cestino."""
+        """Ripristina un batch di pulizia dal cestino."""
         try:
             data = self._read_json_body()
         except ValueError as e:
@@ -2480,9 +2504,25 @@ class PanelHandler(_RangeHandler):
         if not data.get("confirm"):
             return self._json({"ok": False, "error": "Conferma richiesta: nessun ripristino eseguito."}, 400)
         from tools import cleanup
-        res = cleanup.undo_last_cleanup(BASE)
+        batch = str(data.get("batch") or "").strip() or None
+        res = cleanup.undo_last_cleanup(BASE, batch=batch)
         status = 200 if res.get("ok") else 400
         res.setdefault("undo_available", cleanup.trash_info(BASE) is not None)
+        res.setdefault("batches", cleanup.list_trash_batches(BASE))
+        return self._json(res, status)
+
+    def _post_trash_empty(self, parsed):
+        """Svuota il cestino delle pulizie."""
+        try:
+            data = self._read_json_body()
+        except ValueError as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+        if not data.get("confirm"):
+            return self._json({"ok": False, "error": "Conferma richiesta: cestino non svuotato."}, 400)
+        from tools import cleanup
+        res = cleanup.empty_trash(BASE)
+        status = 200 if res.get("ok") else 400
+        res.setdefault("batches", cleanup.list_trash_batches(BASE))
         return self._json(res, status)
 
     def _post_refresh_player(self, parsed):

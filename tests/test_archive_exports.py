@@ -126,6 +126,26 @@ def test_archive_exports_ignora_symlink(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_archive_exports_rinomina_conflitto(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "Mia_export.zip").write_text("nuovo", encoding="utf-8")
+        dest = tmp_path / "archivio_lezioni"
+        dest.mkdir()
+        (dest / "Mia_export.zip").write_text("vecchio", encoding="utf-8")
+
+        status, data = _post(base + "/api/archive_exports", {"confirm": True, "on_conflict": "rename"})
+        assert status == 200
+        assert data["ok"] is True
+        assert len(data["moved"]) == 1
+        assert data["moved"][0] != "Mia_export.zip"
+        assert (dest / "Mia_export.zip").read_text(encoding="utf-8") == "vecchio"
+        assert (dest / data["moved"][0]).read_text(encoding="utf-8") == "nuovo"
+        assert not (tmp_path / "Mia_export.zip").exists()
+    finally:
+        srv.shutdown()
+
+
 def test_archive_exports_ignora_file_fuori_allowlist(monkeypatch, tmp_path):
     srv, base = _start_server(monkeypatch, tmp_path)
     try:

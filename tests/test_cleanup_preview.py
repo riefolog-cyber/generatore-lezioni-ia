@@ -308,6 +308,35 @@ def test_cleanup_delete_ignora_symlink(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_trash_empty_e_undo_batch_selettivo(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "_tmp_a.txt").write_text("A", encoding="utf-8")
+        status, data = _post(base + "/api/cleanup", {"confirm": True})
+        assert data["ok"] is True
+        (tmp_path / "_tmp_b.txt").write_text("B", encoding="utf-8")
+        status, data = _post(base + "/api/cleanup", {"confirm": True})
+        assert data["ok"] is True
+
+        status, body = _get(base + "/api/trash_batches")
+        info = json.loads(body.decode("utf-8"))
+        assert info["ok"] is True
+        assert len(info["batches"]) >= 1
+        # ripristina selettivo (ultimo/qualsiasi batch valido)
+        batch = info["batches"][0]["batch"]
+        status, data = _post(base + "/api/cleanup_undo", {"confirm": True, "batch": batch})
+        assert status == 200
+        assert data["ok"] is True
+
+        # svuota cestino
+        status, data = _post(base + "/api/trash_empty", {"confirm": True})
+        assert status == 200
+        assert data["ok"] is True
+        assert data["undo_available"] is False
+    finally:
+        srv.shutdown()
+
+
 def test_cleanup_undo_conflitto_non_sovrascrive(monkeypatch, tmp_path):
     srv, base = _start_server(monkeypatch, tmp_path)
     try:

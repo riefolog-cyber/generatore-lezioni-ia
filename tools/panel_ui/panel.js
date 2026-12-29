@@ -176,6 +176,8 @@ async function loadSettings() {
     $('#setPin').value = s.pin_configured ? '••••' : '';
     $('#setPin').placeholder = s.pin_configured ? 'Lascia invariato per non rimuoverlo' : 'Nessun PIN';
     $('#clearPin').checked = false;
+    if ($('#setTrashBatches')) $('#setTrashBatches').value = s.trash_keep_batches ?? 2;
+    if ($('#setTrashDays')) $('#setTrashDays').value = s.trash_keep_days ?? 30;
   } catch (e) { /* conserva i valori già inseriti */ }
 }
 $('#btnSaveSettings').onclick = async () => {
@@ -184,7 +186,9 @@ $('#btnSaveSettings').onclick = async () => {
   try {
     const body = { porta:+$('#setPorta').value, max_upload_mb:+$('#setUpload').value,
       whisper_model:$('#setWhisper').value,
-      lan_ip_fisso:$('#setLanIp').value.trim() };
+      lan_ip_fisso:$('#setLanIp').value.trim(),
+      trash_keep_batches: +($('#setTrashBatches')?.value || 2),
+      trash_keep_days: +($('#setTrashDays')?.value || 30) };
     const pin = $('#setPin').value.trim();
     if ($('#clearPin').checked) body.pin_docente = '';
     else if (pin && pin !== '••••') body.pin_docente = pin;
@@ -1134,11 +1138,34 @@ function _showTrash(info){
   el.hidden = false; el.textContent = parts.join(' ');
 }
 const _btnCleanUndo = $('#btnCleanupUndo');
+const _btnTrashEmpty = $('#btnTrashEmpty');
+const _trashBatchSel = $('#trashBatch');
+async function _refreshTrashBatches() {
+  try {
+    const d = await api('trash_batches');
+    const batches = d.batches || [];
+    if (_trashBatchSel) {
+      _trashBatchSel.innerHTML = '';
+      for (const b of batches) {
+        const o = document.createElement('option');
+        o.value = b.batch || '';
+        o.textContent = (b.batch || '') + ' (' + (b.count||0) + ' file, ' + (b.bytes||0) + ' B)';
+        _trashBatchSel.appendChild(o);
+      }
+      _trashBatchSel.hidden = batches.length === 0;
+    }
+    if (_btnTrashEmpty) _btnTrashEmpty.hidden = batches.length === 0;
+    _showUndo(d.undo_available || (batches[0] || null));
+    return d;
+  } catch (_e) { return null; }
+}
 function _showUndo(info) {
   if (!_btnCleanUndo) return;
   const ok = !!(info && (info.count || info.batch));
   _btnCleanUndo.hidden = !ok;
-  _btnCleanUndo.title = ok ? ('Ripristina l\'ultima pulizia (' + (info.count || 0) + ' elementi)') : 'Nessuna pulizia da annullare';
+  _btnCleanUndo.title = ok ? 'Ripristina il batch selezionato dal cestino' : 'Nessuna pulizia da annullare';
+  if (_btnTrashEmpty && !ok) _btnTrashEmpty.hidden = !(_trashBatchSel && _trashBatchSel.options.length > 0);
+  _showTrash(info || null);
 }
 async function _runCleanup(only) {
   const box = $('#diagnostica');
@@ -1198,23 +1225,44 @@ const _btnCleanCache = $('#btnCleanupCache');
 if (_btnCleanCache) _btnCleanCache.onclick = () => _runCleanup('cache');
 if (_btnCleanUndo) _btnCleanUndo.onclick = async () => {
   const box = $('#diagnostica');
-  if (!await dlgConferma('Ripristinare i file dell\'ultima pulizia dal cestino?', 'Ripristina')) return;
+  const batch = _trashBatchSel && !_trashBatchSel.hidden && _trashBatchSel.value ? _trashBatchSel.value : null;
+  const label = batch ? ('Ripristinare il batch "' + batch + '" dal cestino?') : "Ripristinare l'ultima pulizia dal cestino?";
+  if (!await dlgConferma(label, 'Ripristina')) return;
   _busy(_btnCleanUndo, true);
   try {
-    const r = await pfetch('/api/cleanup_undo', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({confirm:true})});
+    const body = {confirm:true};
+    if (batch) body.batch = batch;
+    const r = await pfetch('/api/cleanup_undo', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
     const d = await r.json();
     if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
     const lines = ['Ripristino completato', 'Ripristinati: ' + ((d.restored || []).length) + ' file'];
     for (const n of (d.restored || [])) lines.push('- ' + n);
     if (d.errors && d.errors.length) { lines.push('', 'Errori:'); for (const e of d.errors) lines.push('- ' + (e.path || '') + ': ' + (e.error || '')); }
     if (box) { box.hidden = false; box.textContent = lines.join('\n'); }
-    _showUndo(d.undo_available || null);
+    await _refreshTrashBatches();
   } catch (e) {
     if (box) { box.hidden = false; box.textContent = 'Ripristino non riuscito: ' + e.message; }
   } finally {
     _busy(_btnCleanUndo, false);
   }
 };
+if (_btnTrashEmpty) _btnTrashEmpty.onclick = async () => {
+  const box = $('#diagnostica');
+  if (!await dlgConferma('Svuotare definitivamente il cestino delle pulizie? I file nel cestino non saranno pi\u00f9 ripristinabili.', 'Svuota cestino')) return;
+  _busy(_btnTrashEmpty, true);
+  try {
+    const r = await pfetch('/api/trash_empty', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({confirm:true})});
+    const d = await r.json();
+    if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
+    if (box) { box.hidden = false; box.textContent = 'Cestino svuotato. Batch rimossi: ' + (d.removed_batches || 0) + '.'; }
+    await _refreshTrashBatches();
+  } catch (e) {
+    if (box) { box.hidden = false; box.textContent = 'Svuotamento cestino non riuscito: ' + e.message; }
+  } finally {
+    _busy(_btnTrashEmpty, false);
+  }
+};
+
 
 const _btnArchive = $('#btnArchiveExports');
 if (_btnArchive) _btnArchive.onclick = async () => {
@@ -1233,13 +1281,18 @@ if (_btnArchive) _btnArchive.onclick = async () => {
     const names = (preview && preview.items ? preview.items.slice(0, 8).map(x => (x.path || '') + (x.conflict ? ' [CONFLITTO]' : '')).filter(Boolean) : []);
     const more = (preview && preview.items && preview.items.length > 8) ? (' (+' + (preview.items.length - 8) + ' altri)') : '';
     const detail = names.length ? ('\n' + names.join(', ') + more) : '';
-    const conflictNote = conflicts ? ('\nAttenzione: ' + conflicts + ' elementi esistono già in archivio_lezioni e verranno saltati.') : '';
+    const conflictNote = conflicts ? ('\nAttenzione: ' + conflicts + ' elementi esistono gi\u00e0 in archivio_lezioni.') : '';
     const msg = n == null
       ? 'Spostare export/report/archivi in archivio_lezioni/? (nessuna lezione o config viene toccata)'
       : 'Spostare ' + n + ' elementi (' + bytes + ' byte) in archivio_lezioni/? (nessuna lezione o config viene toccata)' + conflictNote + detail;
-    if (!await dlgConferma(msg, 'Archivia')) return;
+    let onConflict = 'skip';
+    if (conflicts > 0) {
+      const rename = await dlgConferma('Trovati ' + conflicts + ' conflitti in archivio_lezioni.\nOK = rinomina automaticamente i file in conflitto.\nAnnulla = salta i conflitti (archivia gli altri).', 'Rinomina conflitti');
+      onConflict = rename ? 'rename' : 'skip';
+    }
+    if (!await dlgConferma(msg + (conflicts ? ('\nModalit\u00e0 conflitti: ' + (onConflict === 'rename' ? 'rinomina' : 'salta')) : ''), 'Archivia')) return;
     if (box) { box.hidden = false; box.textContent = 'Archiviazione export in corso\u2026'; }
-    const r = await pfetch('/api/archive_exports', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({confirm:true})});
+    const r = await pfetch('/api/archive_exports', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({confirm:true, on_conflict:onConflict})});
     const d = await r.json();
     if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
     const lines = ['Archiviazione export completata', 'Spostati: ' + (d.moved || []).length, 'Destinazione: ' + (d.dest || 'archivio_lezioni')];

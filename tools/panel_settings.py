@@ -35,6 +35,8 @@ PUBLIC_FIELDS = {
     "llm_audit_max_kb": ("number", 32, 2048, 256),
     "diag_check_timeout": ("number", 5, 60, 20),
     "llm_probe_budget_s": ("number", 10, 120, 45),
+    "trash_keep_batches": ("number", 1, 20, 2),
+    "trash_keep_days": ("number", 1, 365, 30),
 }
 
 
