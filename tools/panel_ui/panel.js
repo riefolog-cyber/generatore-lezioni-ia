@@ -1049,6 +1049,13 @@ function _renderDiagRapida(d) {
   lines.push('[OUTPUT]');
   lines.push(osum.line);
   if (osum.rootTotal > 0) lines.push('ATTENZIONE: output ancora in root (migrazione automatica al prossimo avvio pannello).');
+  if (d.space && d.space.ok) {
+    const sp = d.space;
+    const c = sp.cleanup || {}, t = sp.trash || {}, a = sp.archives || {};
+    lines.push('');
+    lines.push('[SPAZIO]');
+    lines.push('cache/temporanei eliminabili=' + (c.deletable_count||0) + ' (' + (c.deletable_bytes||0) + ' B)  cestino=' + (t.batches||0) + ' batch/' + (t.total_count||0) + ' elem (' + (t.total_bytes||0) + ' B)  export archiviabili=' + (a.count||0) + ' (' + (a.total_bytes||0) + ' B)');
+  }
   lines.push('');
   lines.push('durata=' + (d.duration_ms || 0) + 'ms' + _cacheAgeTxt(d));
   if (box) { box.hidden = false; box.textContent = lines.join('\n'); }
@@ -1084,6 +1091,7 @@ if (_btnCd) _btnCd.onclick = async () => {
   try {
     const d = await api('diagnostica_rapida?skip_check_env=1');
     const osum = _outputSummary(d.output || {});
+    const sp = (d.space && d.space.ok) ? d.space : null;
     const lines = [
       'LLM attivo=' + (d.llm && d.llm.active || '-'),
       'LLM configurato=' + (d.llm && d.llm.configured || '-'),
@@ -1091,6 +1099,7 @@ if (_btnCd) _btnCd.onclick = async () => {
       'Rete ip=' + (d.net && d.net.ip || '-') + ' porta=' + (d.net && d.net.port || '-'),
       'Output root=' + osum.rl + ' lezioni/' + osum.rs + ' singoli (totale ' + osum.rootTotal + '), lezioni/=' + osum.ll + '/' + osum.ls + ' (totale ' + osum.lezioniTotal + ')',
       (osum.rootTotal > 0 ? 'ATTENZIONE=output in root presenti' : 'ATTENZIONE=nessuna'),
+      (sp ? ('Spazio cache/eliminabili=' + ((sp.cleanup||{}).deletable_count||0) + ' (' + ((sp.cleanup||{}).deletable_bytes||0) + 'B) cestino=' + ((sp.trash||{}).batches||0) + 'b/' + ((sp.trash||{}).total_count||0) + 'elem (' + ((sp.trash||{}).total_bytes||0) + 'B) export=' + ((sp.archives||{}).count||0) + ' (' + ((sp.archives||{}).total_bytes||0) + 'B)') : 'Spazio=n/d'),
       'Durata=' + (d.duration_ms || 0) + 'ms' + _cacheAgeTxt(d)
     ];
     const text = lines.join('\n');
@@ -1325,13 +1334,19 @@ if (_btnTrashDetail) _btnTrashDetail.onclick = async () => {
   _busy(_btnTrashDetail, true);
   try {
     const d = await api('trash_detail?batch=' + encodeURIComponent(batch));
-    const lines = ['Dettaglio cestino (solo lettura)', 'Batch: ' + (d.batch||batch), 'Creato: ' + (d.created_at||'-'), 'Elementi: ' + (d.count||0)];
-    for (const it of (d.items||[])) {
+    const items = d.items || [];
+    const conflicts = items.filter(it => it.conflict).length;
+    const missing = items.filter(it => !it.in_trash).length;
+    const lines = ['Dettaglio cestino (solo lettura)', 'Batch: ' + (d.batch||batch), 'Creato: ' + (d.created_at||'-'),
+      'Elementi: ' + (d.count||0) + '  Conflitti: ' + conflicts + '  Mancanti: ' + missing];
+    const show = items.slice(0, 200);
+    for (const it of show) {
       const flags = [];
       if (it.conflict) flags.push('CONFLITTO');
       if (!it.in_trash) flags.push('MANCANTE');
       lines.push('- ' + (it.path||'') + ' (' + (it.size||0) + ' B)' + (flags.length ? ' ['+flags.join(', ')+']' : ''));
     }
+    if (items.length > show.length) lines.push('... (' + (items.length - show.length) + ' altri non mostrati)');
     if (box) { box.hidden=false; box.textContent = lines.join('\n'); }
   } catch (e) {
     if (box) { box.hidden=false; box.textContent = 'Dettaglio cestino non disponibile: ' + e.message; }

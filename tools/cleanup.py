@@ -426,6 +426,23 @@ def _safe_batch_name(batch):
     return batch
 
 
+def _valid_manifest(manifest):
+    if not isinstance(manifest, dict):
+        return False, "Manifest cestino mancante o non valido."
+    schema = manifest.get("schema")
+    if schema is not None and schema not in (1,):
+        return False, "Schema manifest cestino non supportato."
+    items = manifest.get("items")
+    if not isinstance(items, list):
+        return False, "Manifest cestino non valido (items)."
+    for it in items:
+        if not isinstance(it, dict):
+            return False, "Manifest cestino non valido (item)."
+        if not isinstance(it.get("path"), str) or not it.get("path"):
+            return False, "Manifest cestino non valido (path)."
+    return True, "" 
+
+
 def trash_batch_detail(base, batch):
     """Dettaglio read-only di un batch cestino (nessuna modifica)."""
     base = Path(base)
@@ -434,8 +451,9 @@ def trash_batch_detail(base, batch):
         return {"ok": False, "error": "Riferimento cestino non valido."}
     batch_dir = _trash_root(base) / batch
     manifest = _read_json(batch_dir / "manifest.json", None)
-    if not isinstance(manifest, dict):
-        return {"ok": False, "error": "Manifest cestino mancante o non valido."}
+    ok, err = _valid_manifest(manifest)
+    if not ok:
+        return {"ok": False, "error": err}
     items = []
     for it in manifest.get("items") or []:
         if not isinstance(it, dict):
@@ -533,8 +551,9 @@ def undo_last_cleanup(base, batch=None):
         return {"ok": False, "error": "Riferimento cestino non valido."}
     batch_dir = _trash_root(base) / batch
     manifest = _read_json(batch_dir / "manifest.json", None)
-    if not isinstance(manifest, dict):
-        return {"ok": False, "error": "Manifest cestino mancante o non valido."}
+    ok, err = _valid_manifest(manifest)
+    if not ok:
+        return {"ok": False, "error": err}
     restored = []
     errors = []
     for it in manifest.get("items") or []:

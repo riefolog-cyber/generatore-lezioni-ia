@@ -337,6 +337,24 @@ def test_trash_empty_e_undo_batch_selettivo(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_trash_manifest_malformato_rifiutato(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "_tmp_prova.txt").write_text("ciao", encoding="utf-8")
+        status, data = _post(base + "/api/cleanup", {"confirm": True})
+        assert data["ok"] is True
+        trash = tmp_path / "stato" / "_trash"
+        batch = [p for p in trash.iterdir() if p.is_dir()][0]
+        # manifest rotto
+        (batch / "manifest.json").write_text('{"schema":1,"items":[{"path": 123}]}', encoding="utf-8")
+        status, data = _post(base + "/api/cleanup_undo", {"confirm": True, "batch": batch.name})
+        assert status == 400
+        assert data["ok"] is False
+        assert "Manifest" in (data.get("error") or "")
+    finally:
+        srv.shutdown()
+
+
 def test_cleanup_undo_batch_inesistente(monkeypatch, tmp_path):
     srv, base = _start_server(monkeypatch, tmp_path)
     try:

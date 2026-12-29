@@ -427,6 +427,197 @@ window.addEventListener('load', async () => {
     assert (tmp_path / "_tmp_keep.txt").exists()
 
 
+def test_trash_empty_e2e(monkeypatch, tmp_path):
+    eh.browser_or_skip()
+    import panel, panel_ui
+    (tmp_path / "_tmp_trash.txt").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    panel._STATE_CACHE.update(at=0.0, data=None)
+    done = {}
+    script = r'''
+window.addEventListener('load', async () => {
+  try {
+    _click('btnCleanupDelete');
+    for (let i=0;i<30;i++){ if(!document.getElementById('dlgOv').hidden) break; await _wait(100); }
+    _click('dlgOk');
+    await _wait(1500);
+    // apri svuota cestino
+    for (let i=0;i<30;i++){ const b=document.getElementById('btnTrashEmpty'); if(b && !b.hidden) break; await _wait(100); }
+    _click('btnTrashEmpty');
+    for (let i=0;i<30;i++){ if(!document.getElementById('dlgOv').hidden) break; await _wait(100); }
+    const preflight = _text('dlgMsg');
+    _click('dlgOk');
+    await _wait(1500);
+    const txt = _text('diagnostica');
+    await _done({ok: txt.includes('Cestino svuotato'), preflightHasBatch: preflight.toLowerCase().includes('batch'), preflightHasByte: preflight.toLowerCase().includes('byte')});
+  } catch(e) { await _done({error: String(e)}); }
+});
+'''
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
+
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    panel.RUNTIME_PORT = srv.server_port
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        eh.run_chrome(f"http://127.0.0.1:{srv.server_port}/harness.html", timeout_ms=45000)
+    finally:
+        srv.shutdown()
+    assert done.get("error") is None
+    assert done.get("preflightHasBatch") is True
+    assert done.get("preflightHasByte") is True
+    assert done.get("ok") is True
+
+
+def test_archive_conflict_rename_e2e(monkeypatch, tmp_path):
+    eh.browser_or_skip()
+    import panel, panel_ui
+    (tmp_path / "Mia_export.zip").write_text("nuovo", encoding="utf-8")
+    dest = tmp_path / "archivio_lezioni"
+    dest.mkdir()
+    (dest / "Mia_export.zip").write_text("vecchio", encoding="utf-8")
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    panel._STATE_CACHE.update(at=0.0, data=None)
+    done = {}
+    script = r'''
+window.addEventListener('load', async () => {
+  try {
+    _click('btnArchiveExports');
+    for (let i=0;i<30;i++){ if(!document.getElementById('dlgOv').hidden) break; await _wait(100); }
+    // dialog conflitti: OK = rinomina
+    _click('dlgOk');
+    await _wait(800);
+    const txt = _text('diagnostica');
+    await _done({ok: txt.includes('Archiviazione export completata'), txt});
+  } catch(e) { await _done({error: String(e)}); }
+});
+'''
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
+
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    panel.RUNTIME_PORT = srv.server_port
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        eh.run_chrome(f"http://127.0.0.1:{srv.server_port}/harness.html", timeout_ms=45000)
+    finally:
+        srv.shutdown()
+    assert done.get("error") is None
+    assert done.get("ok") is True
+    # vecchio resta, nuovo rinominato
+    assert (dest / "Mia_export.zip").read_text(encoding="utf-8") == "vecchio"
+    moved = [p for p in dest.iterdir() if p.name != "Mia_export.zip"]
+    assert len(moved) == 1
+    assert moved[0].read_text(encoding="utf-8") == "nuovo"
+
+
+def test_archive_conflict_skip_e2e(monkeypatch, tmp_path):
+    eh.browser_or_skip()
+    import panel, panel_ui
+    (tmp_path / "Mia_export.zip").write_text("nuovo", encoding="utf-8")
+    dest = tmp_path / "archivio_lezioni"
+    dest.mkdir()
+    (dest / "Mia_export.zip").write_text("vecchio", encoding="utf-8")
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    panel._STATE_CACHE.update(at=0.0, data=None)
+    done = {}
+    script = r'''
+window.addEventListener('load', async () => {
+  try {
+    _click('btnArchiveExports');
+    for (let i=0;i<30;i++){ if(!document.getElementById('dlgOv').hidden) break; await _wait(100); }
+    // dialog conflitti: Extra = salta conflitti
+    _click('dlgExtra');
+    await _wait(800);
+    const txt = _text('diagnostica');
+    await _done({ok: txt.includes('Archiviazione export completata'), txt});
+  } catch(e) { await _done({error: String(e)}); }
+});
+'''
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
+
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    panel.RUNTIME_PORT = srv.server_port
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        eh.run_chrome(f"http://127.0.0.1:{srv.server_port}/harness.html", timeout_ms=45000)
+    finally:
+        srv.shutdown()
+    assert done.get("error") is None
+    assert done.get("ok") is True
+    # conflitto saltato: vecchio resta, nuovo resta in root
+    assert (dest / "Mia_export.zip").read_text(encoding="utf-8") == "vecchio"
+    assert (tmp_path / "Mia_export.zip").read_text(encoding="utf-8") == "nuovo"
+
+
+def test_archive_conflict_cancel_e2e(monkeypatch, tmp_path):
+    eh.browser_or_skip()
+    import panel, panel_ui
+    (tmp_path / "Mia_export.zip").write_text("nuovo", encoding="utf-8")
+    dest = tmp_path / "archivio_lezioni"
+    dest.mkdir()
+    (dest / "Mia_export.zip").write_text("vecchio", encoding="utf-8")
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    panel._STATE_CACHE.update(at=0.0, data=None)
+    done = {}
+    script = r'''
+window.addEventListener('load', async () => {
+  try {
+    _click('btnArchiveExports');
+    for (let i=0;i<30;i++){ if(!document.getElementById('dlgOv').hidden) break; await _wait(100); }
+    // Annulla
+    _click('dlgNo');
+    await _wait(800);
+    const txt = _text('diagnostica');
+    await _done({cancelled: !txt.includes('Archiviazione export completata'), txt});
+  } catch(e) { await _done({error: String(e)}); }
+});
+'''
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
+
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    panel.RUNTIME_PORT = srv.server_port
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        eh.run_chrome(f"http://127.0.0.1:{srv.server_port}/harness.html", timeout_ms=45000)
+    finally:
+        srv.shutdown()
+    assert done.get("error") is None
+    assert done.get("cancelled") is True
+    assert (tmp_path / "Mia_export.zip").exists()
+    assert (dest / "Mia_export.zip").read_text(encoding="utf-8") == "vecchio"
+
+
 def test_cleanup_delete_cancel_e2e(monkeypatch, tmp_path):
     eh.browser_or_skip()
     import panel, panel_ui
