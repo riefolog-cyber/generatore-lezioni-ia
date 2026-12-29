@@ -57,9 +57,18 @@ def path_safety_error(base, src):
     return None
 
 
-def scan(base):
-    """Restituisce gli elementi rigenerabili/temporanei trovati in `base`."""
+ALLOWED_ONLY = {"cache"}
+
+
+def scan(base, only=None):
+    """Restituisce gli elementi rigenerabili/temporanei trovati in `base`.
+
+    `only="cache"` limita alle sole cache (nessun report/temporaneo/archivio).
+    """
     base = Path(base)
+    only = str(only or "").strip().lower() or None
+    if only and only not in ALLOWED_ONLY:
+        raise ValueError(f"Filtro pulizia non valido: {only}")
     items = []
 
     def add(path, category, note=""):
@@ -102,6 +111,8 @@ def scan(base):
         if it["path"] in seen:
             continue
         seen.add(it["path"])
+        if only == "cache" and it.get("category") != "cache":
+            continue
         uniq.append(it)
     return uniq
 
@@ -140,6 +151,19 @@ def _trash_root(base):
 
 def _trash_latest_file(base):
     return _trash_root(base) / "latest.json"
+
+
+def _trash_policy(base):
+    keep_batches = 2
+    keep_days = 30
+    try:
+        import json
+        cfg = json.loads((Path(base) / "config.json").read_text(encoding="utf-8"))
+        keep_batches = max(1, min(20, int(cfg.get("trash_keep_batches", keep_batches))))
+        keep_days = max(1, min(365, int(cfg.get("trash_keep_days", keep_days))))
+    except Exception:
+        pass
+    return keep_batches, keep_days
 
 
 def _safe_relpath(rel):
@@ -181,12 +205,32 @@ def trash_info(base):
     if not batch_dir.exists() or not isinstance(manifest, dict):
         return None
     items = manifest.get("items") or []
+    total_bytes, batches = _trash_totals(base)
     return {
         "batch": batch,
         "count": len(items),
         "bytes": sum((it.get("size") or 0) for it in items if isinstance(it, dict)),
         "created_at": manifest.get("created_at"),
+        "total_bytes": total_bytes,
+        "batches": batches,
     }
+
+
+def _trash_totals(base):
+    root = _trash_root(Path(base))
+    if not root.exists():
+        return 0, 0
+    total = 0
+    batches = 0
+    for p in root.iterdir():
+        if not p.is_dir():
+            continue
+        batches += 1
+        try:
+            total += sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
+        except OSError:
+            pass
+    return total, batches
 
 
 def _remove_trash_batch(base, batch):
@@ -208,17 +252,64 @@ def _remove_trash_batch(base, batch):
     except OSError:
         return
 
+def _prune_trash(base, keep_latest=None):
+    base = Path(base)
+    keep_batches, keep_days = _trash_policy(base)
+    root = _trash_root(base)
+    if not root.exists():
+        return
+    latest = _read_json(_trash_latest_file(base), {})
+    latest_batch = str((latest or {}).get("batch") or "")
+    batches = [p for p in root.iterdir() if p.is_dir()]
+    batches.sort(key=lambda p: p.name, reverse=True)
+    now = __import__("time").time()
+    for idx, p in enumerate(batches):
+        name = p.name
+        if keep_latest and name == keep_latest:
+            continue
+        if name == latest_batch and idx < keep_batches:
+            # mantiene latest entro quota
+            pass
+        age_days = None
+        try:
+            age_days = (now - p.stat().st_mtime) / 86400
+        except OSError:
+            age_days = None
+        too_old = age_days is not None and age_days > keep_days
+        over_count = idx >= keep_batches
+        if (over_count or too_old) and name != latest_batch:
+            _remove_trash_batch(base, name)
+    # rivaluta latest
+    latest = _read_json(_trash_latest_file(base), {})
+    latest_batch = str((latest or {}).get("batch") or "")
+    if latest_batch and not (_trash_root(base) / latest_batch).exists():
+        remaining = [p for p in _trash_root(base).iterdir() if p.is_dir()] if _trash_root(base).exists() else []
+        remaining.sort(key=lambda p: p.name, reverse=True)
+        if remaining:
+            mf = _read_json(remaining[0] / "manifest.json", {})
+            _write_json(_trash_latest_file(base), {"batch": remaining[0].name,
+                        "created_at": (mf or {}).get("created_at")})
+        else:
+            try:
+                _trash_latest_file(base).unlink()
+            except OSError:
+                pass
 
-def delete_items(base):
+
+
+def delete_items(base, only=None):
     """Sposta nel cestino gli elementi di `scan(base)` tranne gli archivi.
 
     Nessun percorso arriva dal client: si ricalcola l'allowlist sul server.
     I collegamenti simbolici vengono ignorati per non seguire mai un bersaglio
-    esterno alla cartella del progetto. Un solo livello di undo: il batch
-    precedente viene rimosso quando ne viene creato uno nuovo.
+    esterno alla cartella del progetto. Mantiene batch secondo policy
+    (trash_keep_batches/trash_keep_days) e consente undo dell'ultimo.
     """
     import time
     base = Path(base)
+    only = str(only or "").strip().lower() or None
+    if only and only not in ALLOWED_ONLY:
+        raise ValueError(f"Filtro pulizia non valido: {only}")
     deleted = []
     kept = []
     errors = []
@@ -227,15 +318,12 @@ def delete_items(base):
     batch = time.strftime("%Y%m%d-%H%M%S")
     batch_dir = _trash_root(base) / batch
     planned = []
-    for it in scan(base):
+    for it in scan(base, only=only):
         rel = it["path"]
         if it["category"] == "export/archivio":
             kept.append(rel)
             continue
         planned.append(it)
-    prev = _read_json(_trash_latest_file(base), None)
-    if isinstance(prev, dict) and prev.get("batch"):
-        _remove_trash_batch(base, prev.get("batch"))
     for it in planned:
         rel = it["path"]
         src = base / rel
@@ -267,19 +355,21 @@ def delete_items(base):
     trash = None
     if moved_items:
         manifest = {"batch": batch, "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-                    "items": moved_items}
+                    "items": moved_items, "only": only}
         _write_json(batch_dir / "manifest.json", manifest)
         _write_json(_trash_latest_file(base), {"batch": batch, "created_at": manifest["created_at"]})
         trash = {"batch": batch, "count": len(moved_items)}
+        _prune_trash(base, keep_latest=batch)
     else:
-        # nessun elemento spostato: non lasciare cartella vuota
         try:
             if batch_dir.exists() and not any(batch_dir.iterdir()):
                 batch_dir.rmdir()
         except OSError:
             pass
+        _prune_trash(base)
     return {"deleted": deleted, "moved_to_trash": deleted, "kept": kept, "errors": errors,
-            "removed_bytes": removed_bytes, "trash": trash, "undo_available": trash_info(base) is not None}
+            "removed_bytes": removed_bytes, "trash": trash,
+            "undo_available": trash_info(base) is not None, "only": only}
 
 
 def undo_last_cleanup(base):

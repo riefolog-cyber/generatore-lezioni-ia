@@ -308,6 +308,7 @@
       <span id="diagOutputWarn" class="badge warn" hidden></span>
       <button class="mini ghost" id="btnCleanupPreview" type="button" title="Elenca file temporanei/rigenerabili (non sposta/cancella nulla)">🧹 Pulizia (solo elenco)</button>
       <button class="mini ghost" id="btnCleanupDelete" type="button" title="Sposta nel cestino i file temporanei/rigenerabili elencati (chiede conferma, annullabile, non tocca lezioni/config/archivi)">Esegui pulizia</button>
+      <button class="mini ghost" id="btnCleanupCache" type="button" title="Sposta nel cestino solo le cache rigenerabili (pytest/mypy/ruff/pycache/coverage)">Svuota solo cache</button>
       <button class="mini ghost" id="btnCleanupUndo" type="button" title="Ripristina l'ultima pulizia dal cestino" hidden>Annulla ultima pulizia</button>
       <button class="mini ghost" id="btnArchiveExports" type="button" title="Sposta export/report/archivi in archivio_lezioni (chiede conferma)">Archivia export</button>
     </div>
@@ -327,7 +328,8 @@
     <p class="upmsg" id="llmWarn" hidden></p>
     <div id="llmProbeOut" class="probeOut" hidden></div>
     <pre id="llmHistory" hidden></pre>
-    <pre id="diagnostica" hidden></pre>
+    <p class="upmsg" id="trashStatus" aria-live="polite" hidden></p>
+    <pre id="diagnostica" hidden aria-live="polite"></pre>
     <noscript><p class="upmsg err">Per la diagnostica serve JavaScript.
       Con il pannello aperto su questo computer, apri direttamente
       <a href="/api/diagnostica" target="_blank" rel="noopener">/api/diagnostica</a>.</p></noscript>

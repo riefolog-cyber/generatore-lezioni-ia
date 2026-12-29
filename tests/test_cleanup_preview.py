@@ -180,6 +180,7 @@ def test_archive_preview_elenca_candidati(monkeypatch, tmp_path):
         data = json.loads(body.decode("utf-8"))
         assert data["ok"] is True
         assert data["count"] == 2
+        assert data["conflicts"] == 0
         names = {it["path"] for it in data["items"]}
         assert "Mia_export.zip" in names
         assert "report_classe.csv" in names
@@ -187,6 +188,47 @@ def test_archive_preview_elenca_candidati(monkeypatch, tmp_path):
         # nessuno spostamento
         assert (tmp_path / "Mia_export.zip").exists()
         assert (tmp_path / "report_classe.csv").exists()
+    finally:
+        srv.shutdown()
+
+
+def test_archive_preview_segnala_conflitti(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "Mia_export.zip").write_text("nuovo", encoding="utf-8")
+        dest = tmp_path / "archivio_lezioni"
+        dest.mkdir()
+        (dest / "Mia_export.zip").write_text("vecchio", encoding="utf-8")
+        status, body = _get(base + "/api/archive_preview")
+        assert status == 200
+        data = json.loads(body.decode("utf-8"))
+        assert data["conflicts"] == 1
+        item = [it for it in data["items"] if it["path"] == "Mia_export.zip"][0]
+        assert item["conflict"] is True
+        assert "esistente" in item["conflict_reason"]
+    finally:
+        srv.shutdown()
+
+
+def test_cleanup_cache_only_non_tocca_temporanei(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "_tmp_prova.txt").write_text("x", encoding="utf-8")
+        (tmp_path / ".pytest_cache").mkdir()
+        (tmp_path / ".pytest_cache" / "x").write_text("y", encoding="utf-8")
+        status, body = _get(base + "/api/cleanup_preview?only=cache")
+        data = json.loads(body.decode("utf-8"))
+        paths = {it["path"] for it in data["items"]}
+        assert ".pytest_cache" in paths
+        assert "_tmp_prova.txt" not in paths
+
+        status, data = _post(base + "/api/cleanup", {"confirm": True, "only": "cache"})
+        assert status == 200
+        assert data["ok"] is True
+        assert ".pytest_cache" in data["deleted"]
+        assert "_tmp_prova.txt" not in data["deleted"]
+        assert not (tmp_path / ".pytest_cache").exists()
+        assert (tmp_path / "_tmp_prova.txt").exists()
     finally:
         srv.shutdown()
 
@@ -266,6 +308,23 @@ def test_cleanup_delete_ignora_symlink(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_cleanup_undo_conflitto_non_sovrascrive(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "_tmp_prova.txt").write_text("originale", encoding="utf-8")
+        status, data = _post(base + "/api/cleanup", {"confirm": True})
+        assert status == 200 and data["ok"] is True
+        # ricrea file diverso nello stesso percorso
+        (tmp_path / "_tmp_prova.txt").write_text("nuovo", encoding="utf-8")
+        status, data = _post(base + "/api/cleanup_undo", {"confirm": True})
+        assert status == 200
+        assert data["ok"] is True
+        assert any(e["path"] == "_tmp_prova.txt" and "esistente" in e["error"] for e in data["errors"])
+        assert (tmp_path / "_tmp_prova.txt").read_text(encoding="utf-8") == "nuovo"
+    finally:
+        srv.shutdown()
+
+
 def test_cleanup_undo_senza_batch_restituisce_errore(monkeypatch, tmp_path):
     srv, base = _start_server(monkeypatch, tmp_path)
     try:
@@ -293,7 +352,7 @@ def test_cleanup_delete_items_registra_errori_senza_interrompere(monkeypatch, tm
     scansione = cleanup.scan(tmp_path)
     scansione.append({"path": "sparito.txt", "category": "temporaneo",
                       "size": 1, "note": ""})
-    monkeypatch.setattr(cleanup, "scan", lambda base: scansione)
+    monkeypatch.setattr(cleanup, "scan", lambda base, only=None: scansione)
 
     res = cleanup.delete_items(tmp_path)
     assert "_tmp_ok.txt" in res["deleted"]

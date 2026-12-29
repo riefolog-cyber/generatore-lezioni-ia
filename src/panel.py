@@ -1200,15 +1200,20 @@ class PanelHandler(_RangeHandler):
     def _api_cleanup_preview(self, query):
         """Elenca file temporanei/rigenerabili: SOLO anteprima, nessuna cancellazione."""
         from tools import cleanup
-
-        items = cleanup.scan(BASE)
+        only = ((query or {}).get("only") or [""])[0]
+        items = cleanup.scan(BASE, only=only)
         summary = cleanup.summarize(items)
+        note = "Solo anteprima: nessun file è stato spostato. "
+        if only == "cache":
+            note += "Filtro attivo: solo cache."
+        else:
+            note += "Gli archivi sono mostrati ma non vengono toccati da 'Esegui pulizia'."
         return self._json({"ok": True, **summary,
                            "items": items,
                            "output": cleanup.output_summary(BASE),
                            "undo_available": cleanup.trash_info(BASE),
-                           "note": "Solo anteprima: nessun file è stato spostato. "
-                                   "Gli archivi sono mostrati ma non vengono toccati da 'Esegui pulizia'."})
+                           "only": only or "",
+                           "note": note})
 
     def _api_logs_download(self, query):
         tipo = str((query or {}).get("tipo") or "tutto").lower()
@@ -1239,8 +1244,10 @@ class PanelHandler(_RangeHandler):
         p = BASE / "archivio_backup"
         if p.exists():
             candidates.append(p)
+        dest = BASE / "archivio_lezioni"
         items = []
         total = 0
+        conflicts = 0
         for src in candidates:
             try:
                 size = src.stat().st_size if src.is_file() else sum(f.stat().st_size for f in src.rglob("*") if f.is_file())
@@ -1248,8 +1255,15 @@ class PanelHandler(_RangeHandler):
                 size = None
             if size:
                 total += size
-            items.append({"path": src.name, "size": size})
+            target = dest / src.name
+            conflict = target.exists()
+            if conflict:
+                conflicts += 1
+            items.append({"path": src.name, "size": size,
+                          "conflict": conflict,
+                          "conflict_reason": "destinazione già esistente" if conflict else ""})
         return self._json({"ok": True, "count": len(items), "total_bytes": total,
+                           "conflicts": conflicts,
                            "items": items, "dest": "archivio_lezioni",
                            "note": "Solo anteprima: nessun file sarà spostato."})
 
@@ -2441,15 +2455,21 @@ class PanelHandler(_RangeHandler):
             return self._json({"ok": False,
                                "error": "Conferma richiesta: nessun file spostato."}, 400)
         from tools import cleanup
-        res = cleanup.delete_items(BASE)
+        only = str(data.get("only") or "").strip().lower()
+        try:
+            res = cleanup.delete_items(BASE, only=only)
+        except ValueError as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
         return self._json({"ok": True, "deleted": res["deleted"],
                            "moved_to_trash": res.get("moved_to_trash", res["deleted"]),
                            "kept": res["kept"], "errors": res["errors"],
                            "removed_bytes": res["removed_bytes"],
                            "trash": res.get("trash"),
                            "undo_available": res.get("undo_available", False),
-                           "note": "File temporanei/rigenerabili spostati nel cestino (annullabili): "
-                                   "lezioni, config e archivi non sono stati toccati."})
+                           "only": res.get("only") or "",
+                           "note": ("Cache spostate nel cestino (annullabili)." if only == "cache"
+                                    else "File temporanei/rigenerabili spostati nel cestino (annullabili): "
+                                         "lezioni, config e archivi non sono stati toccati.")})
 
     def _post_cleanup_undo(self, parsed):
         """Ripristina l'ultimo batch di pulizia dal cestino."""
