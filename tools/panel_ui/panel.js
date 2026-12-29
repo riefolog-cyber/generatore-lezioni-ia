@@ -1093,6 +1093,7 @@ const _btnClean = $('#btnCleanupPreview');
 if (_btnClean) _btnClean.onclick = async () => {
   const box = $('#diagnostica');
   if (box) { box.hidden = false; box.textContent = 'Analisi file temporanei/rigenerabili…'; }
+  _btnClean.disabled = true;
   try {
     const d = await api('cleanup_preview');
     const lines = ['Pulizia (solo elenco, nessuna cancellazione)'];
@@ -1113,16 +1114,35 @@ if (_btnClean) _btnClean.onclick = async () => {
     if (box) box.textContent = lines.join('\n');
   } catch (e) {
     if (box) box.textContent = 'Anteprima pulizia non riuscita: ' + e.message;
+  } finally {
+    _btnClean.disabled = false;
   }
 };
 
 const _btnCleanDel = $('#btnCleanupDelete');
 if (_btnCleanDel) _btnCleanDel.onclick = async () => {
   const box = $('#diagnostica');
-  if (!await dlgConferma('Eliminare i file temporanei/rigenerabili elencati? Lezioni, config e archivi non vengono toccati.', 'Elimina')) return;
-  if (box) { box.hidden = false; box.textContent = 'Pulizia file temporanei/rigenerabili in corso.'; }
   _btnCleanDel.disabled = true;
   try {
+    let preview = null;
+    try { preview = await api('cleanup_preview'); } catch (_e) { preview = null; }
+    const n = preview ? (preview.deletable_count ?? preview.count ?? 0) : null;
+    const bytes = preview ? (preview.deletable_bytes ?? preview.total_bytes ?? 0) : null;
+    if (n === 0) {
+      if (box) {
+        box.hidden = false;
+        const kept = (preview && preview.kept_count) || 0;
+        box.textContent = kept
+          ? 'Nessun file temporaneo da eliminare. Archivi conservati: ' + kept + ' (usa Archivia export se vuoi spostarli).'
+          : 'Nessun file temporaneo/rigenerabile da eliminare.';
+      }
+      return;
+    }
+    const msg = n == null
+      ? 'Eliminare i file temporanei/rigenerabili elencati? Lezioni, config e archivi non vengono toccati.'
+      : 'Eliminare ' + n + ' file temporanei/rigenerabili (' + bytes + ' byte)? Lezioni, config e archivi non vengono toccati.';
+    if (!await dlgConferma(msg, 'Elimina')) return;
+    if (box) { box.hidden = false; box.textContent = 'Pulizia file temporanei/rigenerabili in corso.'; }
     const r = await pfetch('/api/cleanup', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({confirm:true})});
     const d = await r.json();
     if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
@@ -1131,8 +1151,8 @@ if (_btnCleanDel) _btnCleanDel.onclick = async () => {
     const lines = [deleted.length ? 'Pulizia completata' : 'Nessun file eliminabile trovato',
       'Eliminati: ' + deleted.length + ' (' + (d.removed_bytes || 0) + ' byte)',
       'Archivi conservati: ' + kept.length];
-    for (const n of deleted) lines.push('- ' + n);
-    if (kept.length) { lines.push('', 'Conservati (archivi, non eliminati da qui):'); for (const n of kept) lines.push('- ' + n); }
+    for (const name of deleted) lines.push('- ' + name);
+    if (kept.length) { lines.push('', 'Conservati (archivi, non eliminati da qui):'); for (const name of kept) lines.push('- ' + name); }
     if (d.errors && d.errors.length) { lines.push('', 'Errori:'); for (const e of d.errors) lines.push('- ' + (e.path || '') + ': ' + (e.error || '')); }
     lines.push('', d.note || '');
     if (box) box.textContent = lines.join('\n');
@@ -1148,6 +1168,7 @@ if (_btnArchive) _btnArchive.onclick = async () => {
   const box = $('#diagnostica');
   if (!await dlgConferma('Spostare export/report/archivi in archivio_lezioni/? (nessuna lezione o config viene toccata)', 'Archivia')) return;
   if (box) { box.hidden = false; box.textContent = 'Archiviazione export in corso…'; }
+  _btnArchive.disabled = true;
   try {
     const r = await pfetch('/api/archive_exports', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({confirm:true})});
     const d = await r.json();
@@ -1159,6 +1180,8 @@ if (_btnArchive) _btnArchive.onclick = async () => {
     if (box) box.textContent = lines.join('\n');
   } catch (e) {
     if (box) box.textContent = 'Archiviazione export non riuscita: ' + e.message;
+  } finally {
+    _btnArchive.disabled = false;
   }
 };
 

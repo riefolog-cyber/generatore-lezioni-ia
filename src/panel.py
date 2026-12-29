@@ -2379,19 +2379,16 @@ class PanelHandler(_RangeHandler):
         p = BASE / "archivio_backup"
         if p.exists():
             candidates.append(p)
-        root = BASE.resolve()
+        from tools.cleanup import path_safety_error
         for src in candidates:
             target = dest / src.name
             if target.exists():
                 errors.append({"path": src.name, "error": "destinazione già esistente"})
                 continue
             try:
-                if src.is_symlink():
-                    errors.append({"path": src.name, "error": "collegamento simbolico ignorato"})
-                    continue
-                resolved = src.resolve()
-                if not resolved.is_relative_to(root):
-                    errors.append({"path": src.name, "error": "percorso fuori dalla cartella progetto"})
+                err = path_safety_error(BASE, src)
+                if err:
+                    errors.append({"path": src.name, "error": err})
                     continue
                 shutil.move(str(src), str(target))
                 moved.append(src.name)

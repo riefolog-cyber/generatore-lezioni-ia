@@ -150,6 +150,25 @@ def test_cleanup_ignora_percorsi_inviati_dal_client(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_cleanup_preview_include_pattern_sicuri_comuni(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / ".coverage").write_text("cov", encoding="utf-8")
+        (tmp_path / "htmlcov").mkdir()
+        (tmp_path / "htmlcov" / "index.html").write_text("<h1>cov</h1>", encoding="utf-8")
+        (tmp_path / "pytestdebug.log").write_text("dbg", encoding="utf-8")
+        status, body = _get(base + "/api/cleanup_preview")
+        assert status == 200
+        data = json.loads(body.decode("utf-8"))
+        paths = {it["path"] for it in data["items"]}
+        assert ".coverage" in paths
+        assert "htmlcov" in paths
+        assert "pytestdebug.log" in paths
+        assert data["deletable_count"] >= 3
+    finally:
+        srv.shutdown()
+
+
 def test_cleanup_preview_separa_archivi_da_eliminabili(monkeypatch, tmp_path):
     srv, base = _start_server(monkeypatch, tmp_path)
     try:

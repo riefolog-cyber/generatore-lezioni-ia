@@ -27,12 +27,34 @@ ROOT_NAMES = (
     (".ruff_cache", "cache", "cache lint (rigenerabile)"),
     (".mypy_cache", "cache", "cache type-check (rigenerabile)"),
     ("__pycache__", "cache", "bytecode Python (rigenerabile)"),
+    (".coverage", "cache", "report coverage (rigenerabile)"),
+    ("htmlcov", "cache", "report coverage HTML (rigenerabile)"),
+    ("pytestdebug.log", "temporaneo", "log debug pytest (rigenerabile)"),
     (".cloud-attachments", "temporaneo", "allegati temporanei di sessione"),
     (".freebuff", "temporaneo", "file temporanei di sessione"),
 )
 
 PYCACHE_ROOTS = ("src", "tools", "tests", "config")
 ARCHIVES = ("archivio_lezioni", "archivio_backup")
+
+
+def path_safety_error(base, src):
+    """None se `src` e' un percorso reale sotto `base`, altrimenti messaggio.
+
+    Rifiuta symlink e percorsi risolti fuori dalla cartella progetto.
+    """
+    base = Path(base)
+    src = Path(src)
+    root = base.resolve()
+    if src.is_symlink():
+        return "collegamento simbolico ignorato"
+    try:
+        resolved = src.resolve()
+    except OSError:
+        resolved = src.absolute()
+    if resolved == root or not resolved.is_relative_to(root):
+        return "percorso fuori dalla cartella progetto"
+    return None
 
 
 def scan(base):
@@ -120,7 +142,6 @@ def delete_items(base):
     esterno alla cartella del progetto.
     """
     base = Path(base)
-    root = base.resolve()
     deleted = []
     kept = []
     errors = []
@@ -132,15 +153,14 @@ def delete_items(base):
             continue
         src = base / rel
         try:
-            if src.is_symlink():
-                errors.append({"path": rel, "error": "collegamento simbolico ignorato"})
-                continue
-            if not src.exists():
+            if not src.exists() and not src.is_symlink():
                 # gia' sparito tra scansione e cancellazione: niente da fare
                 continue
-            resolved = src.resolve()
-            if resolved == root or not resolved.is_relative_to(root):
-                errors.append({"path": rel, "error": "percorso fuori dalla cartella progetto"})
+            err = path_safety_error(base, src)
+            if err:
+                errors.append({"path": rel, "error": err})
+                continue
+            if not src.exists():
                 continue
             if src.is_dir():
                 shutil.rmtree(src)

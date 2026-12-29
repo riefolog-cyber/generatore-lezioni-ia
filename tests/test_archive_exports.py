@@ -100,6 +100,32 @@ def test_archive_exports_conflitto_non_sovrascrive(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_archive_exports_ignora_symlink(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        reale = tmp_path / "vero_export.zip"
+        reale.write_text("zip", encoding="utf-8")
+        link = tmp_path / "link_export.zip"
+        try:
+            link.symlink_to(reale)
+        except (OSError, NotImplementedError) as e:
+            import pytest
+            pytest.skip(f"symlink non disponibile: {e}")
+        status, data = _post(base + "/api/archive_exports", {"confirm": True})
+        assert status == 200
+        assert data["ok"] is True
+        assert "link_export.zip" not in data["moved"]
+        assert any(e["path"] == "link_export.zip" and "simbolico" in e["error"]
+                   for e in data["errors"])
+        # il file reale viene archiviato normalmente; il symlink no
+        assert "vero_export.zip" in data["moved"]
+        assert not reale.exists()
+        assert (tmp_path / "archivio_lezioni" / "vero_export.zip").exists()
+        assert link.is_symlink()
+    finally:
+        srv.shutdown()
+
+
 def test_archive_exports_ignora_file_fuori_allowlist(monkeypatch, tmp_path):
     srv, base = _start_server(monkeypatch, tmp_path)
     try:

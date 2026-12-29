@@ -258,7 +258,7 @@ def test_cleanup_delete_confirm_e2e(monkeypatch, tmp_path):
 window.addEventListener('load', async () => {
   try {
     _click('btnCleanupDelete');
-    await _wait(400);
+    for (let i=0;i<30;i++){ if(!document.getElementById('dlgOv').hidden) break; await _wait(100); }
     _click('dlgOk');
     await _wait(1200);
     const txt = _text('diagnostica');
@@ -301,7 +301,7 @@ def test_cleanup_delete_cancel_e2e(monkeypatch, tmp_path):
 window.addEventListener('load', async () => {
   try {
     _click('btnCleanupDelete');
-    await _wait(400);
+    for (let i=0;i<30;i++){ if(!document.getElementById('dlgOv').hidden) break; await _wait(100); }
     _click('dlgNo');
     await _wait(800);
     const txt = _text('diagnostica');
