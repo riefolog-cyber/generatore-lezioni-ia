@@ -317,6 +317,11 @@
       <select id="trashBatch" class="mini ghost" title="Batch cestino da ripristinare" hidden></select>
       <button class="mini ghost" id="btnCleanupUndo" type="button" title="Ripristina il batch selezionato dal cestino" hidden>Annulla pulizia</button>
       <button class="mini ghost" id="btnTrashEmpty" type="button" title="Svuota definitivamente il cestino pulizie" hidden>Svuota cestino</button>
+      <select id="trashDetailFilter" class="mini ghost" title="Filtro dettagli cestino" hidden>
+        <option value="">Tutti</option>
+        <option value="conflicts">Solo conflitti</option>
+        <option value="missing">Solo mancanti</option>
+      </select>
       <button class="mini ghost" id="btnTrashDetail" type="button" title="Mostra dettagli del batch cestino selezionato" hidden>Dettagli cestino</button>
       <button class="mini ghost" id="btnSpaceSummary" type="button" title="Riepilogo spazio recuperabile (cache/cestino/export)">Riepilogo spazio</button>
       <button class="mini ghost" id="btnActionReport" type="button" title="Scarica il report JSON dell'ultima azione" hidden>Scarica report azione</button>

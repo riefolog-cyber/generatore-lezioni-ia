@@ -1177,7 +1177,10 @@ function _showTrash(info){
   if (!info) { el.hidden = true; el.textContent = ''; return; }
   const parts = ['Cestino pulizia: ultimo batch ' + (info.count || 0) + ' elementi (' + (info.bytes || 0) + ' byte).'];
   if (info.total_bytes != null) parts.push('Totale cestino: ' + (info.batches || 0) + ' batch, ' + (info.total_bytes || 0) + ' byte.');
+  const big = (info.total_bytes || 0) > 200 * 1024 * 1024 || (info.batches || 0) > 10;
+  if (big) parts.push('Avviso: cestino grande, puoi usare "Svuota cestino" dopo aver verificato.');
   el.hidden = false; el.textContent = parts.join(' ');
+  el.className = 'upmsg' + (big ? ' warn' : '');
 }
 const _btnCleanUndo = $('#btnCleanupUndo');
 const _btnTrashEmpty = $('#btnTrashEmpty');
@@ -1199,6 +1202,8 @@ async function _refreshTrashBatches() {
     if (_btnTrashEmpty) _btnTrashEmpty.hidden = batches.length === 0;
     const _btnTrashDetail = $('#btnTrashDetail');
     if (_btnTrashDetail) _btnTrashDetail.hidden = batches.length === 0;
+    const _tdf = $('#trashDetailFilter');
+    if (_tdf) _tdf.hidden = batches.length === 0;
     _showUndo(d.undo_available || (batches[0] || null));
     return d;
   } catch (_e) { return null; }
@@ -1211,6 +1216,8 @@ function _showUndo(info) {
   if (_btnTrashEmpty && !ok) _btnTrashEmpty.hidden = !(_trashBatchSel && _trashBatchSel.options.length > 0);
   const _btnTrashDetail = $('#btnTrashDetail');
   if (_btnTrashDetail && !ok) _btnTrashDetail.hidden = !(_trashBatchSel && _trashBatchSel.options.length > 0);
+  const _tdf = $('#trashDetailFilter');
+  if (_tdf && !ok) _tdf.hidden = !(_trashBatchSel && _trashBatchSel.options.length > 0);
   _showTrash(info || null);
 }
 async function _runCleanup(only) {
@@ -1341,7 +1348,8 @@ if (_btnTrashDetail) _btnTrashDetail.onclick = async () => {
   if (!batch) { if (box) { box.hidden=false; box.textContent='Nessun batch cestino selezionato.'; } return; }
   _busy(_btnTrashDetail, true);
   try {
-    const d = await api('trash_detail?batch=' + encodeURIComponent(batch) + '&limit=200');
+    const only = ($('#trashDetailFilter') && $('#trashDetailFilter').value) || '';
+    const d = await api('trash_detail?batch=' + encodeURIComponent(batch) + '&limit=200' + (only ? '&only=' + encodeURIComponent(only) : ''));
     const items = d.items || [];
     const conflicts = items.filter(it => it.conflict).length;
     const missing = items.filter(it => !it.in_trash).length;
@@ -1365,20 +1373,25 @@ if (_btnSpace) _btnSpace.onclick = async () => {
   const box = $('#diagnostica');
   _busy(_btnSpace, true);
   try {
-    const d = await api('space_summary');
-    const c = d.cleanup || {}, t = d.trash || {}, a = d.archives || {};
+    const d = await api('maintenance_status');
+    const sp = d.space || d;
+    const c = sp.cleanup || {}, t = sp.trash || {}, a = sp.archives || {};
+    const undo = (d.trash && d.trash.undo_available) || null;
     const lines = [
-      'Riepilogo spazio (solo lettura)',
+      'Riepilogo manutenzione (solo lettura)',
       'Cache/temporanei eliminabili: ' + (c.deletable_count||0) + ' (' + (c.deletable_bytes||0) + ' byte)',
       'Totale candidati pulizia: ' + (c.count||0) + ' (' + (c.total_bytes||0) + ' byte)',
       'Cestino pulizia: ' + (t.batches||0) + ' batch, ' + (t.total_count||0) + ' elementi (' + (t.total_bytes||0) + ' byte)',
       'Export/report archiviabili: ' + (a.count||0) + ' (' + (a.total_bytes||0) + ' byte)',
+      'Ultimo undo disponibile: ' + (undo ? ((undo.batch||'sì') + ' (' + (undo.count||0) + ' elem)') : 'no'),
       '',
       'Nessun file è stato modificato.'
     ];
     if (box) { box.hidden=false; box.textContent = lines.join('\n'); }
+    if (d.trash && d.trash.undo_available) _showUndo(d.trash.undo_available);
+    _setActionReport('maintenance_status', d);
   } catch (e) {
-    if (box) { box.hidden=false; box.textContent = 'Riepilogo spazio non disponibile: ' + e.message; }
+    if (box) { box.hidden=false; box.textContent = 'Riepilogo manutenzione non disponibile: ' + e.message; }
   } finally { _busy(_btnSpace, false); }
 };
 

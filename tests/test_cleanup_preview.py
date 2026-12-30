@@ -426,6 +426,50 @@ def test_cleanup_undo_symlink_nel_cestino_rifiutato(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_trash_detail_filtri_limit(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "_tmp_a.txt").write_text("A", encoding="utf-8")
+        (tmp_path / "_tmp_b.txt").write_text("B", encoding="utf-8")
+        status, data = _post(base + "/api/cleanup", {"confirm": True})
+        assert data["ok"] is True
+        status, body = _get(base + "/api/trash_batches")
+        batch = json.loads(body.decode("utf-8"))["batches"][0]["batch"]
+
+        # limit
+        status, body = _get(base + f"/api/trash_detail?batch={batch}&limit=1")
+        d = json.loads(body.decode("utf-8"))
+        assert status == 200
+        assert d["ok"] is True
+        assert d["shown"] == 1
+        assert d["truncated"] is True
+
+        # crea conflitto per uno
+        (tmp_path / "_tmp_a.txt").write_text("nuovo", encoding="utf-8")
+        status, body = _get(base + f"/api/trash_detail?batch={batch}&only=conflicts")
+        d = json.loads(body.decode("utf-8"))
+        assert d["ok"] is True
+        assert d["conflicts"] == 1
+        assert all(it["conflict"] for it in d["items"])
+
+        status, body = _get(base + f"/api/trash_detail?batch={batch}&only=missing")
+        d = json.loads(body.decode("utf-8"))
+        assert d["ok"] is True
+        # missing = elementi non più presenti nel cestino; qui nessuno
+        assert all(not it["in_trash"] for it in d["items"])
+
+        # filtro invalido
+        req = urllib.request.Request(base + f"/api/trash_detail?batch={batch}&only=nope")
+        try:
+            urllib.request.urlopen(req, timeout=10)
+            status = 200
+        except urllib.error.HTTPError as e:
+            status = e.code
+        assert status == 400
+    finally:
+        srv.shutdown()
+
+
 def test_trash_detail_batch_invalido(monkeypatch, tmp_path):
     srv, base = _start_server(monkeypatch, tmp_path)
     try:

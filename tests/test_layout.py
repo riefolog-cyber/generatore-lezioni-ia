@@ -49,6 +49,15 @@ def test_nessun_percorso_doppia_cartella():
             assert b not in src, f"{f}: trovato {b}"
 
 
+def test_runtime_dirs_tracciati_con_gitkeep():
+    """Le cartelle runtime devono esistere in checkout pulito (CI)."""
+    for name in ("logs", "stato"):
+        d = BASE / name
+        assert d.is_dir(), f"manca cartella {name}"
+        keep = d / ".gitkeep"
+        assert keep.is_file(), f"manca {name}/.gitkeep (serve per CI/checkout pulito)"
+
+
 def test_log_e_stato_in_sottocartelle():
     """Log e stato runtime stanno in logs/ e stato/, non sparsi nella radice."""
     assert (BASE / "logs").is_dir()
