@@ -145,7 +145,7 @@ def save_config(cfg, base=None):
     root = Path(base) if base else BASE
     p = config_path(root)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_text_atomic(p, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
     return p
 
 
@@ -200,17 +200,17 @@ def load_config():
     cfg["llm_probe_budget_s"] = _clamp_int(cfg.get("llm_probe_budget_s", 45), 45, 10, 120)
     cfg["llm_history_max_kb"] = _clamp_int(cfg.get("llm_history_max_kb", 256), 256, 32, 2048)
     cfg["llm_audit_max_kb"] = _clamp_int(cfg.get("llm_audit_max_kb", 256), 256, 32, 2048)
-    if cfg.get("llm_modo") not in ("due_fasi", "unica"):
-        cfg["llm_modo"] = "due_fasi"
+    modo = str(cfg.get("llm_modo", "due_fasi") or "due_fasi").strip().lower()
+    cfg["llm_modo"] = modo if modo in ("due_fasi", "unica") else "due_fasi"
     nmin = _clamp_int(cfg.get("num_moduli_min", 4), 4, 1, 12)
     nmax = _clamp_int(cfg.get("num_moduli_max", 7), 7, 1, 12)
     if nmin > nmax:
         nmin, nmax = nmax, nmin
     cfg["num_moduli_min"], cfg["num_moduli_max"] = nmin, nmax
-    if cfg.get("theme") not in ("dark", "light"):
-        cfg["theme"] = "dark"
-    if cfg.get("whisper_model") not in ("tiny", "base", "small"):
-        cfg["whisper_model"] = "base"
+    theme = str(cfg.get("theme", "dark") or "dark").strip().lower()
+    cfg["theme"] = theme if theme in ("dark", "light") else "dark"
+    whisper = str(cfg.get("whisper_model", "base") or "base").strip().lower()
+    cfg["whisper_model"] = whisper if whisper in ("tiny", "base", "small") else "base"
     prof = normalize_profilo(cfg)
     cfg["profilo_durata"], cfg["profilo_livello"], cfg["profilo_obiettivo"] = \
         prof["durata"], prof["livello"], prof["obiettivo"]

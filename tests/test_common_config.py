@@ -51,3 +51,10 @@ def test_load_config_clamps_llm_diagnostics_and_accessibilita(monkeypatch, tmp_p
 def test_normalize_profilo_invalid_accessibilita_defaults():
     p = common.normalize_profilo({"profilo_accessibilita": "NOPE"})
     assert p["accessibilita"] == "standard"
+
+def test_save_config_roundtrip(monkeypatch, tmp_path):
+    monkeypatch.setattr(common, "_CFG_CACHE", None)
+    p = common.save_config({"porta": 9000, "theme": "dark"}, base=tmp_path)
+    assert p.exists()
+    data = json.loads(p.read_text(encoding="utf-8"))
+    assert data["porta"] == 9000
