@@ -7,8 +7,10 @@ assets/
 _archify/
 
 # cache ed esecuzione runtime
-logs/
-stato/
+logs/*
+!logs/.gitkeep
+stato/*
+!stato/.gitkeep
 __pycache__/
 .pytest_cache/
 .ruff_cache/
