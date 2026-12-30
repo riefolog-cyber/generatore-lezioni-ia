@@ -57,7 +57,7 @@ def path_safety_error(base, src):
     return None
 
 
-ALLOWED_ONLY = {"cache"}
+ALLOWED_ONLY = {"cache", "temp"}
 
 
 def scan(base, only=None):
@@ -380,6 +380,7 @@ def delete_items(base, only=None):
             pass
         if auto_prune:
             _prune_trash(base)
+    invalidate_space_summary_cache()
     return {"deleted": deleted, "moved_to_trash": deleted, "kept": kept, "errors": errors,
             "removed_bytes": removed_bytes, "trash": trash,
             "undo_available": trash_info(base) is not None, "only": only}
@@ -430,6 +431,7 @@ def empty_trash(base):
                 latest.unlink()
         except OSError:
             pass
+    invalidate_space_summary_cache()
     return {"ok": not errors, "removed_batches": removed, "errors": errors,
             "malformed_batches": malformed,
             "undo_available": trash_info(base) is not None}
@@ -540,6 +542,10 @@ def preview_undo(base, batch=None):
 
 
 _SPACE_CACHE = {"at": 0.0, "key": None, "data": None}
+
+def invalidate_space_summary_cache():
+    _SPACE_CACHE.update(at=0.0, key=None, data=None)
+
 
 def space_summary(base, ttl_s=15):
     """Riepilogo read-only spazio recuperabile/gestibile (nessuna modifica)."""
@@ -671,6 +677,7 @@ def undo_last_cleanup(base, batch=None):
     except OSError:
         pass
     remaining = trash_info(base)
+    invalidate_space_summary_cache()
     return {"ok": True, "restored": restored, "errors": errors,
             "batch": batch, "undo_available": remaining is not None,
             "batches": list_trash_batches(base)}

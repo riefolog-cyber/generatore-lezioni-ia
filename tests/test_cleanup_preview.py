@@ -236,6 +236,29 @@ def test_cleanup_rispetta_trash_auto_prune_false(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_cleanup_temp_only_non_tocca_cache(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "_tmp_prova.txt").write_text("x", encoding="utf-8")
+        (tmp_path / ".pytest_cache").mkdir()
+        (tmp_path / ".pytest_cache" / "x").write_text("y", encoding="utf-8")
+        status, body = _get(base + "/api/cleanup_preview?only=temp")
+        data = json.loads(body.decode("utf-8"))
+        paths = {it["path"] for it in data["items"]}
+        assert "_tmp_prova.txt" in paths
+        assert ".pytest_cache" not in paths
+
+        status, data = _post(base + "/api/cleanup", {"confirm": True, "only": "temp"})
+        assert status == 200
+        assert data["ok"] is True
+        assert "_tmp_prova.txt" in data["deleted"]
+        assert ".pytest_cache" not in data["deleted"]
+        assert not (tmp_path / "_tmp_prova.txt").exists()
+        assert (tmp_path / ".pytest_cache").exists()
+    finally:
+        srv.shutdown()
+
+
 def test_cleanup_cache_only_non_tocca_temporanei(monkeypatch, tmp_path):
     srv, base = _start_server(monkeypatch, tmp_path)
     try:
@@ -517,6 +540,22 @@ def test_trash_detail_e_undo_preview(monkeypatch, tmp_path):
         pvw = json.loads(body.decode("utf-8"))
         assert pvw["ok"] is True
         assert len(pvw["conflicts"]) == 1
+    finally:
+        srv.shutdown()
+
+
+def test_maintenance_status_endpoint(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        (tmp_path / "_tmp_a.txt").write_text("x", encoding="utf-8")
+        status, body = _get(base + "/api/maintenance_status")
+        d = json.loads(body.decode("utf-8"))
+        assert status == 200
+        assert d["ok"] is True
+        assert "space" in d
+        assert "trash" in d
+        assert "archives" in d
+        assert "warning" in d["trash"]
     finally:
         srv.shutdown()
 

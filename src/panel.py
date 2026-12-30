@@ -899,6 +899,21 @@ def redact_sensitive_text(s):
     if host and len(host) > 2:
         s = s.replace(host, "<host>")
     return s
+
+def _maintenance_audit(action, detail):
+    try:
+        import json as _j, datetime as _dt
+        (BASE / "logs").mkdir(exist_ok=True)
+        rec = {"ts": _dt.datetime.now().isoformat(timespec="seconds"), "action": action}
+        if isinstance(detail, dict):
+            for k in ("ok","deleted","restored","removed_batches","moved","errors","batch","only","on_conflict","removed_bytes"):
+                if k in detail:
+                    v = detail[k]
+                    rec[k] = len(v) if isinstance(v, list) else v
+        with (BASE / "logs" / "maintenance_audit.log").open("a", encoding="utf-8") as f:
+            f.write(_j.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
 class PanelHandler(_RangeHandler):
     """Serve: pannello + API (solo localhost) + lezioni (tutti, whitelist)."""
 
@@ -1275,10 +1290,18 @@ class PanelHandler(_RangeHandler):
         ab = BASE / "archivio_backup"
         if ab.exists():
             candidates.append(ab.name)
+        warn_batches = int(CONFIG.get("trash_warn_batches", 10) or 10)
+        warn_mb = int(CONFIG.get("trash_warn_mb", 200) or 200)
+        trash_info = cleanup.trash_info(BASE) or {}
+        total_bytes = int((trash_info.get("total_bytes") or 0))
+        total_batches = int((trash_info.get("batches") or len(batches) or 0))
+        warning = total_bytes > warn_mb * 1024 * 1024 or total_batches > warn_batches
         return self._json({
             "ok": True,
             "space": space,
-            "trash": {"batches": batches, "undo_available": cleanup.trash_info(BASE)},
+            "trash": {"batches": batches, "undo_available": cleanup.trash_info(BASE),
+                      "total_bytes": total_bytes, "total_batches": total_batches,
+                      "warn_batches": warn_batches, "warn_mb": warn_mb, "warning": warning},
             "archives": {"count": len(candidates), "items": candidates},
         })
 
@@ -1560,6 +1583,12 @@ class PanelHandler(_RangeHandler):
             "lezioni_lessons": len([p for p in lez_dir.glob("*_lesson") if p.is_dir()]) if lez_dir.is_dir() else 0,
             "lezioni_singles": len([p for p in lez_dir.glob("*_singola.html") if p.is_file()]) if lez_dir.is_dir() else 0,
         }
+        maintenance = {}
+        try:
+            from tools.cleanup import space_summary
+            maintenance = space_summary(BASE)
+        except Exception as e:  # noqa: BLE001
+            maintenance = {"error": str(e)[:120]}
         report = {
             "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
             "platform": _redact(platform.platform()),
@@ -1569,6 +1598,7 @@ class PanelHandler(_RangeHandler):
             "llm_probe": probe,
             "check_env": check,
             "output": output_summary,
+            "maintenance": maintenance,
             "output_root": output_summary["root_lessons"] + output_summary["root_singles"],
             "output_lezioni": output_summary["lezioni_lessons"] + output_summary["lezioni_singles"],
             "diagnostica_rapida": {k: {"at": v.get("at"), "duration_ms": (v.get("data") or {}).get("duration_ms"), "cached": (v.get("data") or {}).get("cached"), "skip_check_env": (v.get("data") or {}).get("skip_check_env"), "cache_age_s": max(0, int(time.time() - (v.get("at") or 0.0)))} for k, v in diag_cache.items() if isinstance(v, dict)},
@@ -2503,9 +2533,11 @@ class PanelHandler(_RangeHandler):
                 moved.append(target.name)
             except Exception as e:  # noqa: BLE001
                 errors.append({"path": src.name, "error": str(e)[:120]})
-        return self._json({"ok": True, "moved": moved, "errors": errors,
+        payload = {"ok": True, "moved": moved, "errors": errors,
                            "dest": "archivio_lezioni", "on_conflict": on_conflict,
-                           "note": "Spostati solo export/report/archivi (nessuna lezione/config cancellata)."})
+                           "note": "Spostati solo export/report/archivi (nessuna lezione/config cancellata)."}
+        _maintenance_audit('archive_exports', payload)
+        return self._json(payload)
 
     def _post_cleanup(self, parsed):
         """Sposta nel cestino i file temporanei/rigenerabili elencati dall'anteprima.
@@ -2528,7 +2560,7 @@ class PanelHandler(_RangeHandler):
             res = cleanup.delete_items(BASE, only=only)
         except ValueError as e:
             return self._json({"ok": False, "error": str(e)}, 400)
-        return self._json({"ok": True, "deleted": res["deleted"],
+        payload = {"ok": True, "deleted": res["deleted"],
                            "moved_to_trash": res.get("moved_to_trash", res["deleted"]),
                            "kept": res["kept"], "errors": res["errors"],
                            "removed_bytes": res["removed_bytes"],
@@ -2537,7 +2569,9 @@ class PanelHandler(_RangeHandler):
                            "only": res.get("only") or "",
                            "note": ("Cache spostate nel cestino (annullabili)." if only == "cache"
                                     else "File temporanei/rigenerabili spostati nel cestino (annullabili): "
-                                         "lezioni, config e archivi non sono stati toccati.")})
+                                         "lezioni, config e archivi non sono stati toccati.")}
+        _maintenance_audit('cleanup', payload)
+        return self._json(payload)
 
     def _post_cleanup_undo(self, parsed):
         """Ripristina un batch di pulizia dal cestino."""
@@ -2553,6 +2587,7 @@ class PanelHandler(_RangeHandler):
         status = 200 if res.get("ok") else 400
         res.setdefault("undo_available", cleanup.trash_info(BASE) is not None)
         res.setdefault("batches", cleanup.list_trash_batches(BASE))
+        _maintenance_audit('cleanup_undo', res)
         return self._json(res, status)
 
     def _post_trash_empty(self, parsed):
@@ -2567,6 +2602,7 @@ class PanelHandler(_RangeHandler):
         res = cleanup.empty_trash(BASE)
         status = 200 if res.get("ok") else 400
         res.setdefault("batches", cleanup.list_trash_batches(BASE))
+        _maintenance_audit('trash_empty', res)
         return self._json(res, status)
 
     def _post_refresh_player(self, parsed):
