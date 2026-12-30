@@ -274,6 +274,8 @@
       <label>Giorni retention cestino <input id="setTrashDays" type="number" min="1" max="365"></label>
       <label class="mini"><input type="checkbox" id="setTrashAutoPrune" checked> Pulizia automatica cestino (retention)</label>
       <p class="upmsg" id="trashAutoPruneNote" aria-live="polite"></p>
+      <label>Avviso cestino: batch <input id="setTrashWarnBatches" type="number" min="1" max="500"></label>
+      <label>Avviso cestino: MB <input id="setTrashWarnMb" type="number" min="10" max="10240"></label>
     </div>
     <label class="mini chkline">
       <input type="checkbox" id="clearPin"> Rimuovi il PIN docente</label>
@@ -314,6 +316,7 @@
       <button class="mini ghost" id="btnCleanupPreview" type="button" title="Elenca file temporanei/rigenerabili (non sposta/cancella nulla)">Pulizia (solo elenco)</button>
       <button class="mini ghost" id="btnCleanupDelete" type="button" title="Sposta nel cestino i file temporanei/rigenerabili elencati (chiede conferma, annullabile, non tocca lezioni/config/archivi)">Esegui pulizia</button>
       <button class="mini ghost" id="btnCleanupCache" type="button" title="Sposta nel cestino solo le cache rigenerabili (pytest/mypy/ruff/pycache/coverage)">Svuota solo cache</button>
+      <button class="mini ghost" id="btnCleanupTemp" type="button" title="Sposta nel cestino solo i file temporanei (esclude cache)">Svuota solo temporanei</button>
       <select id="trashBatch" class="mini ghost" title="Batch cestino da ripristinare" hidden></select>
       <button class="mini ghost" id="btnCleanupUndo" type="button" title="Ripristina il batch selezionato dal cestino" hidden>Annulla pulizia</button>
       <button class="mini ghost" id="btnTrashEmpty" type="button" title="Svuota definitivamente il cestino pulizie" hidden>Svuota cestino</button>

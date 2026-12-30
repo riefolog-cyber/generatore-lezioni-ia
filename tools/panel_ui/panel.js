@@ -194,6 +194,10 @@ async function loadSettings() {
     }
     const _tapn = $('#trashAutoPruneNote');
     if (_tapn) _tapn.textContent = s.trash_auto_prune ? '' : 'Auto-pulizia cestino disattivata: i batch vecchi restano finché non svuoti il cestino.';
+    if ($('#setTrashWarnBatches')) $('#setTrashWarnBatches').value = s.trash_warn_batches ?? 10;
+    if ($('#setTrashWarnMb')) $('#setTrashWarnMb').value = s.trash_warn_mb ?? 200;
+    window._trashWarnBatches = +(s.trash_warn_batches ?? 10);
+    window._trashWarnMb = +(s.trash_warn_mb ?? 200);
   } catch (e) { /* conserva i valori già inseriti */ }
 }
 $('#btnSaveSettings').onclick = async () => {
@@ -205,7 +209,9 @@ $('#btnSaveSettings').onclick = async () => {
       lan_ip_fisso:$('#setLanIp').value.trim(),
       trash_keep_batches: +($('#setTrashBatches')?.value || 2),
       trash_keep_days: +($('#setTrashDays')?.value || 30),
-      trash_auto_prune: !!$('#setTrashAutoPrune')?.checked };
+      trash_auto_prune: !!$('#setTrashAutoPrune')?.checked,
+      trash_warn_batches: +($('#setTrashWarnBatches')?.value || 10),
+      trash_warn_mb: +($('#setTrashWarnMb')?.value || 200) };
     const pin = $('#setPin').value.trim();
     if ($('#clearPin').checked) body.pin_docente = '';
     else if (pin && pin !== '••••') body.pin_docente = pin;
@@ -1177,7 +1183,9 @@ function _showTrash(info){
   if (!info) { el.hidden = true; el.textContent = ''; return; }
   const parts = ['Cestino pulizia: ultimo batch ' + (info.count || 0) + ' elementi (' + (info.bytes || 0) + ' byte).'];
   if (info.total_bytes != null) parts.push('Totale cestino: ' + (info.batches || 0) + ' batch, ' + (info.total_bytes || 0) + ' byte.');
-  const big = (info.total_bytes || 0) > 200 * 1024 * 1024 || (info.batches || 0) > 10;
+  const warnMb = +(window._trashWarnMb || 200);
+  const warnBatches = +(window._trashWarnBatches || 10);
+  const big = (info.total_bytes || 0) > warnMb * 1024 * 1024 || (info.batches || 0) > warnBatches;
   if (big) parts.push('Avviso: cestino grande, puoi usare "Svuota cestino" dopo aver verificato.');
   el.hidden = false; el.textContent = parts.join(' ');
   el.className = 'upmsg' + (big ? ' warn' : '');
@@ -1222,7 +1230,7 @@ function _showUndo(info) {
 }
 async function _runCleanup(only) {
   const box = $('#diagnostica');
-  const btn = only === 'cache' ? $('#btnCleanupCache') : _btnCleanDel;
+  const btn = only === 'cache' ? $('#btnCleanupCache') : (only === 'temp' ? $('#btnCleanupTemp') : _btnCleanDel);
   _busy(btn, true);
   try {
     const q = only ? ('?only=' + encodeURIComponent(only)) : '';
@@ -1237,13 +1245,15 @@ async function _runCleanup(only) {
         const kept = (preview && preview.kept_count) || 0;
         box.textContent = only === 'cache'
           ? 'Nessuna cache da spostare nel cestino.'
-          : (kept
-            ? 'Nessun file temporaneo da spostare nel cestino. Archivi conservati: ' + kept + ' (usa Archivia export se vuoi spostarli).'
-            : 'Nessun file temporaneo/rigenerabile da spostare nel cestino.');
+          : (only === 'temp'
+            ? 'Nessun file temporaneo (non-cache) da spostare nel cestino.'
+            : (kept
+              ? 'Nessun file temporaneo da spostare nel cestino. Archivi conservati: ' + kept + ' (usa Archivia export se vuoi spostarli).'
+              : 'Nessun file temporaneo/rigenerabile da spostare nel cestino.'));
       }
       return;
     }
-    const what = only === 'cache' ? 'cache rigenerabili' : 'file temporanei/rigenerabili';
+    const what = only === 'cache' ? 'cache rigenerabili' : (only === 'temp' ? 'file temporanei (non cache)' : 'file temporanei/rigenerabili');
     const msg = n == null
       ? 'Spostare nel cestino i ' + what + ' elencati? Lezioni, config e archivi non vengono toccati. Potrai annullare l\'ultima pulizia.'
       : 'Spostare nel cestino ' + n + ' ' + what + ' (' + bytes + ' byte)? Lezioni, config e archivi non vengono toccati. Potrai annullare l\'ultima pulizia.';
@@ -1276,6 +1286,8 @@ const _btnCleanDel = $('#btnCleanupDelete');
 if (_btnCleanDel) _btnCleanDel.onclick = () => _runCleanup('');
 const _btnCleanCache = $('#btnCleanupCache');
 if (_btnCleanCache) _btnCleanCache.onclick = () => _runCleanup('cache');
+const _btnCleanTemp = $('#btnCleanupTemp');
+if (_btnCleanTemp) _btnCleanTemp.onclick = () => _runCleanup('temp');
 if (_btnCleanUndo) _btnCleanUndo.onclick = async () => {
   const box = $('#diagnostica');
   const batch = _trashBatchSel && !_trashBatchSel.hidden && _trashBatchSel.value ? _trashBatchSel.value : null;

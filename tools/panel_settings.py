@@ -38,6 +38,8 @@ PUBLIC_FIELDS = {
     "trash_keep_batches": ("number", 1, 20, 2),
     "trash_keep_days": ("number", 1, 365, 30),
     "trash_auto_prune": ("bool", None, None, True),
+    "trash_warn_batches": ("number", 1, 500, 10),
+    "trash_warn_mb": ("number", 10, 10240, 200),
 }
 
 

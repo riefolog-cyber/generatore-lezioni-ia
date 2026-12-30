@@ -111,7 +111,10 @@ def scan(base, only=None):
         if it["path"] in seen:
             continue
         seen.add(it["path"])
-        if only == "cache" and it.get("category") != "cache":
+        cat = it.get("category")
+        if only == "cache" and cat != "cache":
+            continue
+        if only == "temp" and cat in {"cache", "export/archivio"}:
             continue
         uniq.append(it)
     return uniq
@@ -536,7 +539,23 @@ def preview_undo(base, batch=None):
             "items": detail["items"]}
 
 
-def space_summary(base):
+_SPACE_CACHE = {"at": 0.0, "key": None, "data": None}
+
+def space_summary(base, ttl_s=15):
+    """Riepilogo read-only spazio recuperabile/gestibile (nessuna modifica)."""
+    import time as _t
+    base = Path(base)
+    key = str(base)
+    now = _t.time()
+    c = _SPACE_CACHE
+    if c.get("data") is not None and c.get("key") == key and (now - float(c.get("at") or 0)) < ttl_s:
+        return dict(c["data"])
+    data = _space_summary_uncached(base)
+    _SPACE_CACHE.update(at=now, key=key, data=data)
+    return dict(data)
+
+
+def _space_summary_uncached(base):
     """Riepilogo read-only spazio recuperabile/gestibile (nessuna modifica)."""
     base = Path(base)
     items = scan(base)

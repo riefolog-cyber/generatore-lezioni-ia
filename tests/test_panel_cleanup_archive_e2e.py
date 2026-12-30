@@ -664,6 +664,55 @@ window.addEventListener('load', async () => {
     assert (dest / "Mia_export.zip").read_text(encoding="utf-8") == "vecchio"
 
 
+def test_trash_detail_filter_e2e(monkeypatch, tmp_path):
+    eh.browser_or_skip()
+    import panel, panel_ui
+    from tools.cleanup import delete_items
+    (tmp_path / "_tmp_a.txt").write_text("A", encoding="utf-8")
+    (tmp_path / "_tmp_b.txt").write_text("B", encoding="utf-8")
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    panel._STATE_CACHE.update(at=0.0, data=None)
+    done = {}
+    script = r'''
+window.addEventListener('load', async () => {
+  try {
+    for (let i=0;i<30;i++){ const b=document.getElementById('btnTrashDetail'); if(b && !b.hidden) break; await _wait(100); }
+    // crea conflitto per A (il file B resta solo in cestino)
+    const sel = document.getElementById('trashDetailFilter');
+    if (sel) { sel.value = 'conflicts'; }
+    _click('btnTrashDetail');
+    await _wait(1200);
+    const txt = _text('diagnostica');
+    await _done({hasConflict: txt.includes('CONFLITTO'), hasB: txt.includes('_tmp_b.txt'), txt});
+  } catch(e) { await _done({error: String(e)}); }
+});
+'''
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
+
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    panel.RUNTIME_PORT = srv.server_port
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        delete_items(tmp_path)
+        # ricrea solo A => A in conflitto, B no
+        (tmp_path / "_tmp_a.txt").write_text("A2", encoding="utf-8")
+        eh.run_chrome(f"http://127.0.0.1:{srv.server_port}/harness.html", timeout_ms=45000)
+    finally:
+        srv.shutdown()
+    assert done.get("error") is None
+    assert done.get("hasConflict") is True
+    # con filtro conflicts, B non deve comparire
+    assert done.get("hasB") is False
+
+
 def test_cleanup_delete_cancel_e2e(monkeypatch, tmp_path):
     eh.browser_or_skip()
     import panel, panel_ui
