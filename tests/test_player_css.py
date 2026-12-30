@@ -74,7 +74,17 @@ def lezione():
     (d / "lesson-data.js").write_text(
         "window.LESSON_DATA = " + json.dumps(
             {"titolo": "Prova Regressione", "slides": [
-                {"title": "Apertura", "blocks": [{"h1": "Ciao"}], "narration": "Ciao"}],
+                {"title": "Apertura", "blocks": [
+                    {"h1": "Ciao"},
+                    {"compila": [{
+                        "frase": "Completa: ___",
+                        "risposta": "Risposta corretta con una spiegazione sufficientemente lunga per occupare spazio sullo schermo.",
+                        "aiuto": [
+                            "Alternativa non corretta con testo lungo per verificare che il menu possa scorrere su uno schermo piccolo."
+                            for _ in range(5)
+                        ],
+                    }]},
+                ], "narration": "Ciao"}],
              "profilo": {}}, ensure_ascii=False) + ";\n", encoding="utf-8")
     pt.bust_cache(d)
     yield d
@@ -171,6 +181,80 @@ def test_gzip_davvero_attivo_e_corretto():
     # fuori: questo test gira anche in CI dove il browser non c'e'.
     dup = [n for n in set(nomi) if nomi.count(n) > 1]
     assert not dup, f"intestazioni duplicate nella risposta: {dup}"
+
+
+def test_menu_compila_accessibile_e_completabile_su_viewport_mobile(lezione):
+    """Le opzioni del menu devono restare raggiungibili su schermi bassi."""
+    if not CHROME:
+        _browser_obligatorio()
+    import html
+    import json
+    import start_lesson
+
+    root = Path(tempfile.mkdtemp())
+    shutil.copytree(lezione, root / "l")
+    lesson = root / "l"
+    (lesson / "mobile-probe.js").write_text(r"""
+window.addEventListener('load', () => setTimeout(() => {
+  const out = document.getElementById('r');
+  try {
+    const blank = document.querySelector('.cmpblank');
+    blank.scrollIntoView({block: 'center'});
+    blank.click();
+    const menu = document.querySelector('.cmpmenu');
+    menu.style.animation = 'none';
+    const rect = menu.getBoundingClientRect();
+    const result = {
+      top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right,
+      width: window.innerWidth, height: window.innerHeight,
+      scrollHeight: menu.scrollHeight, clientHeight: menu.clientHeight,
+      options: menu.querySelectorAll('button').length
+    };
+    menu.querySelector('button:last-child').click();
+    result.completed = blank.classList.contains('done');
+    result.selected = blank.textContent;
+    out.textContent = JSON.stringify(result);
+  } catch (e) {
+    out.textContent = 'ERRORE: ' + e.message;
+  }
+}, 250));
+""", encoding="utf-8")
+    index = (lesson / "index.html").read_text(encoding="utf-8")
+    index = index.replace("</body>", '<pre id="r">PENDING</pre>\n'
+                          '<script src="mobile-probe.js"></script>\n</body>')
+    (lesson / "index.html").write_text(index, encoding="utf-8")
+
+    handler = functools.partial(start_lesson._RangeHandler, directory=str(root))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    port = httpd.server_address[1]
+    out_f = tempfile.NamedTemporaryFile(suffix=".html", delete=False)
+    out_f.close()
+    try:
+        with open(out_f.name, "w", encoding="utf-8") as fo:
+            subprocess.run(
+                chrome_args(5000, extra=("--window-size=360,320",)) + [
+                    "--dump-dom", f"http://127.0.0.1:{port}/l/index.html"],
+                stdout=fo, stderr=subprocess.DEVNULL, timeout=60)
+    finally:
+        httpd.shutdown()
+        shutil.rmtree(root, ignore_errors=True)
+
+    try:
+        dom = Path(out_f.name).read_text(encoding="utf-8", errors="replace")
+    finally:
+        Path(out_f.name).unlink(missing_ok=True)
+    match = re.search(r'<pre id="r">(.*?)</pre>', dom, re.S)
+    assert match, "il browser non ha restituito il risultato del test mobile"
+    raw = html.unescape(match.group(1))
+    assert not raw.startswith("ERRORE"), raw
+    result = json.loads(raw)
+    assert result["options"] == 6
+    assert result["top"] >= 0 and result["left"] >= 0, result
+    assert result["bottom"] <= result["height"], result
+    assert result["right"] <= result["width"], result
+    assert result["scrollHeight"] > result["clientHeight"], result
+    assert result["completed"], result
 
 
 def test_la_compressione_non_bypassa_send_head():

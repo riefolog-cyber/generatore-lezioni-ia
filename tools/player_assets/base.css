@@ -468,7 +468,10 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
   position: fixed; z-index: 50; display: none; flex-direction: column; gap: 5px;
   background: var(--card); border: 1px solid var(--line); border-radius: 14px;
   padding: 7px; box-shadow: 0 18px 50px var(--cardsh), 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent);
-  min-width: 200px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  min-width: 200px; max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
 }
 .cmpmenu.open { display: flex; animation: rise .18s both; }
 .cmpmenu button {
