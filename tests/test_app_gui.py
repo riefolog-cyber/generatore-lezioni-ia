@@ -135,7 +135,7 @@ def test_do_open_e_do_export_usa_la_lezione_selezionata(monkeypatch):
     istanza.do_open()
     istanza.do_export()
     assert lanciati[0][1:3] == [str(BASE / "src" / "start_lesson.py"), "Prova_lesson"]
-    assert lanciati[1][1:3] == ["tools/export_zip.py", "Prova_lesson"]
+    assert lanciati[1][1:3] == [str(BASE / "tools" / "export_zip.py"), "Prova_lesson"]
 
 
 def test_run_ignora_un_secondo_comando_mentre_e_busy(monkeypatch):

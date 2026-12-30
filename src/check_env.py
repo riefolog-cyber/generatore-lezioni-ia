@@ -86,10 +86,11 @@ _check_modulo("youtube_transcript_api", "youtube-transcript-api",
 # Motore di trascrizione audio: faster-whisper su x64, whisper.cpp su ARM.
 # Su ARM faster-whisper non e installabile (CTranslate2 non pubblica wheel
 # win_arm64), quindi il progetto ripiega sul binario whisper.cpp.
-_ver_fw = _check_modulo("faster_whisper", "faster-whisper",
-                        "Whisper locale (faster-whisper)")
-if not _ver_fw:
-    from whisper_cpp import CACHE_DIR, MODEL_DIR, find_binary
+_ver_fw = _ver("faster_whisper", "faster-whisper")
+from whisper_cpp import CACHE_DIR, MODEL_DIR, find_binary
+if _ver_fw:
+    avviso(f"Whisper locale (faster-whisper) ({_ver_fw})", True)
+else:
     _bin = find_binary()
     if _bin:
         _modelli = sorted(p.stem.replace("ggml-", "")
@@ -104,7 +105,7 @@ if not _ver_fw:
                "ARM: scarica "
                "whisper-bin-win-cpu-arm64.zip in "
                "%LOCALAPPDATA%\\GeneratoreLezioni\\whisper_cache\\whisper-cpp\\ "
-               "(copia tutta la cartella Release: exe + DLL) — serve per MP3/M4A/WAV")
+               "(copia tutta la cartella Release: exe + DLL) - serve per MP3/M4A/WAV")
 
 cfg = load_config()
 avviso(f"Whisper: modello {cfg.get('whisper_model', 'base')}; cache in {CACHE_DIR}",

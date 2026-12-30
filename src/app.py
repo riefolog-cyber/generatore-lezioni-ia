@@ -20,6 +20,8 @@ from tkinter import Tk, Button, Listbox, Text, Label, END, SINGLE, Checkbutton, 
 from tkinter import filedialog, messagebox
 
 BASE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BASE / "tools"))
+sys.path.insert(0, str(BASE / "src"))
 
 # livrea Inchiostro (giro 79): stessi colori del pannello web, senza ombre
 # ne' angoli tondi; i bottoni sono piatti e "Genera" e' quello d'accento.
@@ -52,7 +54,15 @@ def docx_files():
 
 
 def lesson_dirs():
-    return sorted(p.name for p in BASE.glob("*_lesson") if p.is_dir() and (p / "index.html").exists())
+    roots = [BASE, BASE / "lezioni"]
+    names = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for p in root.glob("*_lesson"):
+            if p.is_dir() and (p / "index.html").exists():
+                names.add(p.name)
+    return sorted(names)
 
 
 class App:
@@ -258,7 +268,7 @@ class App:
         if not l:
             messagebox.showinfo("Esporta", "Seleziona prima una lezione.")
             return
-        self.run([sys.executable, "tools/export_zip.py", l])
+        self.run([sys.executable, str(BASE / "tools" / "export_zip.py"), l])
 
     def do_refresh(self):
         self.refresh()

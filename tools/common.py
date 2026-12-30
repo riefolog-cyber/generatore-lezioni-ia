@@ -79,6 +79,12 @@ DEFAULT_CONFIG = {
     # utile con router senza internet, dove l'auto-rilevamento fallisce.
     # Vuoto = rilevamento automatico.
     "lan_ip_fisso": "",
+    # diagnostica LLM (usati da pannello/new_lesson; qui i default canonici)
+    "llm_verify_ttl": 300,
+    "llm_probe_timeout": 12,
+    "llm_probe_budget_s": 45,
+    "llm_history_max_kb": 256,
+    "llm_audit_max_kb": 256,
 }
 
 PROFILO_DURATE = ("breve", "standard", "approfondita")
@@ -185,6 +191,17 @@ def load_config():
         cfg.get("max_upload_mb", 100), 100, 1, 200)
     cfg["llm_contesto_caratteri"] = _clamp_int(
         cfg.get("llm_contesto_caratteri", 18000), 18000, 2000, 60000)
+    cfg["llm_max_tokens"] = _clamp_int(cfg.get("llm_max_tokens", 8000), 8000, 256, 64000)
+    cfg["llm_timeout"] = _clamp_int(cfg.get("llm_timeout", 120), 120, 10, 600)
+    cfg["llm_deadline"] = _clamp_int(cfg.get("llm_deadline", 240), 240, 30, 1800)
+    cfg["llm_parallel"] = _clamp_int(cfg.get("llm_parallel", 4), 4, 1, 16)
+    cfg["llm_verify_ttl"] = _clamp_int(cfg.get("llm_verify_ttl", 300), 300, 30, 3600)
+    cfg["llm_probe_timeout"] = _clamp_int(cfg.get("llm_probe_timeout", 12), 12, 3, 30)
+    cfg["llm_probe_budget_s"] = _clamp_int(cfg.get("llm_probe_budget_s", 45), 45, 10, 120)
+    cfg["llm_history_max_kb"] = _clamp_int(cfg.get("llm_history_max_kb", 256), 256, 32, 2048)
+    cfg["llm_audit_max_kb"] = _clamp_int(cfg.get("llm_audit_max_kb", 256), 256, 32, 2048)
+    if cfg.get("llm_modo") not in ("due_fasi", "unica"):
+        cfg["llm_modo"] = "due_fasi"
     nmin = _clamp_int(cfg.get("num_moduli_min", 4), 4, 1, 12)
     nmax = _clamp_int(cfg.get("num_moduli_max", 7), 7, 1, 12)
     if nmin > nmax:
@@ -197,6 +214,7 @@ def load_config():
     prof = normalize_profilo(cfg)
     cfg["profilo_durata"], cfg["profilo_livello"], cfg["profilo_obiettivo"] = \
         prof["durata"], prof["livello"], prof["obiettivo"]
+    cfg["profilo_accessibilita"] = prof["accessibilita"]
     _CFG_CACHE = (cfg, mtime, str(p), env_key)
     return dict(cfg)
 
@@ -233,7 +251,7 @@ def avvisi_avvio(base=None):
         out.append(
             "Ambiente .venv mancante: avvia con AVVIA.bat (lo crea) oppure crea "
             ".venv e installa config/requirements.txt.")
-    if not (base / "config.json").exists() and not (base / "config" / "config.json").exists():
+    if not config_path(base).exists():
         out.append(
             "config.json non trovato: verranno usati i valori predefiniti. "
             "Percorsi supportati: config.json (root) oppure config/config.json.")

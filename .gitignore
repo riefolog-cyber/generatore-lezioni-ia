@@ -36,6 +36,15 @@ _incollato_*.txt
 # preferenze locali dell'editor
 .vscode/
 
+# artefatti Python/OS comuni
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+Thumbs.db
+.DS_Store
+
 # lezioni generate (rigenerabili dal codice) e materiali di partenza
 *_lesson/
 *.docx
