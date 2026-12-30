@@ -90,6 +90,7 @@ GET_ROUTES = {
     "/api/trash_detail": Route("trash_detail", LOCAL, "dettaglio batch cestino"),
     "/api/trash_undo_preview": Route("trash_undo_preview", LOCAL, "preflight ripristino cestino"),
     "/api/space_summary": Route("space_summary", LOCAL, "riepilogo spazio recuperabile"),
+    "/api/maintenance_status": Route("maintenance_status", LOCAL, "stato manutenzione unificato"),
     "/api/logs_download": Route("logs_download", LOCAL, "scarica i log"),
     "/api/lesson_data": Route("lesson_data", LOCAL, "dati di una slide"),
     "/api/settings": Route("settings", LOCAL, "impostazioni pubbliche"),

@@ -185,7 +185,15 @@ async function loadSettings() {
     $('#clearPin').checked = false;
     if ($('#setTrashBatches')) $('#setTrashBatches').value = s.trash_keep_batches ?? 2;
     if ($('#setTrashDays')) $('#setTrashDays').value = s.trash_keep_days ?? 30;
-    if ($('#setTrashAutoPrune')) $('#setTrashAutoPrune').checked = !!s.trash_auto_prune;
+    if ($('#setTrashAutoPrune')) {
+      $('#setTrashAutoPrune').checked = !!s.trash_auto_prune;
+      $('#setTrashAutoPrune').onchange = () => {
+        const n = $('#trashAutoPruneNote');
+        if (n) n.textContent = $('#setTrashAutoPrune').checked ? '' : 'Auto-pulizia cestino disattivata: i batch vecchi restano finché non svuoti il cestino.';
+      };
+    }
+    const _tapn = $('#trashAutoPruneNote');
+    if (_tapn) _tapn.textContent = s.trash_auto_prune ? '' : 'Auto-pulizia cestino disattivata: i batch vecchi restano finché non svuoti il cestino.';
   } catch (e) { /* conserva i valori già inseriti */ }
 }
 $('#btnSaveSettings').onclick = async () => {
@@ -1333,7 +1341,7 @@ if (_btnTrashDetail) _btnTrashDetail.onclick = async () => {
   if (!batch) { if (box) { box.hidden=false; box.textContent='Nessun batch cestino selezionato.'; } return; }
   _busy(_btnTrashDetail, true);
   try {
-    const d = await api('trash_detail?batch=' + encodeURIComponent(batch));
+    const d = await api('trash_detail?batch=' + encodeURIComponent(batch) + '&limit=200');
     const items = d.items || [];
     const conflicts = items.filter(it => it.conflict).length;
     const missing = items.filter(it => !it.in_trash).length;

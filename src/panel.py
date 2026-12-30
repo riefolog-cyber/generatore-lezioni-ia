@@ -1246,7 +1246,9 @@ class PanelHandler(_RangeHandler):
     def _api_trash_detail(self, query):
         from tools import cleanup
         batch = (query.get("batch") or [""])[0]
-        res = cleanup.trash_batch_detail(BASE, batch)
+        limit = (query.get("limit") or [""])[0]
+        only = (query.get("only") or [""])[0]
+        res = cleanup.trash_batch_detail(BASE, batch, limit=limit or None, only=only or None)
         return self._json(res, 200 if res.get("ok") else 400)
 
     def _api_trash_undo_preview(self, query):
@@ -1258,6 +1260,27 @@ class PanelHandler(_RangeHandler):
     def _api_space_summary(self, query):
         from tools import cleanup
         return self._json(cleanup.space_summary(BASE))
+
+    def _api_maintenance_status(self, query):
+        from tools import cleanup
+        space = cleanup.space_summary(BASE)
+        batches = cleanup.list_trash_batches(BASE)
+        candidates = []
+        for p in sorted(BASE.glob("*_export.zip")):
+            candidates.append(p.name)
+        for name in ("report_classe.csv", "report_classe.html"):
+            pp = BASE / name
+            if pp.exists():
+                candidates.append(pp.name)
+        ab = BASE / "archivio_backup"
+        if ab.exists():
+            candidates.append(ab.name)
+        return self._json({
+            "ok": True,
+            "space": space,
+            "trash": {"batches": batches, "undo_available": cleanup.trash_info(BASE)},
+            "archives": {"count": len(candidates), "items": candidates},
+        })
 
     def _api_archive_preview(self, query):
         """Anteprima export/report/archivi spostabili: nessuna modifica."""

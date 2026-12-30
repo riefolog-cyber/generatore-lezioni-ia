@@ -210,6 +210,32 @@ def test_archive_preview_segnala_conflitti(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_cleanup_rispetta_trash_auto_prune_false(monkeypatch, tmp_path):
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        # disabilita auto-prune
+        cfg = {"trash_auto_prune": False, "trash_keep_batches": 1, "trash_keep_days": 30}
+        (tmp_path / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+
+        from tools import cleanup
+        (tmp_path / "_tmp_a.txt").write_text("A", encoding="utf-8")
+        cleanup.delete_items(tmp_path)
+        # secondo batch con nome diverso
+        (tmp_path / "_tmp_b.txt").write_text("B", encoding="utf-8")
+        # forza nome batch diverso patchando time.strftime
+        real = __import__('time').strftime
+        monkeypatch.setattr(__import__('time'), 'strftime', lambda fmt, *a: '20990101-000000' if 'H' in fmt else real(fmt, *a))
+        cleanup.delete_items(tmp_path)
+
+        status, body = _get(base + "/api/trash_batches")
+        info = json.loads(body.decode("utf-8"))
+        assert info["ok"] is True
+        # con auto_prune false deve mantenere entrambi i batch (oltre keep_batches)
+        assert len(info["batches"]) >= 2
+    finally:
+        srv.shutdown()
+
+
 def test_cleanup_cache_only_non_tocca_temporanei(monkeypatch, tmp_path):
     srv, base = _start_server(monkeypatch, tmp_path)
     try:

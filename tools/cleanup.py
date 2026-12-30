@@ -408,9 +408,14 @@ def empty_trash(base):
     root = _trash_root(base)
     removed = 0
     errors = []
+    malformed = []
     if root.exists():
         for p in sorted(root.iterdir()):
             if p.is_dir():
+                mf = _read_json(p / "manifest.json", None)
+                ok_m, _err = _valid_manifest(mf)
+                if not ok_m:
+                    malformed.append(p.name)
                 try:
                     _remove_trash_batch(base, p.name)
                     removed += 1
@@ -423,6 +428,7 @@ def empty_trash(base):
         except OSError:
             pass
     return {"ok": not errors, "removed_batches": removed, "errors": errors,
+            "malformed_batches": malformed,
             "undo_available": trash_info(base) is not None}
 
 
@@ -453,7 +459,7 @@ def _valid_manifest(manifest):
     return True, "" 
 
 
-def trash_batch_detail(base, batch):
+def trash_batch_detail(base, batch, limit=None, only=None):
     """Dettaglio read-only di un batch cestino (nessuna modifica)."""
     base = Path(base)
     batch = _safe_batch_name(batch)
@@ -464,7 +470,16 @@ def trash_batch_detail(base, batch):
     ok, err = _valid_manifest(manifest)
     if not ok:
         return {"ok": False, "error": err}
+    only = str(only or "").strip().lower()
+    if only and only not in {"conflicts", "missing"}:
+        return {"ok": False, "error": "Filtro dettaglio cestino non valido."}
+    try:
+        limit_n = max(1, min(1000, int(limit))) if limit is not None and str(limit) != "" else None
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Limite dettaglio cestino non valido."}
     items = []
+    conflicts = 0
+    missing = 0
     for it in manifest.get("items") or []:
         if not isinstance(it, dict):
             continue
@@ -476,10 +491,23 @@ def trash_batch_detail(base, batch):
         dst = base / rel
         entry["in_trash"] = src.exists() and not src.is_symlink()
         entry["conflict"] = dst.exists() or dst.is_symlink()
+        if entry["conflict"]:
+            conflicts += 1
+        if not entry["in_trash"]:
+            missing += 1
+        if only == "conflicts" and not entry["conflict"]:
+            continue
+        if only == "missing" and entry["in_trash"]:
+            continue
         items.append(entry)
+    total = len(items)
+    if limit_n is not None:
+        items = items[:limit_n]
     return {"ok": True, "batch": batch, "created_at": manifest.get("created_at"),
-            "only": manifest.get("only") or "", "count": len(items), "items": items,
-            "schema": manifest.get("schema")}
+            "only": manifest.get("only") or "", "count": total, "items": items,
+            "shown": len(items), "truncated": total > len(items),
+            "conflicts": conflicts, "missing": missing,
+            "schema": manifest.get("schema"), "filter": only}
 
 
 def preview_undo(base, batch=None):

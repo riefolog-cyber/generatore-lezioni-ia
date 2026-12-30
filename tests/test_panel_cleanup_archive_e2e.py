@@ -427,6 +427,52 @@ window.addEventListener('load', async () => {
     assert (tmp_path / "_tmp_keep.txt").exists()
 
 
+def test_cleanup_undo_preflight_conflict_e2e(monkeypatch, tmp_path):
+    eh.browser_or_skip()
+    import panel, panel_ui
+    (tmp_path / "_tmp_conf.txt").write_text("originale", encoding="utf-8")
+    monkeypatch.setattr(panel, "BASE", tmp_path)
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": ""})
+    panel._STATE_CACHE.update(at=0.0, data=None)
+    done = {}
+    script = r'''
+window.addEventListener('load', async () => {
+  try {
+    for (let i=0;i<30;i++){ const b=document.getElementById('btnCleanupUndo'); if(b && !b.hidden) break; await _wait(100); }
+    _click('btnCleanupUndo');
+    for (let i=0;i<30;i++){ if(!document.getElementById('dlgOv').hidden) break; await _wait(100); }
+    const msg = _text('dlgMsg');
+    _click('dlgNo');
+    await _done({hasConflict: msg.toLowerCase().includes('conflitt'), hasCount: msg.includes('Ripristinabili'), msg});
+  } catch(e) { await _done({error: String(e)}); }
+});
+'''
+    html = eh.harness_html(panel_ui, script)
+    csp = eh.harness_csp(panel_ui, script)
+
+    class H(panel.PanelHandler):
+        pass
+
+    eh.install_harness_handler(H, html, csp)
+    eh.install_done_handler(H, done)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    panel.RUNTIME_PORT = srv.server_port
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        # crea batch nel cestino, poi ricrea conflitto
+        from tools.cleanup import delete_items
+        delete_items(tmp_path)
+        (tmp_path / "_tmp_conf.txt").write_text("nuovo", encoding="utf-8")
+        eh.run_chrome(f"http://127.0.0.1:{srv.server_port}/harness.html", timeout_ms=45000)
+    finally:
+        srv.shutdown()
+    assert done.get("error") is None
+    assert done.get("hasConflict") is True
+    assert done.get("hasCount") is True
+    assert (tmp_path / "_tmp_conf.txt").read_text(encoding="utf-8") == "nuovo"
+
+
 def test_trash_empty_e2e(monkeypatch, tmp_path):
     eh.browser_or_skip()
     import panel, panel_ui
