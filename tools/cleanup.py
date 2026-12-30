@@ -156,14 +156,19 @@ def _trash_latest_file(base):
 def _trash_policy(base):
     keep_batches = 2
     keep_days = 30
+    auto_prune = True
     try:
         import json
         cfg = json.loads((Path(base) / "config.json").read_text(encoding="utf-8"))
         keep_batches = max(1, min(20, int(cfg.get("trash_keep_batches", keep_batches))))
         keep_days = max(1, min(365, int(cfg.get("trash_keep_days", keep_days))))
+        ap = cfg.get("trash_auto_prune", auto_prune)
+        if isinstance(ap, str):
+            ap = ap.strip().lower() in {"1", "true", "yes", "on"}
+        auto_prune = bool(ap)
     except Exception:
         pass
-    return keep_batches, keep_days
+    return keep_batches, keep_days, auto_prune
 
 
 def _safe_relpath(rel):
@@ -254,7 +259,7 @@ def _remove_trash_batch(base, batch):
 
 def _prune_trash(base, keep_latest=None):
     base = Path(base)
-    keep_batches, keep_days = _trash_policy(base)
+    keep_batches, keep_days, _auto = _trash_policy(base)
     root = _trash_root(base)
     if not root.exists():
         return
@@ -355,20 +360,23 @@ def delete_items(base, only=None):
         except OSError as e:
             errors.append({"path": rel, "error": str(e)[:120]})
     trash = None
+    _keep_b, _keep_d, auto_prune = _trash_policy(base)
     if moved_items:
         manifest = {"schema": 1, "batch": batch, "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
                     "items": moved_items, "only": only}
         _write_json(batch_dir / "manifest.json", manifest)
         _write_json(_trash_latest_file(base), {"batch": batch, "created_at": manifest["created_at"]})
         trash = {"batch": batch, "count": len(moved_items)}
-        _prune_trash(base, keep_latest=batch)
+        if auto_prune:
+            _prune_trash(base, keep_latest=batch)
     else:
         try:
             if batch_dir.exists() and not any(batch_dir.iterdir()):
                 batch_dir.rmdir()
         except OSError:
             pass
-        _prune_trash(base)
+        if auto_prune:
+            _prune_trash(base)
     return {"deleted": deleted, "moved_to_trash": deleted, "kept": kept, "errors": errors,
             "removed_bytes": removed_bytes, "trash": trash,
             "undo_available": trash_info(base) is not None, "only": only}
@@ -376,7 +384,9 @@ def delete_items(base, only=None):
 
 def list_trash_batches(base):
     base = Path(base)
-    _prune_trash(base)
+    _keep_b, _keep_d, auto_prune = _trash_policy(base)
+    if auto_prune:
+        _prune_trash(base)
     root = _trash_root(base)
     out = []
     if not root.exists():
@@ -541,14 +551,16 @@ def undo_last_cleanup(base, batch=None):
     """Ripristina un batch di pulizia dal cestino (default: ultimo)."""
     base = Path(base)
     if batch:
-        batch = str(batch)
+        batch = _safe_batch_name(batch)
+        if not batch:
+            return {"ok": False, "error": "Riferimento cestino non valido."}
     else:
         info = _read_json(_trash_latest_file(base), None)
         if not isinstance(info, dict) or not info.get("batch"):
             return {"ok": False, "error": "Nessuna pulizia da annullare."}
-        batch = str(info.get("batch") or "")
-    if "/" in batch or "\\" in batch or ".." in batch:
-        return {"ok": False, "error": "Riferimento cestino non valido."}
+        batch = _safe_batch_name(info.get("batch"))
+        if not batch:
+            return {"ok": False, "error": "Riferimento cestino non valido."}
     batch_dir = _trash_root(base) / batch
     manifest = _read_json(batch_dir / "manifest.json", None)
     ok, err = _valid_manifest(manifest)
