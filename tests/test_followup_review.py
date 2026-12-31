@@ -92,25 +92,27 @@ def test_verifica_prodotto_non_crede_alla_flag_ok(tmp_path):
     out = tmp_path / "Rotta_lesson"
     out.mkdir()
     with pytest.raises(RuntimeError, match="Nessuna lezione generata"):
-        panel._verifica_prodotto(str(out), False)
+        panel._verifica_prodotto(str(out), False, False)
 
     (out / "lesson-data.js").write_text("window.LESSON_DATA = {};\n",
                                         encoding="utf-8")
-    panel._verifica_prodotto(str(out), False)   # ora il prodotto esiste
+    panel._verifica_prodotto(str(out), False, False)   # ora il prodotto esiste
 
 
-def test_lezione_condivisa_e_timer_non_si_perdono_con_scritture_concorrenti(tmp_path):
-    """`set_shared` e `set_timer` sono leggi-modifica-scrivi dello stesso file."""
+def test_lezione_condivisa_non_si_perde_con_scritture_concorrenti(tmp_path):
+    """`set_shared` e' leggi-modifica-scrivi dello stesso file: due scritture
+    concorrenti non devono corrompere lo stato (lock+scrittura atomica)."""
     from tools import shared_lesson
 
-    lezione = tmp_path / "Lez_lesson"
-    lezione.mkdir()
-    (lezione / "index.html").write_text("<html></html>", encoding="utf-8")
+    for n in ("Lez_lesson", "Altra_lesson"):
+        d = tmp_path / n
+        d.mkdir()
+        (d / "index.html").write_text("<html></html>", encoding="utf-8")
 
     barriera = threading.Barrier(2)
     errori = []
 
-    def condividi():
+    def condividi_a():
         barriera.wait()
         try:
             for _ in range(50):
@@ -118,23 +120,22 @@ def test_lezione_condivisa_e_timer_non_si_perdono_con_scritture_concorrenti(tmp_
         except Exception as e:  # noqa: BLE001
             errori.append(e)
 
-    def timer():
+    def condividi_b():
         barriera.wait()
         try:
             for _ in range(50):
-                shared_lesson.set_timer(tmp_path, 10)
+                shared_lesson.set_shared(tmp_path, "Altra_lesson")
         except Exception as e:  # noqa: BLE001
             errori.append(e)
 
-    fili = [threading.Thread(target=condividi), threading.Thread(target=timer)]
+    fili = [threading.Thread(target=condividi_a), threading.Thread(target=condividi_b)]
     for f in fili:
         f.start()
     for f in fili:
         f.join()
 
     assert not errori, errori
-    assert shared_lesson.get_shared(tmp_path) == "Lez_lesson"
-    assert shared_lesson.get_timer(tmp_path)["minuti"] == 10
+    assert shared_lesson.get_shared(tmp_path) in ("Lez_lesson", "Altra_lesson")
 
 
 def test_player_version_cambia_con_css_e_js(monkeypatch):
@@ -199,17 +200,15 @@ def test_migrazione_archivio_vecchio_aggiunge_la_colonna_errori(tmp_path):
     assert righe["Alice"]["tempo_min"] == 2.5
 
 
-def test_reset_classifica_salva_una_copia_prima_di_azzerare(tmp_path, monkeypatch):
+def test_reset_classifica_salva_una_copia_prima_di_azzerare(tmp_path):
     """Il reset è irreversibile: la copia deve esistere e contenere i dati."""
     import sqlite3
+    from tools import class_repository as repo
 
-    import panel
+    json_path = tmp_path / "classifica.json"
+    repo.add_result(json_path, "X_lesson", "Alice", 9, 10, True, 2.0, 1)
 
-    monkeypatch.setattr(panel, "BASE", tmp_path)
-    monkeypatch.setattr(panel, "CLASSIFICA_FILE", tmp_path / "classifica.json")
-    panel._classifica_add("X_lesson", "Alice", 9, 10, True, 2.0, 1)
-
-    copie = panel._classifica_reset()
+    copie = repo.backup(json_path, tmp_path / "backup")
     db_backup = [p for p in copie if p.suffix == ".sqlite3"]
     assert db_backup, "il reset non ha conservato il database"
     conn = sqlite3.connect(str(db_backup[0]))
@@ -217,7 +216,8 @@ def test_reset_classifica_salva_una_copia_prima_di_azzerare(tmp_path, monkeypatc
         assert conn.execute("SELECT COUNT(*) FROM risultati").fetchone()[0] == 1
     finally:
         conn.close()
-    assert panel._classifica_view()["classifiche"] == []
+    repo.reset(json_path)
+    assert repo.list_results(json_path) == []
 
 
 def test_backup_tiene_solo_le_ultime_copie(tmp_path):

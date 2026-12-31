@@ -285,12 +285,11 @@ def test_netdiag_returns_panel_fields():
 
 
 
-def test_class_repository_rimosso():
-    """La classifica nel pannello non esiste piu' (il player non invia
-    risultati al server): il modulo di archivio e' stato eliminato."""
+def test_class_repository_presente():
+    """Il modulo classifica (archivio risultati) resta disponibile: il merge
+    ha mantenuto il fix di backup/rate-limit di main."""
     import importlib.util
-    assert importlib.util.find_spec("tools.class_repository") is None
-    assert importlib.util.find_spec("class_repository") is None
+    assert importlib.util.find_spec("tools.class_repository") is not None
 
 
 
@@ -535,15 +534,15 @@ def test_pannello_non_dichiara_completato_una_lezione_non_prodotta(tmp_path):
     vuota = tmp_path / "Alpha_lesson"
     vuota.mkdir()
     with pytest.raises(RuntimeError) as exc:
-        panel._verifica_prodotto(vuota, False)
+        panel._verifica_prodotto(vuota, False, False)
     assert "Rigenera" in str(exc.value)
 
     # lezione generata con avvisi: lesson-data.js c'e', quindi non e' un errore
     (vuota / "lesson-data.js").write_text("window.LESSON_DATA = {};", encoding="utf-8")
-    panel._verifica_prodotto(vuota, False)
+    panel._verifica_prodotto(vuota, False, False)
 
     # modalita' file unico: la cartella viene rimossa di proposito
-    panel._verifica_prodotto(tmp_path / "Alpha_singola.html", True)
+    panel._verifica_prodotto(tmp_path / "Alpha_singola.html", True, True)
 
 
 def test_piu_fonti_producono_una_sola_lezione(tmp_path, monkeypatch):

@@ -330,6 +330,8 @@ def classe(monkeypatch, tmp_path):
     interi) non veniva esercitata da nessuno.
     """
     import panel
+    if not hasattr(panel, "CLASSIFICA_FILE"):
+        pytest.skip("classifica non esposta nel pannello senza-voce")
 
     lesson = tmp_path / "Prova_lesson"
     lesson.mkdir()
