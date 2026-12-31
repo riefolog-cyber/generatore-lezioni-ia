@@ -2181,6 +2181,31 @@ class PanelHandler(_RangeHandler):
         except Exception:
             pass
 
+    def _canonical_lesson_path(self, raw_path):
+        """Riscrive link legacy root (/<nome>/...) verso la posizione reale.
+
+        Le lezioni nuove vivono in lezioni/<nome>/; il pannello e i vecchi link
+        costruivano /<nome>/index.html (root). Se il nome e' autorizzato ma il
+        file non esiste in root mentre esiste sotto lezioni/, si riscrive il
+        path: cosi' il browser riceve il file vero (e i link vecchi funzionano).
+        """
+        try:
+            parts = [p for p in urllib.parse.unquote(raw_path).strip("/") .split("/") if p]
+        except Exception:
+            return raw_path
+        if not parts or parts[0] == "lezioni":
+            return raw_path
+        first = parts[0]
+        names = _allowed_lesson_names()
+        singles = _allowed_single_names()
+        if first in names:
+            if not (BASE / first).exists() and (BASE / "lezioni" / first).exists():
+                return "/lezioni/" + "/".join(parts)
+        elif first in singles and len(parts) == 1:
+            if not (BASE / first).exists() and (BASE / "lezioni" / first).exists():
+                return "/lezioni/" + first
+        return raw_path
+
     def do_GET(self):
         if not _host_ok(self):
             self._reject(403, "Host non consentito.")
@@ -2192,6 +2217,11 @@ class PanelHandler(_RangeHandler):
             return self._api(path, query)
         if self._serve_root():
             return
+        # compat: link legacy /<nome>/... quando la lezione sta in lezioni/
+        canon = self._canonical_lesson_path(path)
+        if canon != path:
+            self.path = canon
+            path = canon
         if not self._static_allowed(path):
             self.send_error(404, "Non disponibile")
             return
@@ -2259,6 +2289,10 @@ class PanelHandler(_RangeHandler):
         path = urllib.parse.urlparse(self.path).path
         if self._serve_root(head=True):
             return
+        canon = self._canonical_lesson_path(path)
+        if canon != path:
+            self.path = canon
+            path = canon
         if not self._static_allowed(path):
             self.send_error(404, "Non disponibile")
             return

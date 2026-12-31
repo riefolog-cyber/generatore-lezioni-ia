@@ -585,6 +585,30 @@ class _RangeHandler(_QuietHandler):
                     self.close_connection = True
 
 
+def _canonical_lezione_path(path, allowed_names):
+    """Riscrive /<nome>/... -> /lezioni/<nome>/... quando il file reale sta in lezioni/.
+
+    Compatibilita' con i vecchi link costruiti prima della migrazione in lezioni/.
+    """
+    try:
+        dec = urllib.parse.unquote(urllib.parse.urlparse(path).path)
+    except Exception:
+        return path
+    parts = [p for p in dec.strip("/").split("/") if p]
+    if not parts or parts[0] == "lezioni":
+        return path
+    first = parts[0]
+    if first not in allowed_names:
+        return path
+    if not (BASE / first).exists() and (BASE / "lezioni" / first).exists():
+        new_path = "/lezioni/" + "/".join(parts)
+        parsed = urllib.parse.urlparse(path)
+        if parsed.query:
+            new_path = new_path + "?" + parsed.query
+        return new_path
+    return path
+
+
 def _is_safe_request_path(path, allowed_names):
     """Anti-traversal + whitelist dei file del player dentro una lezione.
 
@@ -643,6 +667,11 @@ class _PlayerHandler(_RangeHandler):
         if not _lesson_host_ok(self):
             self.send_error(403, "Host non consentito.")
             return False
+        allowed = getattr(self, "allowed_names", None)
+        if allowed:
+            canon = _canonical_lezione_path(self.path, allowed)
+            if canon != self.path:
+                self.path = canon
         if not _player_file_allowed(self.path):
             self.send_error(404, "Non disponibile")
             return False
@@ -947,6 +976,9 @@ class _HubBaseHandler(_QuietHandler):
         if self._is_hub_path(self.path):
             self._write_hub()
             return
+        canon = _canonical_lezione_path(self.path, self.allowed)
+        if canon != self.path:
+            self.path = canon
         if not _is_safe_request_path(self.path, self.allowed):
             self.send_error(404, "Non disponibile")
             return
@@ -959,6 +991,9 @@ class _HubBaseHandler(_QuietHandler):
         if self._is_hub_path(self.path):
             self._write_hub()
             return
+        canon = _canonical_lezione_path(self.path, self.allowed)
+        if canon != self.path:
+            self.path = canon
         if not _is_safe_request_path(self.path, self.allowed):
             self.send_error(404, "Non disponibile")
             return

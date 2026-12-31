@@ -102,6 +102,12 @@ def test_risposta_testo_usa_reasoning_se_content_e_vuoto():
     assert new_lesson._risposta_testo(out).startswith('{"moduli"')
 
 
+def test_risposta_testo_usa_reasoning_content_openai_compat():
+    # comboact/nemotron espone il pensiero come reasoning_content (non reasoning)
+    out = {"choices": [{"message": {"content": "", "reasoning_content": "Sto pensando..."}}]}
+    assert "pensando" in new_lesson._risposta_testo(out)
+
+
 def test_ripara_json_troncato_tiene_i_moduli_completi():
     troncato = '{"titolo":"T","moduli":[{"titolo":"A","quiz":null},{"titolo":"B","te'
     obj = new_lesson._ripara_json(troncato)

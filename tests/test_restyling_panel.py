@@ -1623,3 +1623,21 @@ def test_pannello_ricorda_le_opzioni_avanzate():
     assert "_caricaOpzioni();" in PANEL_JS
     assert "if (e.key === OPT_KEY) _caricaOpzioni();" in PANEL_JS
     assert "Restyling 92" in LEGGIMI or "Giro 92" in LEGGIMI
+
+def test_link_lezioni_usano_url_server_e_canonicalizzano_root_legacy():
+    """I link lezione nel pannello devono usare l'URL dato dal server (che
+    punta a /lezioni/<nome>/...), non un path root hardcoded; il server
+    deve anche riscrivere i vecchi link /<nome>/... verso /lezioni/<nome>/...
+    quando la cartella reale sta sotto lezioni/ (regressione: link rotti)."""
+    from pathlib import Path
+    base = Path(__file__).resolve().parent.parent
+    js = (base / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
+    # card lezione e risultato ricerca usano l'url fornito dall'API
+    assert "l.url || ('/' + l.name + '/index.html')" in js
+    assert "h.url || ('/' + h.lesson + '/index.html')" in js
+    # il server riscrive i path legacy root -> lezioni/
+    srv = (base / "src" / "panel.py").read_text(encoding="utf-8")
+    assert "def _canonical_lesson_path" in srv
+    assert "_canonical_lesson_path(path)" in srv
+    hub = (base / "src" / "start_lesson.py").read_text(encoding="utf-8")
+    assert "def _canonical_lezione_path" in hub

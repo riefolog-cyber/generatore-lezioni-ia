@@ -210,16 +210,33 @@ def probe_llm_model_detail(model, timeout=None):
     """Probe con dettaglio per diagnostica UI."""
     timeout = _probe_timeout() if timeout is None else max(3, min(int(timeout), 30))
     payload = {"model": model, "temperature": 0,
-               "max_tokens": 8,
+               "max_tokens": 32,
                "messages": [{"role": "user", "content": "Rispondi solo con: OK"}]}
     t0 = time.time()
     try:
         out = _llm_richiesta(payload, timeout=timeout)
         txt = _risposta_testo(out).strip()
-        ok = bool(txt)
+        # Un modello reasoning può consumare tutto il budget in reasoning_content
+        # (finish_reason=length, content vuoto): la chiamata è riuscita e il
+        # modello ha generato token, quindi il router/modello è vivo. Lo
+        # accettiamo come raggiungibile invece di falsamente "non risponde".
+        vivo = False
+        if not txt:
+            try:
+                ch = (out.get("choices") or [{}])[0] or {}
+                msg = ch.get("message") or {}
+                fin = ch.get("finish_reason")
+                ha_reasoning = bool(str(msg.get("reasoning_content") or msg.get("reasoning") or "").strip())
+                ha_token = int(((out.get("usage") or {}).get("completion_tokens")) or 0) > 0
+                vivo = bool(ha_reasoning or (ha_token and fin in ("length", "stop")))
+            except Exception:
+                vivo = False
+        ok = bool(txt) or vivo
+        err = None if ok else "risposta vuota"
+        cat = None if ok else "empty_reply"
+        reply = txt[:60] if txt else ("(reasoning-only)" if vivo else "")
         return ok, {"model": model, "ok": ok, "ms": int((time.time() - t0) * 1000),
-                    "reply": txt[:60], "error": None if ok else "risposta vuota",
-                    "category": None if ok else "empty_reply"}
+                    "reply": reply, "error": err, "category": cat}
     except Exception as e:  # noqa: BLE001
         msg = f"{type(e).__name__}: {str(e)[:140]}"
         low = msg.lower()
@@ -751,12 +768,13 @@ def _extract_api_body(body):
 def _risposta_testo(out):
     """Testo utile della risposta. I modelli reasoning (gpt-oss via router)
     possono lasciare "content" vuoto e scrivere tutto in "reasoning": lì dentro
-    c'è il JSON, quindi va letto anche quello."""
+    c'è il JSON, quindi va letto anche quello. Alcuni router espongono il
+    pensiero come "reasoning_content" (OpenAI-compat) invece di "reasoning"."""
     try:
         msg = out["choices"][0].get("message") or {}
     except (KeyError, IndexError, TypeError):
         return ""
-    for campo in ("content", "reasoning"):
+    for campo in ("content", "reasoning", "reasoning_content", "thinking"):
         txt = msg.get(campo)
         if isinstance(txt, str) and txt.strip():
             return txt

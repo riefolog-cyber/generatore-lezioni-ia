@@ -242,7 +242,7 @@ function lessonRow(l) {
   return `<div class="row" data-lesson-search="${escAttr(((l.title || '') + ' ' + l.name).toLowerCase())}">
     <span class="ltile" aria-hidden="true">${esc((l.title || '?').trim().charAt(0).toUpperCase() || '?')}</span>
     <span class="name">${esc(l.title)}<div class="meta">${fmtSize(l.size)} · ${mins} min</div></span>
-    <a class="apri" href="/${escAttr(l.name)}/index.html" target="_blank" rel="noopener">Apri →</a>
+    <a class="apri" href="${escAttr(l.url || ('/' + l.name + '/index.html'))}" target="_blank" rel="noopener">Apri →</a>
     <button class="mini ghost" data-act="editor" data-name="${escAttr(l.name)}">Modifica</button>
     <button class="mini ghost" data-act="single" data-name="${escAttr(l.name)}">HTML singolo</button>
     <button class="mini ghost" data-act="zip" data-name="${escAttr(l.name)}" title="Scarica ZIP" aria-label="Scarica ZIP">ZIP</button>
@@ -273,7 +273,7 @@ async function cercaContenuto(q) {
     if (!hits.length) {
       box.innerHTML = '<div class="empty">Nessun risultato nel contenuto delle lezioni.</div>';
     } else {
-      box.innerHTML = hits.map(h => `<a class="sres" href="/${escAttr(h.lesson)}/index.html#slide=${Number(h.slide) || 1}">
+      box.innerHTML = hits.map(h => `<a class="sres" href="${escAttr((h.url || ('/' + h.lesson + '/index.html')) + '#slide=' + (Number(h.slide) || 1))}">
         <strong>${esc(h.title)}</strong>
         <span class="sres-slide">Slide ${Number(h.slide) || 1} · ${esc(h.slide_title || '')}</span>
         <span class="sres-snip">${esc(h.snippet || '')}</span></a>`).join('');

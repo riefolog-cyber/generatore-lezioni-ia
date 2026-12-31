@@ -159,3 +159,24 @@ def test_probe_budget_exhausted(monkeypatch):
         if old_budget is None: nl.CONFIG.pop("llm_probe_budget_s", None)
         else: nl.CONFIG["llm_probe_budget_s"] = old_budget
     assert any(x.get("error") == "budget probe esaurito" for x in r["results"])
+
+def test_probe_reasoning_only_truncated_counts_as_alive(monkeypatch):
+    """Un modello reasoning puo' consumare il budget in reasoning_content e
+    restituire content vuoto con finish_reason=length: la chiamata e' riuscita
+    e il modello ha generato token, quindi va considerato raggiungibile (non
+    un falso negativo "non risponde" come capitava con comboact)."""
+    monkeypatch.setenv("MINDSMITH_LLM_NO_PROBE", "0")
+    import new_lesson as nl
+
+    def fake(payload, timeout=12):
+        return {
+            "choices": [{"message": {"content": "", "reasoning_content": "The user says: \""},
+                         "finish_reason": "length"}],
+            "usage": {"completion_tokens": 5},
+        }
+
+    monkeypatch.setattr(nl, "_llm_richiesta", fake)
+    ok, detail = nl.probe_llm_model_detail("comboact", timeout=3)
+    assert ok is True
+    assert detail["category"] is None
+    assert detail["error"] is None
