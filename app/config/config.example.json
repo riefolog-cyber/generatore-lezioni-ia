@@ -1,0 +1,15 @@
+{
+  "llm_url": "http://localhost:20128/v1",
+  "llm_model": "comboact",
+  "llm_api_key": "",
+  "llm_modelli_fallback": ["comboact"],
+  "llm_max_tokens": 8000,
+  "llm_timeout": 240,
+  "llm_deadline": 600,
+  "llm_modo": "due_fasi",
+  "llm_parallel": 2,
+  "llm_disable_token_saver": true,
+  "theme": "dark",
+  "porta": 8341,
+  "max_upload_mb": 100
+}

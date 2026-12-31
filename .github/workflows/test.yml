@@ -6,6 +6,9 @@ jobs:
   test:
     runs-on: windows-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -15,12 +18,15 @@ jobs:
           python-version: "3.15"
       - run: pip install -r config/requirements.txt -r config/requirements-extra.txt -r config/requirements-dev.txt
       - run: python -m pytest tests/ -q
-      - name: Layout radice (no file stato/log sparsi)
+      - name: Layout radice (solo AVVIA.bat visibile)
         shell: pwsh
+        working-directory: .
         run: |
+          $visibleDirs = Get-ChildItem -Force -Directory | Where-Object { $_.Name -notlike '.*' } | Select-Object -ExpandProperty Name
+          if (($visibleDirs -join ',') -ne 'app') { throw "In radice deve restare solo la cartella app: $($visibleDirs -join ', ')" }
           $stray = Get-ChildItem -Force -File | Where-Object {
-            $_.Name -notin @('AVVIA.bat', 'config.json', '.9router.log') -and
-            $_.Extension -in @('.py', '.log', '.zip', '.lock', '.err', '.json', '.md', '.txt')
+            $_.Name -notin @('AVVIA.bat', '.gitignore', '.gitattributes', '.editorconfig') -and
+            $_.Extension -in @('.py', '.log', '.zip', '.lock', '.err', '.json', '.md', '.txt', '.bat', '.cmd', '.ps1', '.sh', '.csv', '.html')
           }
           if ($stray) { throw "File non organizzati nella radice: $($stray.Name -join ', ')" }
       - run: python src/check_env.py --allow-no-llm
@@ -30,9 +36,7 @@ jobs:
         run: python -m pytest tests/test_llm_probe.py tests/test_panel_llm_endpoints.py -q
       - name: lint (pyflakes)
         # Non e' un vezzo estetico: pyflakes trova i nomi indefiniti che
-        # crashano solo a runtime. Ne ha gia' scovati quattro (normalize_profilo
-        # in preview, build_from_source in avvia.py, os in export_zip.py, e un
-        # .format() con graffe non raddoppiate che moriva con KeyError).
+        # crashano solo a runtime.
         run: python -m pyflakes src tools tests
       - name: lint (ruff, policy F)
         # Stessa policy di pyflakes (ruff.toml: select=F) per avere un solo segnale.
@@ -43,11 +47,13 @@ jobs:
   browser:
     # I test di rendering (il foglio di stile che il browser applica davvero,
     # la logica di valutazione con i click) NON possono essere saltati: se il
-    # browser manca il job deve fallire, altrimenti la regressione "pagina
-    # bianca" tornerebbe in circolo senza che nessuno se ne accorga.
+    # browser manca il job deve fallire.
     # windows-latest ha Edge preinstallato.
     runs-on: windows-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -69,4 +75,4 @@ jobs:
         env:
           CI_BROWSER_REQUIRED: "1"
           MINDSMITH_LLM_NO_PROBE: "1"
-        run: python -m pytest tests/test_player_css.py tests/test_grading.py tests/test_browser_e2e.py tests/test_ui_a11y_smoke.py tests/test_panel_llm_ui_e2e.py tests/test_panel_llm_ui_flow_e2e.py tests/test_panel_llm_badges_e2e.py tests/test_panel_llm_clear_history_e2e.py tests/test_panel_diag_rapida_e2e.py tests/test_panel_diag_last_e2e.py tests/test_panel_copy_summary_e2e.py -q
+        run: python -m pytest tests/test_player_css.py tests/test_grading.py tests/test_browser_e2e.py tests/test_ui_a11y_smoke.py tests/test_panel_llm_ui_e2e.py tests/test_panel_llm_ui_flow_e2e.py tests/test_panel_llm_badges_e2e.py tests/test_panel_llm_clear_history_e2e.py tests/test_panel_diag_rapida_e2e.py tests/test_panel_diag_last_e2e.py tests/test_panel_copy_summary_e2e.py tests/test_panel_cleanup_archive_e2e.py -q

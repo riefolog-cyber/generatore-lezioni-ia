@@ -1,0 +1,794 @@
+# -*- coding: utf-8 -*-
+"""Test delle migliorie del pannello: lezioni, impostazioni, QR e rete."""
+import json
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+BASE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BASE / "src"))
+sys.path.insert(0, str(BASE / "tools"))
+
+from tools import lesson_admin
+from tools.qr import qr_png_bytes, qr_svg
+
+
+def _make_lesson(root, name="Prova_lesson", title="Lezione prova"):
+    lesson = root / name
+    (lesson / "assets").mkdir(parents=True)
+    (lesson / "index.html").write_text(
+        f'<script>window.LESSON_DIR = "{name}";</script>', encoding="utf-8")
+    (lesson / "lesson-data.js").write_text(
+        'window.LESSON_DATA = {"titolo":"' + title +
+        '","slides":[{"duration":60},{"duration":30}]};', encoding="utf-8")
+    (lesson / "assets" / "audio.mp3").write_bytes(b"x" * 100)
+    return lesson
+
+
+def test_lesson_rename_duplicate_archive_restore(tmp_path):
+    old = _make_lesson(tmp_path)
+    renamed = lesson_admin.rename_lesson(tmp_path, old.name, "Nuovo nome")
+    assert renamed == "Nuovo_nome_lesson"
+    index = (tmp_path / renamed / "index.html").read_text(encoding="utf-8")
+    assert 'window.LESSON_DIR = "Nuovo_nome_lesson"' in index
+    # la rinomina cambia anche il titolo mostrato dal pannello: altrimenti
+    # cartella e pannello mostravano due nomi diversi
+    assert lesson_admin.lesson_info(tmp_path, renamed)["title"] == "Nuovo nome"
+
+    copy = lesson_admin.duplicate_lesson(tmp_path, renamed)
+    assert copy != renamed
+    assert (tmp_path / copy / "assets" / "audio.mp3").exists()
+
+    archived = lesson_admin.archive_lesson(tmp_path, copy)
+    assert archived in lesson_admin.list_archived(tmp_path)
+    assert not (tmp_path / copy).exists()
+    restored = lesson_admin.restore_lesson(tmp_path, archived)
+    assert (tmp_path / restored / "index.html").exists()
+
+
+def test_rename_updates_title_everywhere(tmp_path):
+    lesson = _make_lesson(tmp_path)
+    (lesson / "index.html").write_text(
+        '<html><head><title>Vecchio</title></head><body>'
+        '<h1 id="ttl">Vecchio</h1>'
+        f'<script>window.LESSON_DIR = "{lesson.name}";</script></body></html>',
+        encoding="utf-8")
+    (lesson / "manifest.json").write_text('{"name": "Vecchio", "short_name": "Vecchio"}',
+                                         encoding="utf-8")
+    nuovo = "Educare ai sentimenti: Gisèle Pelicot"
+    lesson_admin.rename_lesson(tmp_path, lesson.name, nuovo)
+    cartella = ([p for p in tmp_path.glob("*_lesson")] + [p for p in (tmp_path / "lezioni").glob("*_lesson")])[0]
+    # accenti conservati nel nome della cartella
+    assert "Gisèle" in cartella.name
+    data = (cartella / "lesson-data.js").read_text(encoding="utf-8")
+    assert f'"titolo":"{nuovo}"' in data or f'"titolo": "{nuovo}"' in data
+    index = (cartella / "index.html").read_text(encoding="utf-8")
+    assert f"<title>{nuovo}</title>" in index
+    assert f'<h1 id="ttl">{nuovo}</h1>' in index
+    mf = json.loads((cartella / "manifest.json").read_text(encoding="utf-8"))
+    assert mf["name"] == nuovo
+
+
+def test_lesson_names_with_accents_are_managable(tmp_path):
+    """Una cartella con "à" o "è" deve restare rinominabile/archiviabile."""
+    nome = "Saman_Abbas_e_il_prezzo_della_libertà_lesson"
+    assert lesson_admin._valid_dir_name(nome)
+    _make_lesson(tmp_path, name=nome)
+    rinominata = lesson_admin.rename_lesson(tmp_path, nome, "Altra lezione")
+    assert rinominata.endswith("_lesson")
+    lesson_admin.archive_lesson(tmp_path, rinominata)
+    archiviati = [p.name for p in (tmp_path / "archivio_lezioni").glob("*_lesson")]
+    assert len(archiviati) == 1
+
+
+def test_lesson_admin_rejects_traversal(tmp_path):
+    _make_lesson(tmp_path)
+    for bad in ("../Prova_lesson", "altro\\Prova_lesson", "plain"):
+        try:
+            lesson_admin.safe_lesson(tmp_path, bad)
+        except ValueError:
+            continue
+        raise AssertionError("nome non sicuro accettato: " + bad)
+
+
+def test_lesson_info_size_and_duration(tmp_path):
+    _make_lesson(tmp_path)
+    info = lesson_admin.lesson_info(tmp_path, "Prova_lesson")
+    assert info["duration"] == 90
+    assert info["size"] > 100
+    assert info["title"] == "Lezione prova"
+
+
+def test_qr_assets_are_well_formed():
+    png = qr_png_bytes("http://192.168.0.2:8341/", scale=4, border=4)
+    assert png.startswith(b"\x89PNG\r\n\x1a\n") and b"IEND" in png
+    svg = qr_svg("http://192.168.0.2:8341/")
+    assert svg.startswith("<svg") and "</svg>" in svg
+
+
+def test_qr_generator_polynomial_matches_spec():
+    """Il polinomio generatore RS deve essere in ordine decrescente di grado.
+
+    Se torna al contrario l'ECC e' sbagliato e i telefoni non leggono il QR:
+    vettori ufficiali (thonky) per 7 e 10 codewords di correzione.
+    """
+    from tools import qr
+    assert qr._rs_gen(7) == [1, 127, 122, 154, 164, 11, 68, 117]
+    assert qr._rs_gen(10) == [1, 216, 194, 159, 111, 199, 94, 95, 113, 157, 193]
+
+
+def _qr_syndromes(cws, version):
+    """Sintiomi RS di ogni blocco: devono essere tutti zero."""
+    from tools import qr
+    groups, ec_len = qr._EC[version]
+    sizes = [dc for n, dc in groups for _ in range(n)]
+    blocks = [[] for _ in sizes]
+    idx = 0
+    for i in range(max(sizes)):
+        for b in range(len(sizes)):
+            if i < sizes[b]:
+                blocks[b].append(cws[idx])
+                idx += 1
+    for i in range(ec_len):
+        for b in range(len(blocks)):
+            blocks[b].append(cws[idx])
+            idx += 1
+    bad = 0
+    for full in blocks:
+        for i in range(ec_len):
+            s = 0
+            for c in full:
+                s = qr._gf_mul(s, qr._EXP[i]) ^ c
+            bad += 1 if s else 0
+    return bad
+
+
+def test_qr_error_correction_is_valid_for_every_version():
+    """Ogni versione usata dal pannello deve produrre un QR decodificabile."""
+    from tools import qr
+    urls = [
+        "http://192.168.0.2:8341/",
+        "http://192.168.0.2:8341/La_Repubblica_14_Settembre_2026_lesson/index.html?attivita=2",
+        "A", "x" * 60, "y" * 120, "z" * 200,
+    ]
+    for text in urls:
+        v = qr._pick_version(text)
+        cws = qr._encode_data(text, v)
+        assert _qr_syndromes(cws, v) == 0, f"ECC non valida per v{v}"
+
+
+def test_panel_qr_is_clickable_and_fullscreen():
+    import panel
+    html = panel.PANEL_HTML
+    assert 'id="qrOv"' in html and 'id="qrOvImg"' in html
+    assert "$('#lanQr').onclick = openQrFullscreen;" in html
+    assert "e.key === 'Escape'" in html
+    assert 'width:min(76vw,400px)' in html
+    # QR grande + cache-buster (niente QR vecchi se cambia l'IP)
+    assert 'scale=8&url=' in html
+    # avviso rete: spiega quale IP usare quando ce ne sono due
+    assert 'id="lanWarn"' in html
+    # NB: la rotta /api/lesson_activities e' stata rimossa: il pannello sceglie una lezione intera
+    assert 'id="focusQr"' in html and 'id="focusUrl"' in html
+    # tasto dedicato per scegliere la lezione da mostrare + finestra unica
+    assert 'id="btnFocusPick"' in html and 'id="focusOv"' in html
+    assert "$('#btnFocusPick').onclick = openFocusPicker;" in html
+    assert 'id="focusNow"' in html
+    # una sola finestra: niente menu affiancati, niente scelta per singola attività
+    assert 'id="focusList"' in html and 'id="focusSearch"' in html
+    assert 'id="focusLesson"' not in html and 'id="focusAct"' not in html
+    assert 'all_activities' not in html
+    # la scelta chiude la finestra, imposta la lezione condivisa e c'è il tasto QR
+    assert "closeFocusPicker();   // scelta fatta: la finestra si chiude da sola" in html
+    assert "action: 'share'" in html
+    assert 'id="btnFocusQr"' in html
+
+
+def test_panel_lan_prefers_configured_ip_and_warns_on_dual_net(monkeypatch):
+    import panel
+
+    # L'IP fisso va impostato dal test, non letto dal config.json locale
+    # (che su un clone fresco/CI non esiste: varrebbe il default vuoto).
+    monkeypatch.setitem(panel.CONFIG, "lan_ip_fisso", "192.168.0.2")
+
+    def _no_cache():
+        # l'IP LAN è in cache 30 s (prima ogni refresh del pannello faceva
+        # 2 getaddrinfo + 2 socket): il test cambia rete, quindi la svuota
+        panel._LAN_CACHE.update(at=0.0, ip=None, warn=None)
+
+    _no_cache()
+    monkeypatch.setattr(panel, "_local_ips", lambda: {"192.168.0.2", "10.1.1.103"})
+    monkeypatch.setattr(panel, "_default_route_ip", lambda: "10.1.1.103")
+    assert panel.lan_ip() == "192.168.0.2"
+    assert "10.1.1.103" in (panel.lan_warning() or "")
+    # entro i 30 s il risultato è riusato dalla cache
+    assert panel.lan_ip() == "192.168.0.2"
+    _no_cache()
+    monkeypatch.setattr(panel, "_local_ips", lambda: {"10.1.1.103"})
+    assert panel.lan_ip() == "10.1.1.103"
+    assert "192.168.0.2" in (panel.lan_warning() or "")
+
+
+def test_player_focus_mode_single_activity():
+    from tools import player_template
+    src = player_template._js()
+    assert "attivita=" in src and "focusAct" in src
+    # il percorso parte dall'attività e si prosegue fino in fondo
+    assert "FOCUS_STOP" in src
+    assert "Math.max(FOCUS_STOP, Math.min(LAST, i))" in src
+    # niente errori a runtime: il parametro va letto prima di restorePos
+    # (prima era usato FOCUS li dentro, ma FOCUS nasce dopo -> ReferenceError)
+    assert src.index("let FOCUS_SLIDE") < src.index("(function restorePos()")
+    assert "if (FOCUS_SLIDE >= 0) return;" in src
+    # il wrapper aggancia render (che esiste), non una paint() inesistente
+    assert "const _origRender = render;" in src
+    assert "_origPaint" not in src
+
+
+def test_lesson_action_share_sets_shared_lesson(tmp_path):
+    """La lezione scelta nella finestra diventa la lezione "in classe"."""
+    import panel
+    from tools import shared_lesson
+    lesson = tmp_path / "Prova_lesson"
+    (lesson / "assets").mkdir(parents=True)
+    (lesson / "index.html").write_text("x", encoding="utf-8")
+    captured = {}
+
+    class FakeHandler(panel.PanelHandler):
+        def __init__(self):
+            pass
+
+        def _json(self, obj, code=200):
+            captured.update(obj)
+
+    orig_base = panel.BASE
+    panel.BASE = tmp_path
+    try:
+        FakeHandler()._lesson_action("share", {"lesson": "Prova_lesson"})
+    finally:
+        panel.BASE = orig_base
+    assert captured.get("ok") is True
+    assert captured.get("name") == "Prova_lesson"
+    assert shared_lesson.get_shared(tmp_path) == "Prova_lesson"
+    # la lezione condivisa è quella che gli alunni aprono via LAN
+    assert shared_lesson.get_shared(tmp_path) is not None
+
+
+
+def test_lezione_condivisa_funzionache(tmp_path):
+    from tools import shared_lesson
+    lezione = tmp_path / "Prova_lesson"; lezione.mkdir()
+    (lezione / "index.html").write_text("x", encoding="utf-8")
+    assert shared_lesson.get_shared(tmp_path) == ""
+    assert shared_lesson.set_shared(tmp_path, "Prova_lesson") == "Prova_lesson"
+    assert shared_lesson.get_shared(tmp_path) == "Prova_lesson"
+    shared_lesson.set_shared(tmp_path, "")
+    assert shared_lesson.get_shared(tmp_path) == ""
+
+
+
+def test_timer_di_classe_rimosso_da_shared_lesson():
+    """Il player non chiama il server: il timer sincronizzato non ha piu'
+    alcun canale per arrivare agli studenti, quindi e' stato eliminato."""
+    from tools import shared_lesson
+    assert not hasattr(shared_lesson, "get_timer")
+    assert not hasattr(shared_lesson, "set_timer")
+
+
+def test_netdiag_returns_panel_fields():
+    from tools.netdiag import diagnose
+    d = diagnose(8341)
+    for key in ("url_locale", "url_lan", "port", "disk_free_gb", "deps", "ok"):
+        assert key in d
+
+
+
+def test_panel_blocks_duplicate_generation_jobs():
+    import panel
+    panel.JOB.update(running=True, kind="generazione", source="Prova.m4a")
+    panel.QUEUE.clear()
+    try:
+        assert panel._material_job_pending("Prova.m4a")
+        assert not panel._material_job_pending("Altro.m4a")
+        panel.JOB["running"] = False
+        panel.QUEUE.append((lambda: None, "generazione", "Coda.m4a"))
+        assert panel._material_job_pending("Coda.m4a")
+    finally:
+        panel.JOB["running"] = False
+        panel.JOB["source"] = None
+        panel.QUEUE.clear()
+
+
+def test_audio_transcription_log_shows_duration(tmp_path):
+    from sources import _audio_duration, _format_duration
+    assert _format_duration(543) == "9 min 03 s"
+    assert _format_duration(3723) == "1:02:03"
+    assert _audio_duration(tmp_path / "inesistente.mp3") is None
+
+
+def test_panel_settings_validates_and_hides_pin(tmp_path):
+    from tools.panel_settings import public_config, update_public
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"llm_api_key": "segreto", "porta": 9000,
+                                "pin_docente": "1234", "whisper_model": "small"}),
+                    encoding="utf-8")
+    public = public_config(path)
+    assert public["porta"] == 9000 and public["whisper_model"] == "small"
+    assert public["pin_configured"] is True and public["pin_docente"] == ""
+    assert "llm_api_key" not in public
+    updated = update_public({"max_upload_mb": 55, "whisper_model": "tiny"}, path)
+    assert updated["max_upload_mb"] == 55 and updated["whisper_model"] == "tiny"
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["llm_api_key"] == "segreto" and saved["pin_docente"] == "1234"
+    with pytest.raises(ValueError):
+        update_public({"porta": 10}, path)
+    with pytest.raises(ValueError):
+        update_public({"pin_docente": "abc"}, path)
+
+
+def test_uploads_save_atomically_and_validate(tmp_path):
+    from tools.uploads import UploadTooBig, save_upload
+    ext = {".txt", ".m4a"}
+    name, replaced, copied = save_upload(tmp_path, "../materiale.txt", b"uno",
+                                        ext, 100)
+    assert name == "materiale.txt" and not replaced and not copied
+    assert (tmp_path / "materiale.txt").read_bytes() == b"uno"
+    name, replaced, copied = save_upload(tmp_path, "materiale.txt", b"due",
+                                        ext, 100)
+    assert name == "materiale.txt" and replaced and not copied
+    assert (tmp_path / "materiale.txt").read_bytes() == b"due"
+    with pytest.raises(ValueError):
+        save_upload(tmp_path, "vuoto.txt", b"", ext, 100)
+    with pytest.raises(ValueError):
+        save_upload(tmp_path, "malizioso.exe", b"x", ext, 100)
+    with pytest.raises(UploadTooBig):
+        save_upload(tmp_path, "grande.txt", b"x" * 20, ext, 10)
+    assert not list(tmp_path.glob(".upload-*.tmp"))
+
+
+def test_multipart_parser_and_validation():
+    from tools.multipart import parse_multipart
+    boundary = "ABC"
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; "
+            "filename=\"documento.txt\"\r\n\r\ncontenuto\r\n"
+            f"--{boundary}--\r\n").encode("utf-8")
+    assert parse_multipart(body, f"multipart/form-data; boundary={boundary}") == [
+        ("documento.txt", b"contenuto")]
+    with pytest.raises(ValueError):
+        parse_multipart(b"", "multipart/form-data")
+    empty = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; "
+             "filename=\"vuoto.txt\"\r\n\r\n\r\n"
+             f"--{boundary}--\r\n").encode()
+    with pytest.raises(ValueError):
+        parse_multipart(empty, f"multipart/form-data; boundary={boundary}")
+
+
+def test_job_manager_runs_and_invalidates():
+    from tools.jobs import JobManager
+    events = []
+    manager = JobManager(lambda *args: events.append("history"),
+                         lambda: events.append("invalidate"),
+                         lambda text: events.append("error"))
+    assert manager.start(lambda: None, "generazione", "uno") == (True, False)
+    for _ in range(100):
+        if not manager.state["running"]:
+            break
+        time.sleep(0.01)
+    assert manager.state["ok"] is True
+    assert "invalidate" in events and manager.pending_source("uno") is False
+
+
+def test_job_prints_with_flush_do_not_crash():
+    """`print(..., flush=True)` dentro il job non deve uccidere la build.
+
+    Regressione: LogWriter implementava solo `write`, quindi la sintesi
+    neurale moriva a metà ("'LogWriter' object has no attribute 'flush'").
+    """
+    import io as _io
+    import logging
+    from tools.jobs import JobManager, LogWriter
+
+    manager = JobManager(lambda *a: None, lambda: None, lambda text: None)
+
+    def job():
+        print("sintesi slide 1 [edge] ok", flush=True)
+        print("coda: 2", file=sys.stderr, flush=True)
+        print("multi", "righe", flush=True)
+        # logging.StreamHandler flusha lo stream a ogni record
+        log = logging.getLogger("lezioni-test")
+        log.setLevel(logging.INFO)
+        log.addHandler(logging.StreamHandler(sys.stdout))
+        log.info("record dal logger")
+
+    assert manager.start(job, "generazione", "due") == (True, False)
+    for _ in range(200):
+        if not manager.state["running"]:
+            break
+        time.sleep(0.01)
+    assert manager.state["ok"] is True, manager.state["error"]
+    righe = "\n".join(manager.log)
+    assert "sintesi slide 1 [edge] ok" in righe
+    assert "coda: 2" in righe and "multi righe" in righe
+    assert "record dal logger" in righe
+
+    # contratto text-stream per tqdm/subprocess e altri consumatori
+    w = LogWriter(manager.log)
+    assert w.isatty() is False and w.writable() and not w.readable()
+    assert w.seekable() is False
+    assert w.flush() is None
+    w.writelines(["uno\n", "due\n"])
+    with pytest.raises(_io.UnsupportedOperation):
+        w.fileno()
+
+
+def _struct_ok(titolo="Alpha"):
+    return {"titolo": titolo, "sottotitolo": "S", "intro": "I", "outro": "O",
+            "citazione": "C",
+            "moduli": [
+                {"titolo": f"M{i+1}", "testo": "Testo " * 20, "punti": ["p1","p2"],
+                 "keywords": ["k"], "narrazione": "N", "quiz_narrazione": "Qn",
+                 "quiz": {"domanda": f"D{i+1}?", "ok": "ok", "ko": "ko",
+                          "opzioni": [{"testo": "A", "corretta": True},
+                                      {"testo": "B", "corretta": False}]},
+                 "abbinamenti": [], "vero_falso": [], "sequenza": None,
+                 "compila": [], "scenari": None, "errori": [],
+                 "classificazione": None, "flashcards": [], "workbook": []}
+                for i in range(4)]}
+
+
+def test_lezione_incompleta_non_blocca_la_rigenerazione(tmp_path, monkeypatch):
+    """Una cartella a meta' non e' una lezione: deve poter essere ricostruita.
+
+    Con il controllo "la cartella esiste, quindi salto", il docente che
+    rigenerava un materiale restava con la lezione mai generata e il pannello
+    gli annunciava il job come completato.
+    """
+    import new_lesson as nl
+
+    monkeypatch.setattr(nl, "BASE", tmp_path)
+    monkeypatch.setattr(nl, "PROGRESS_FILE", tmp_path / ".progress.json")
+    monkeypatch.setattr(nl, "extract_source",
+                        lambda src: {"title": "Alpha",
+                                     "sections": [{"heading": "Uno",
+                                                   "paras": ["testo alpha " * 30]}]})
+    monkeypatch.setattr(nl, "ensure_llm", lambda timeout=15: True)
+    monkeypatch.setattr(nl, "llm_structure", lambda ext, **kw: (_struct_ok(ext["title"]), "llm"))
+    rotta = tmp_path / "Alpha_lesson"
+    rotta.mkdir()
+    (rotta / "index.html").write_text("<html>player</html>", encoding="utf-8")
+
+    out, _ok = nl.build_from_source("https://a.example/1")
+    assert (rotta / "lesson-data.js").is_file()
+    # il player a meta' e' stato sostituito, non lasciato com'era
+    assert "player" not in (rotta / "index.html").read_text(encoding="utf-8")
+
+    # adesso che la lezione e' completa, senza --force il salto torna (ed e'
+    # quello che il pannello deve segnalare come errore, non come successo)
+    prima = (rotta / "lesson-data.js").read_text(encoding="utf-8")
+    out, ok = nl.build_from_source("https://a.example/1")
+    assert ok is False, "una lezione completa senza --force deve essere saltata"
+    assert (rotta / "lesson-data.js").read_text(encoding="utf-8") == prima
+
+
+def test_pannello_non_dichiara_completato_una_lezione_non_prodotta(tmp_path):
+    """Senza lesson-data.js non e' stata prodotta nessuna lezione: il job deve
+    fallire con un motivo che dice cosa fare, non annunciare "JOB COMPLETATO"."""
+    import panel
+
+    vuota = tmp_path / "Alpha_lesson"
+    vuota.mkdir()
+    with pytest.raises(RuntimeError) as exc:
+        panel._verifica_prodotto(vuota, False, False)
+    assert "Rigenera" in str(exc.value)
+
+    # lezione generata con avvisi: lesson-data.js c'e', quindi non e' un errore
+    (vuota / "lesson-data.js").write_text("window.LESSON_DATA = {};", encoding="utf-8")
+    panel._verifica_prodotto(vuota, False, False)
+
+    # modalita' file unico: la cartella viene rimossa di proposito
+    panel._verifica_prodotto(tmp_path / "Alpha_singola.html", True, True)
+
+
+def test_piu_fonti_producono_una_sola_lezione(tmp_path, monkeypatch):
+    """Sezione 2 con piu' link: UNA cartella che unisce i materiali.
+
+    Prima della fusione ogni link generava una lezione per conto suo, e il
+    docente che voleva un percorso su due fonti non lo poteva avere.
+    """
+    import new_lesson as nl
+    import sources
+
+    monkeypatch.setattr(nl, "BASE", tmp_path)
+    monkeypatch.setattr(nl, "PROGRESS_FILE", tmp_path / ".progress.json")
+
+    def fake_extract(src):
+        if "a.example" in src:
+            return {"title": "Alpha",
+                    "sections": [{"heading": "Uno", "paras": ["testo alpha " * 30]}]}
+        if "b.example" in src:
+            return {"title": "Beta",
+                    "sections": [{"heading": None, "paras": ["testo beta " * 30]}]}
+        raise ValueError("link non raggiungibile")
+
+    monkeypatch.setattr(sources, "extract_source", fake_extract)
+    monkeypatch.setattr(nl, "ensure_llm", lambda timeout=15: True)
+    monkeypatch.setattr(nl, "llm_structure", lambda ext, **kw: (_struct_ok(ext["title"]), "llm"))
+    out, _ok = nl.build_from_sources(["https://a.example/1", "https://b.example/2"])
+    lezioni = sorted(p.name for p in list(tmp_path.glob("*_lesson")) + list((tmp_path / "lezioni").glob("*_lesson")))
+    assert len(lezioni) == 1, f"una lezione sola per due fonti, trovate: {lezioni}"
+    # il nome porta il titolo unito piu' l'impronta dell'insieme di link
+    assert lezioni[0].startswith("Alpha_Beta_"), lezioni[0]
+    assert (out / "lesson-data.js").is_file()
+
+    # una fonte irraggiungibile non annulla le altre: la lezione esce lo stesso
+    out, _ok = nl.build_from_sources(["https://a.example/1", "https://c.example/3"])
+    lezioni = sorted(p.name for p in list(tmp_path.glob("*_lesson")) + list((tmp_path / "lezioni").glob("*_lesson")))
+    assert len(lezioni) == 2, lezioni
+
+    # due insiemi diversi che iniziano dallo stesso link non devono condividere
+    # la cartella, altrimenti la seconda build si ferma su "esiste gia'"
+    terza = [p.name for p in list(tmp_path.glob("Alpha_*_lesson")) + list((tmp_path / "lezioni").glob("Alpha_*_lesson"))
+             if p.name != lezioni[0]]
+    assert terza, "il nome della lezione non distingue l'insieme dei link"
+
+
+def test_merge_sources_unisce_i_contenuti_di_piu_link():
+    """Più link = un solo documento: le sezioni si accodano con l'intestazione
+    della fonte, così il modello sa da dove arriva ogni parte."""
+    from new_lesson import _merge_sources
+
+    estrazioni = [
+        {"title": "Prima fonte", "sections": [
+            {"heading": "Introduzione", "paras": ["uno", "due"]},
+            {"heading": None, "paras": ["tre"]},
+            {"heading": "Vuota", "paras": []}]},
+        {"title": "Seconda fonte", "sections": [
+            {"heading": None, "paras": ["quattro"]}]},
+    ]
+    m = _merge_sources(estrazioni)
+    assert m["title"] == "Prima fonte — Seconda fonte"
+    assert [s["paras"][0] for s in m["sections"]] == ["uno", "tre", "quattro"]
+    assert m["sections"][0]["heading"] == "Introduzione"
+    # senza intestazione propria: nome del gruppo (quindi la fonte)
+    assert m["sections"][1]["heading"] == "Fonte 1 — Prima fonte"
+    assert m["sections"][2]["heading"] == "Fonte 2 — Seconda fonte"
+    # oltre due fonti il titolo resta leggibile
+    tre = _merge_sources([{"title": "A" * 90, "sections": [{"paras": ["x"]}]},
+                          {"title": "B", "sections": [{"paras": ["y"]}]},
+                          {"title": "C", "sections": [{"paras": ["z"]}]}])
+    assert len(tre["title"]) <= 70 and "+2 altre fonti" in tre["title"]
+
+
+def test_lezione_interrotta_non_e_pubblicata(tmp_path, monkeypatch):
+    """Una build interrotta non deve finire nell'indice degli studenti.
+
+    Il player viene scritto prima dell'audio e `lesson-data.js` solo alla
+    fine: a build fermata a meta' restava una cartella con index.html ma senza
+    dati, che il pannello e l'hub offrivano come se fosse pronta (404 su
+    lesson-data.js e pagina bianca per chi la apriva).
+    """
+    import start_lesson
+    from tools.lesson_admin import lesson_info
+
+    lesson = tmp_path / "Prova_lesson"
+    (lesson / "assets").mkdir(parents=True)
+    (lesson / "index.html").write_text("<html>player</html>", encoding="utf-8")
+    monkeypatch.setattr(start_lesson, "BASE", tmp_path)
+
+    assert [p.name for p in start_lesson.list_lesson_dirs()] == ["Prova_lesson"]
+    assert start_lesson.list_lessons() == []          # non pubblicata
+    assert lesson_info(tmp_path, "Prova_lesson")["incompleta"] is True
+
+    (lesson / "lesson-data.js").write_text(
+        'window.LESSON_DATA = {"titolo":"Prova","slides":[]};\n', encoding="utf-8")
+    assert [p.name for p in start_lesson.list_lessons()] == ["Prova_lesson"]
+    assert lesson_info(tmp_path, "Prova_lesson")["incompleta"] is False
+
+
+def test_split_links_accetta_piuo_link_incolti():
+    """Sezione 2: uno per riga, o tutti incollati con spazi e virgole."""
+    from sources import MAX_BUILD_LINKS, split_links
+
+    assert split_links("https://uno.example/a\nhttps://due.example/b") == [
+        "https://uno.example/a", "https://due.example/b"]
+    assert split_links("uno https://uno.example/a due https://due.example/b tre") == [
+        "https://uno.example/a", "https://due.example/b"]
+    # punteggiatura della frase NON fa parte dell'indirizzo
+    assert split_links("leggi https://uno.example/a, poi https://due.example/b.") == [
+        "https://uno.example/a", "https://due.example/b"]
+    # stessi link ripetuti = una lezione sola
+    assert split_links("https://uno.example/a\nhttps://UNO.example/A") == [
+        "https://uno.example/a"]
+    assert split_links("nessun link qui") == []
+    assert split_links(None) == []
+    # tetto: oltre il massimo non si guarda piu' in la'
+    assert len(split_links("\n".join(f"https://n{i}.example/a" for i in range(20)))) == \
+        MAX_BUILD_LINKS
+
+
+def test_whisper_cache_progress_and_cancel(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import sources
+    audio = tmp_path / "memo.m4a"
+    audio.write_bytes(b"audio-distinto")
+    progress = []
+
+    class FakeModel:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def transcribe(self, path, **kwargs):
+            return [SimpleNamespace(text="parola " * 30, end=15.0)], object()
+
+    monkeypatch.setitem(__import__("sys").modules, "faster_whisper",
+                        SimpleNamespace(WhisperModel=FakeModel))
+    monkeypatch.setattr(sources.importlib.util, "find_spec",
+                        lambda name: object() if name == "faster_whisper" else None)
+    monkeypatch.setattr(sources, "_WHISPER_MODELS", {})
+    monkeypatch.setattr(sources, "_WHISPER_CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(sources, "_audio_duration", lambda path: 30.0)
+    monkeypatch.setattr(sources, "_whisper_model_name", lambda: "base")
+    sources.begin_transcription()
+    sources.set_transcription_progress(lambda *args: progress.append(args))
+    first = sources.extract_audio(audio)
+    assert progress and progress[-1][3] is False
+    progress.clear()
+    second = sources.extract_audio(audio)
+    assert progress[-1][3] is True
+    assert first["sections"][0]["paras"] == second["sections"][0]["paras"]
+    sources.cancel_transcription()
+    assert sources.is_transcription_cancelled()
+    sources.set_transcription_progress(None)
+
+
+
+def test_pin_docente_opzionale_ma_verificato(monkeypatch):
+    import panel
+    h = panel.PanelHandler.__new__(panel.PanelHandler)
+    h.headers = {}
+    monkeypatch.setitem(panel.CONFIG, "pin_docente", "")
+    assert h._teacher_allowed()
+    monkeypatch.setitem(panel.CONFIG, "pin_docente", "1234")
+    assert not h._teacher_allowed()
+    h.headers = {"X-Teacher-Pin": "wrong"}
+    assert not h._teacher_allowed()
+    h.headers = {"X-Teacher-Pin": "1234"}
+    assert h._teacher_allowed()
+
+
+def test_sources_support_pptx_epub_and_audio_dispatch(tmp_path):
+    import zipfile
+    import sources
+    from sources import extract_epub, extract_pptx, extract_source
+
+    pptx = tmp_path / "Lezione.pptx"
+    with zipfile.ZipFile(pptx, "w") as zf:
+        zf.writestr("ppt/slides/slide1.xml", """<p:sld xmlns:p="p" xmlns:a="a">
+          <a:t>Il sistema solare</a:t><a:t> contiene pianeti e stelle.</a:t></p:sld>""")
+    assert "sistema solare" in extract_pptx(pptx)["sections"][0]["paras"][0].lower()
+    assert extract_source(str(pptx))["title"]
+
+    epub = tmp_path / "Libro.epub"
+    with zipfile.ZipFile(epub, "w") as zf:
+        zf.writestr("OEBPS/capitolo1.xhtml", "<html><body><h1>Storia</h1><p>Il primo capitolo.</p></body></html>")
+    assert "capitolo" in extract_epub(epub)["sections"][0]["paras"][0].lower()
+    assert extract_source(str(epub))["sections"]
+
+    # il flag di annullamento e' globale: senza begin_transcription()
+    # l'audio viene rifiutato come 'annullato' da un test precedente
+    sources.begin_transcription()
+    audio = tmp_path / "voce.wav"
+    audio.write_bytes(b"RIFF----WAVE")
+    import importlib.util
+    _backends = any(importlib.util.find_spec(x) for x in ("faster_whisper", "whisper"))
+    if not _backends:
+        try:
+            from whisper_cpp import find_binary
+            _backends = find_binary() is not None
+        except Exception:
+            _backends = False
+    if not _backends:
+        try:
+            extract_source(str(audio))
+        except ValueError as e:
+            assert "Whisper" in str(e)
+        else:
+            raise AssertionError("audio senza libreria non deve fallire silenziosamente")
+
+
+def test_whisper_audio_transcription_reuses_model(tmp_path, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    import sources
+
+    calls = []
+
+    class FakeModel:
+        def __init__(self, *args, **kwargs):
+            calls.append("init")
+
+        def transcribe(self, path, **kwargs):
+            calls.append(path)
+            segments = [SimpleNamespace(text=(
+                "Questa lezione parla di storia e introduce eventi, personaggi "
+                "e concetti importanti per comprendere meglio il periodo."), end=30.0)]
+            return segments, object()
+
+    fake = SimpleNamespace(WhisperModel=FakeModel)
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake)
+    monkeypatch.setattr(sources.importlib.util, "find_spec",
+                        lambda name: object() if name == "faster_whisper" else None)
+    monkeypatch.setattr(sources, "_WHISPER_MODEL", None)
+    monkeypatch.setattr(sources, "_WHISPER_BACKEND", None)
+    monkeypatch.setattr(sources, "_WHISPER_MODELS", {})
+    monkeypatch.setattr(sources, "_WHISPER_CACHE_DIR", tmp_path / "cache")
+    sources.begin_transcription()
+
+    for name, content in (("uno.wav", b"RIFF----WAVE-UNO"), ("due.wav", b"RIFF----WAVE-DUE")):
+        path = tmp_path / name
+        path.write_bytes(content)
+        result = sources.extract_audio(path)
+        assert "storia" in " ".join(result["sections"][0]["paras"])
+
+    assert calls.count("init") == 1
+    assert len(calls) == 3
+    assert sources._WHISPER_MODEL is not None
+    cached = sources.extract_audio(tmp_path / "uno.wav")
+    assert "storia" in " ".join(cached["sections"][0]["paras"])
+    assert len(calls) == 3  # seconda chiamata: cache, nessuna nuova trascrizione
+    sources.set_transcription_progress(None)
+
+
+
+def test_whisper_cpp_il_cammino_felice_non_crassa(tmp_path):
+    """whisper.cpp: dopo il loop il testo va restituito, non crashare.
+
+    C'era un `finally: raise` nel _run: quando la trascrizione terminava
+    bene non c'e' eccezione in corso, quindi Python sollevava "No active
+    exception to reraise". Ogni audio finiva come fallito anche se il
+    testo era stato scritto. Il test usa un finto processo: nessun
+    download, nessuna CPU.
+    """
+    import json
+    from types import SimpleNamespace
+    import whisper_cpp
+
+    def finto_popen(cmd, **kw):
+        out_base = Path(cmd[cmd.index("-of") + 1])
+        out_base.with_suffix(".json").write_text(json.dumps({
+            "transcription": [{"text": "ciao"}, {"text": "mondo"}]}),
+            encoding="utf-8")
+        return SimpleNamespace(
+            stderr=iter(['[00:00:00.000 --> 00:00:01.000] ciao\n']),
+            returncode=0,
+            wait=lambda timeout=None: 0,
+            terminate=lambda: None, kill=lambda: None)
+
+    model = whisper_cpp.WhisperCppModel.__new__(whisper_cpp.WhisperCppModel)
+    model.name, model.language, model.threads = "base", "it", 1
+    model._progress, model._cancel, model._duration = None, None, 0.0
+    old = whisper_cpp.subprocess.Popen
+    whisper_cpp.subprocess.Popen = finto_popen
+    try:
+        testo = model._run(["whisper", "-of", str(tmp_path / "out")], tmp_path / "out")
+    finally:
+        whisper_cpp.subprocess.Popen = old
+    assert testo == "ciao mondo", (
+        f"il testo non e' tornato indietro: {testo!r}")
+
+
+def test_il_flag_annullamento_non_resta_appiccicato():
+    """Dopo una trascrizione annullata, la successiva deve poter partire.
+
+    Il flag e' un Event globale e `begin_transcription()` lo pulisce: senza
+    quello, un annullamento precedente faceva fallire anche l'audio
+    successivo con 'Trascrizione annullata dall'utente'."""
+    import sources
+
+    sources.cancel_transcription()
+    assert sources.is_transcription_cancelled()
+    sources.begin_transcription()
+    assert not sources.is_transcription_cancelled(), (
+        "il flag di annullamento sopravvive al job successivo")

@@ -1,0 +1,128 @@
+# Generatore lezioni — dal materiale alla lezione interattiva
+
+Applicazione locale per il docente: carica un documento, un link, un testo o
+un argomento e ottiene una lezione HTML interattiva (spiegazioni scritte,
+attività con correzione automatica, punteggio e riepilogo finale).
+
+## Avvio
+
+Fai doppio clic su **`AVVIA.bat`** nella cartella principale del progetto.
+Lo script:
+
+1. crea o ripara l'ambiente `.venv` nella cartella principale (preferisce
+   Python 3.15, altrimenti usa il `python` del PATH);
+2. installa le dipendenze da `app/config/requirements.txt`;
+3. avvia il pannello del docente e apre il browser;
+4. attiva di default la **rete di classe** (`LEZIONI_LAN=1`), così PC e
+   tablet sulla stessa Wi-Fi possono aprire le lezioni.
+
+Per avviare solo in locale: imposta `LEZIONI_LAN=0` prima di lanciare lo
+script. `LEZIONI_NO_BROWSER=1` avvia il server senza aprire il browser.
+
+## Struttura del progetto
+
+```
+AVVIA.bat            unico file visibile in radice: avvia tutto
+app/
+  src/               pannello (panel.py), generazione (new_lesson.py), server (start_lesson.py)
+  tools/             player, export, import, sicurezza, UI del pannello (panel_ui/)
+  config/            requirements, config.example.json, ruff.toml, mypy.ini
+  docs/              questo file
+  tests/             suite pytest
+  lezioni/           lezioni generate (*_lesson/) e file unici (*_singola.html)
+  logs/  stato/      log e file di stato runtime (creati all'avvio)
+  config.json        configurazione locale (non finisce su GitHub)
+```
+
+## Il pannello del docente
+
+La pagina mostra tre passi, nell'ordine:
+
+1. **Genera la lezione** — quattro linguette: *Da file* (trascina qui
+   documenti, immagini, presentazioni, EPUB o audio), *Da link* (siti e
+   YouTube, anche più link per riga: diventano una sola lezione), *Da testo*
+   (testo incollato, almeno 50 caratteri), *Da argomento* (descrizione breve
+   espansa dal modello).
+   Il pulsante **Lezione di un'ora** imposta durata standard, livello
+   intermedio e obiettivo automatico; accanto compare il tempo stimato e un
+   avviso per le combinazioni *Approfondita + Avanzato*. Durata, livello,
+   obiettivo, rigenerazione, file unico e trascrizione Whisper stanno in
+   **Opzioni avanzate** (chiuse di default).
+2. **Lezioni generate** — schede con **Apri**, **Mostra in classe** e menu
+   **Azioni** (modifica slide, HTML singolo, ZIP, duplica, rinomina, archivia,
+   elimina). La ricerca cerca nel titolo e nel contenuto. Archivio e file
+   unici compaiono solo quando esistono.
+3. **Condividi in classe** — QR e link per far aprire la lezione a tablet e
+   telefoni sulla stessa Wi-Fi. Se la rete di classe non è attiva compare il
+   pulsante **Riavvia per la classe**. **Scegli la lezione da mostrare**
+   imposta la lezione condivisa: gli studenti la vedono intera.
+
+Nell'indice delle lezioni (hub) il tasto `/` porta alla ricerca e **Invio**
+apre la prima lezione trovata.
+
+In fondo c'è il blocco chiuso **Strumenti tecnici e assistenza**:
+ambiente e dipendenze, registro di generazione, impostazioni (porta, upload,
+Whisper, IP fisso, PIN, cestino), modello LLM (scelta modello, probe, storici),
+manutenzione (aggiorna player, cronologia, import ZIP), diagnostica di rete,
+pulizia file temporanei e cestino.
+
+### Sicurezza
+
+- Le API `/api/*` rispondono solo dal PC del docente (loopback); dalla LAN si
+  vedono unicamente indice e lezioni.
+- Host e Origin vengono controllati contro DNS-rebinding e CSRF.
+- Se impostato un PIN docente, serve per ogni operazione che modifica dati.
+- I file del progetto (config, sorgenti, log) non vengono mai serviti.
+- La condivisione in classe è consentita solo dal PC del docente.
+
+## Generazione e LLM
+
+La generazione richiede un LLM raggiungibile (predefinito 9Router locale su
+`http://localhost:20128/v1`, modello `comboact`). I valori predefiniti in
+`app/config/config.example.json` e in `tools/common.py` sono tarati sulle
+rotte gratuite:
+
+- `llm_timeout`: 240 s (valori ammessi 180–300)
+- `llm_deadline`: 600 s
+- `llm_parallel`: 2 richieste concorrenti (valori ammessi 1–3)
+- `llm_disable_token_saver`: `true`
+- `llm_modelli_fallback`: lista di modelli di riserva
+
+Copia `app/config/config.example.json` in `app/config.json` per personalizzare
+URL, modello, chiave o parametri. La configurazione locale non va su git.
+
+## Cosa viene generato
+
+- **Lezione** in `app/lezioni/Nome_lesson/` (o file unico
+  `Nome_singola.html`): apertura, moduli con spiegazione scritta, attività
+  interattive (quiz, vero/falso, completa, ordina, casi pratici, trova
+  l'errore, abbinamenti), conclusione e riepilogo.
+- Il player è autogenerato: tema chiaro/scuro, tinta d'accento derivata dal
+  titolo, correzione locale, punteggi, salvataggio della progressione,
+  stampa/PDF, report scaricabile in CSV/JSON, appunti per slide, lettura ad
+  alta voce (SpeechSynthesis) e supporto BES/DSA.
+- I file HTML unici funzionano senza server (doppio clic o invio via email).
+
+## Da terminale (dalla cartella `app/`)
+
+```bash
+python src/panel.py                  # pannello del docente
+python src/new_lesson.py build documento.docx
+python src/new_lesson.py build https://esempio.it/pagina
+python src/new_lesson.py build --topic="Il ciclo dell'acqua"
+python src/new_lesson.py preview documento.docx
+python src/start_lesson.py           # hub o lezione
+python src/rigenera_player.py        # riallinea player e HTML singoli
+python src/check_env.py --allow-no-llm
+python -m pytest tests/ -q
+```
+
+Dipendenze opzionali per PDF, YouTube e Whisper:
+`pip install -r config/requirements-extra.txt`.
+
+## Identità grafica
+
+Pannello, hub, report e player condividono l'identità **Aurora**: tema scuro
+notte blu e tema chiaro carta, accento blu‑turchese, titoli con grazie e
+interfaccia sans. I contrasti testo/superficie rispettano WCAG AA (4.5:1) e
+sono verificati da `tests/test_contrasto.py`.

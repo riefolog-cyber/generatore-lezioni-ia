@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d1322">
+<title>Pannello del docente — Generatore lezioni</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%235b8cff'/><path fill='%23ffffff' d='M6 5.5h5.2c1.7 0 2.8.9 2.8 2.5v9.5c-.5-.7-1.3-1.1-2.4-1.1H6zm12 0h-2.6c-.6 0-1.1.1-1.4.4V17.5c.5-.7 1.3-1.1 2.4-1.1H18z'/></svg>">
+@@CSS@@
+</head>
+<body>
+<a class="skip-link" href="#main">Vai al contenuto</a>
+<div class="wrap" role="main">
+<span id="main" tabindex="-1" class="skip-target"></span>
+  <header class="topbar">
+    <span class="mk" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 5.5c2.7-.7 5.3-.3 8 1.2 2.7-1.5 5.3-1.9 8-1.2v12c-2.7-.7-5.3-.3-8 1.2-2.7-1.5-5.3-1.9-8-1.2z"/>
+        <path d="M12 6.7v12"/>
+      </svg>
+    </span>
+    <div class="brand">
+      <h1>Generatore lezioni</h1>
+      <span class="h1sub">Pannello del docente</span>
+    </div>
+    <button id="btnTheme" class="iconbtn" type="button" aria-label="Tema chiaro / scuro" title="Tema chiaro / scuro">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.1M12 19.4v2.1M2.5 12h2.1M19.4 12h2.1M5.2 5.2l1.5 1.5M17.3 17.3l1.5 1.5M18.8 5.2l-1.5 1.5M6.7 17.3l-1.5 1.5"/></svg>
+    </button>
+  </header>
+  <div class="statusline" id="statusline" aria-live="polite">…</div>
+  <div class="banner warn" id="stale" hidden>
+    <b>Il programma è stato aggiornato.</b> Chiudi il pannello e riapri <b>AVVIA.bat</b> per usare la versione nuova.
+  </div>
+  <div class="banner ok" id="autoupd" hidden role="status" title="Clic per chiudere"></div>
+
+  <main class="steps">
+    <section class="card area-gen stepcard">
+      <div class="cardhead">
+        <h2><span class="step">1</span> Genera la lezione</h2>
+        <p class="hint">Scegli come partire: un file, un link, un testo o un argomento.</p>
+      </div>
+      <div class="gentabs" role="tablist" aria-label="Da cosa generare la lezione">
+        <button type="button" role="tab" id="tabFile" aria-controls="panelFile" aria-selected="true">Da file</button>
+        <button type="button" role="tab" id="tabLink" aria-controls="panelLink" aria-selected="false" tabindex="-1">Da link</button>
+        <button type="button" role="tab" id="tabText" aria-controls="panelText" aria-selected="false" tabindex="-1">Da testo</button>
+        <button type="button" role="tab" id="tabTopic" aria-controls="panelTopic" aria-selected="false" tabindex="-1">Da argomento</button>
+      </div>
+      <div class="genpanel" id="panelFile" role="tabpanel" aria-labelledby="tabFile">
+        <div class="upzone" id="upzone" role="group" aria-label="Zona di caricamento: trascina qui i file oppure usa il pulsante Sfoglia"
+             title="Trascina qui un file oppure clicca per sceglierlo">
+          <input type="file" id="upfile" accept=".docx,.pdf,.txt,.md,.html,.htm,.pptx,.epub,.mp3,.m4a,.wav,.png,.jpg,.jpeg,.webp,.gif" multiple hidden>
+          <span class="upico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 15.5v2.7A1.8 1.8 0 0 0 5.8 20h12.4a1.8 1.8 0 0 0 1.8-1.8v-2.7"/></svg>
+          </span>
+          <span class="big">Trascina qui un documento, una foto o un audio</span>
+          <span class="sub2" id="uptxt">Documenti, presentazioni, EPUB o audio MP3/M4A/WAV</span>
+          <div class="uprow upcenter"><button class="mini" id="btnBrowse" type="button">Sfoglia file…</button></div>
+          <div class="uprow upchosen" id="uprow" hidden>
+            <span class="name" id="upname"></span>
+            <span class="meta" id="upsize"></span>
+            <button class="primary" id="btnUpGen" type="button">Carica e genera</button>
+            <button class="mini ghost" id="btnUp" type="button">Solo carica</button>
+            <button class="mini ghost" id="btnUpX" type="button" aria-label="Annulla selezione">✕</button>
+          </div>
+          <div class="upmsg" id="upmsg" hidden></div>
+        </div>
+        <div id="materials"></div>
+      </div>
+      <div class="genpanel" id="panelLink" role="tabpanel" aria-labelledby="tabLink" hidden>
+        <div class="urlrow">
+          <textarea id="url" rows="3" class="grow"
+            placeholder="https://it.wikipedia.org/wiki/…&#10;https://www.youtube.com/watch?v=…&#10;https://www.raiplay.it/video/…"></textarea>
+          <button id="btnUrl" class="primary" title="Genera da link (Ctrl+Invio nel campo)">Genera da link</button>
+        </div>
+        <p class="upmsg sm mt8">Un link per riga. Con più link nasce una sola lezione che unisce i contenuti (fino a 10). Ctrl+Invio nel campo genera direttamente.</p>
+        <div class="upmsg" id="urlMsg" hidden></div>
+      </div>
+      <div class="genpanel" id="panelText" role="tabpanel" aria-labelledby="tabText" hidden>
+        <div class="urlrow"><input id="txtTitle" placeholder="Titolo della lezione (es. Il sistema solare)" maxlength="80"></div>
+        <div class="urlrow mt8">
+          <textarea id="txtBody" rows="4" placeholder="Incolla qui il testo (almeno 50 caratteri)…"></textarea>
+        </div>
+        <div class="uprow"><button class="primary" id="btnText" type="button">Genera da testo</button></div>
+      </div>
+      <div class="genpanel" id="panelTopic" role="tabpanel" aria-labelledby="tabTopic" hidden>
+        <div class="urlrow">
+          <textarea id="topicText" rows="3" maxlength="2000" class="grow"
+            placeholder="Descrivi l'argomento: tema, età degli studenti, cosa vuoi ottenere…&#10;es. Il ciclo dell'acqua per ragazzi di 11 anni, con esperimenti semplici"></textarea>
+        </div>
+        <div class="topic-chips">
+          <button type="button" class="mini ghost topic-chip" data-topic="Il ciclo dell’acqua per ragazzi di 11 anni, con esperimenti semplici da descrivere">Il ciclo dell’acqua</button>
+          <button type="button" class="mini ghost topic-chip" data-topic="Le frazioni per la quinta elementare: metà, quarti e confronti, con esempi concreti come pizza e cioccolata">Le frazioni</button>
+          <button type="button" class="mini ghost topic-chip" data-topic="La rivoluzione francese in breve: cause, fasi principali e conseguenze, linguaggio adatto a studenti di 14 anni">Rivoluzione francese</button>
+        </div>
+        <p class="upmsg sm mt8">Basta una descrizione: il modello prepara il testo e poi moduli e attività. Ctrl+Invio genera.</p>
+        <div class="upmsg upcount"><span id="topicCount">0/2000</span></div>
+        <div class="upmsg" id="topicMsg" hidden></div>
+        <div class="uprow"><button class="primary" id="btnTopic" type="button">Genera dall'argomento</button></div>
+      </div>
+
+      <div class="presetrow">
+        <button type="button" class="chipbtn" id="presetOra" title="Imposta durata standard, livello intermedio e obiettivo automatico">⏱ Lezione di un'ora</button>
+        <span class="tempo" id="tempoStimato" aria-live="polite"></span>
+      </div>
+
+      <details class="adv">
+        <summary>Opzioni avanzate: durata, livello, obiettivo e formato</summary>
+        <div class="opts">
+          <label>Durata <select id="profDurata">
+            <option value="breve">Breve (3-4 moduli)</option>
+            <option value="standard" selected>Standard (4-7 moduli)</option>
+            <option value="approfondita">Approfondita (6-8 moduli)</option>
+          </select></label>
+          <label>Livello <select id="profLivello">
+            <option value="base">Base</option>
+            <option value="intermedio" selected>Intermedio</option>
+            <option value="avanzato">Avanzato</option>
+          </select></label>
+          <label>Obiettivo <select id="profObiettivo">
+            <option value="auto" selected>Automatico (misto)</option>
+            <option value="conoscenza">Conoscere e ricordare</option>
+            <option value="comprensione">Capire e spiegare</option>
+            <option value="applicazione">Applicare una regola</option>
+            <option value="analisi">Analizzare e confrontare</option>
+          </select></label>
+        </div>
+        <div class="opts checks">
+          <label><input type="checkbox" id="forceAll"> Rigenera anche le lezioni già esistenti</label>
+          <label><input type="checkbox" id="singleAll" checked> Crea un file HTML unico, senza cartella</label>
+          <label><input type="checkbox" id="whisperAudio"> Trascrivi gli audio con Whisper</label>
+        </div>
+      </details>
+    </section>
+
+    <section class="card area-lez stepcard">
+      <div class="cardhead">
+        <h2><span class="step">2</span> Lezioni generate <span id="outputRootWarn" class="badge warn" hidden></span></h2>
+        <p class="hint">Apri una lezione, modificala o mostrala alla classe.</p>
+      </div>
+      <div class="urlrow mb8">
+        <input id="lessonSearch" type="search" placeholder="Cerca nel titolo o nel contenuto…" aria-label="Cerca una lezione">
+      </div>
+      <div class="content-results" id="contentResults" aria-live="polite" hidden></div>
+      <div id="lessons"></div>
+      <div id="singlesWrap" class="subblock" hidden>
+        <h3>File unici (HTML singolo)</h3>
+        <div id="singles"></div>
+      </div>
+      <details id="archiveBox" class="fold" hidden>
+        <summary>Archivio lezioni (<span id="archiveCount">0</span>)</summary>
+        <div id="archived" class="mt8"></div>
+      </details>
+    </section>
+
+    <section class="card area-sh stepcard">
+      <div class="cardhead">
+        <h2><span class="step">3</span> Condividi in classe <span class="h2sub">stessa Wi-Fi</span></h2>
+        <p class="hint">Scegli una lezione e fai inquadrare il QR dal telefono o dal tablet.</p>
+      </div>
+      <div id="lanState" class="upmsg sm" aria-live="polite">Controllo connessione di classe…</div>
+      <div id="lanOffBox" class="lan-off" hidden>
+        <div class="lan-off-title">Rete di classe non attiva</div>
+        <p class="upmsg sm">Il pannello è visibile solo su questo PC. Riavvialo in modalità rete di classe per aprire la lezione dal cellulare.</p>
+        <div class="btnrow mt10">
+          <button class="mini primary" id="btnRestartLan" type="button">Riavvia per la classe</button>
+        </div>
+        <p class="upmsg sm mt8" id="lanRestartMsg">Dopo il riavvio: PC e cellulare sulla stessa Wi-Fi, poi riapri questa pagina.</p>
+      </div>
+      <div class="lanrow">
+        <img id="lanQr" hidden tabindex="0" role="button"
+             title="Clicca per vedere il QR a schermo intero"
+             alt="QR per aprire la lezione dal telefono">
+        <div class="grow">
+          <div class="urlrow"><input id="lanUrl" readonly placeholder="Caricamento indirizzo…">
+            <button class="mini" id="btnLanCopy" type="button">Copia link</button>
+            <button class="mini ghost" id="btnLan" type="button" title="Ricarica indirizzo e stato">Aggiorna</button></div>
+          <p class="upmsg sm">Gli studenti vedono solo le lezioni, non questo pannello.</p>
+          <div class="upmsg sm" id="lanWarn" hidden></div>
+        </div>
+      </div>
+      <button class="bigbtn" id="btnFocusPick" type="button"
+              title="Scegli la lezione da far vedere agli alunni: la vedranno intera, dall'inizio alla fine">Scegli la lezione da mostrare</button>
+      <div class="upmsg sm mt10" id="focusNow" hidden></div>
+    </section>
+
+    <section class="card area-ed" id="editor" hidden>
+      <div class="cardhead">
+        <h2>Modifica slide <span id="edMeta" class="h2sub"></span></h2>
+      </div>
+      <div class="urlrow">
+        <select id="edSel" class="flex1"></select>
+        <button class="mini ghost" id="edClose" type="button">Chiudi</button>
+      </div>
+      <div class="urlrow mt8"><input id="edTitle" placeholder="Titolo slide" maxlength="200"></div>
+      <div class="urlrow mt8"><input id="edNarr" placeholder="Spiegazione mostrata sotto la slide" maxlength="3000"></div>
+      <div class="urlrow mt8"><textarea id="edNote" placeholder="Note private del docente (non mostrate agli studenti)" maxlength="2000" rows="3"></textarea></div>
+      <div class="urlrow mt8"><input id="edQuizQ" placeholder="Domanda quiz (vuoto = nessun quiz)"></div>
+      <div class="urlrow mt8"><input id="edQuizOpts" placeholder="Opzioni, una per riga — * davanti = corretta (es. * Roma)"></div>
+      <div class="uprow">
+        <button class="mini primary" id="edSave" type="button">Salva</button>
+        <button class="mini ghost" id="edBack" type="button" title="Sposta slide indietro">← Sposta</button>
+        <button class="mini ghost" id="edFwd" type="button" title="Sposta slide avanti">Sposta →</button>
+        <button class="mini ghost" id="edAdd" type="button" title="Aggiungi slide contenuto">+ Aggiungi</button>
+        <button class="mini ghost danger" id="edDel" type="button" title="Elimina questa slide">✕ Elimina</button>
+      </div>
+      <div class="upmsg" id="edMsg" hidden></div>
+    </section>
+
+    <details class="card tech" id="techTools">
+      <summary>
+        <span class="techico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.2a4 4 0 0 0 5.3 5.3L11 20.3a3 3 0 0 1-4.2-4.2z"/><path d="M3 7.5h6M5 4.5v6"/></svg>
+        </span>
+        <span class="techsum"><b>Strumenti tecnici e assistenza</b><small>Registro, impostazioni, LLM, manutenzione, diagnostica e pulizia</small></span>
+      </summary>
+      <div class="techgrid">
+        <div class="techbox area-amb">
+          <h3>Ambiente</h3>
+          <div class="chips" id="deps"></div>
+        </div>
+
+        <div class="techbox area-log logcard">
+          <h3>Registro di generazione <span id="jobinfo" class="h2sub"></span> <span id="progTxt" class="prog"></span></h3>
+          <div class="btnrow mb8">
+            <button class="mini ghost" id="btnLogBig" type="button" title="Ingrandisci il log">⤢ Ingrandisci</button>
+            <button class="mini ghost" id="btnCopyLog" type="button" title="Copia il log negli appunti">Copia log</button>
+            <button class="mini ghost" id="btnCancelQ" type="button" hidden>Svuota coda</button>
+            <button class="mini ghost" id="btnCancelJob" type="button" hidden>⏹ Annulla trascrizione</button>
+          </div>
+          <div class="logwrap">
+            <pre id="log" title="Il log si aggiorna da solo: le ultime righe sono in fondo">Il log apparirà qui durante la generazione…</pre>
+            <button class="mini ghost logbottom" id="btnLogBottom" type="button" hidden>Vai in fondo ↓</button>
+          </div>
+        </div>
+
+        <div class="techbox area-set">
+          <h3>Impostazioni</h3>
+          <div class="grid2">
+            <label>Porta server <input id="setPorta" type="number" min="1024" max="65535"></label>
+            <label>Upload massimo (MB) <input id="setUpload" type="number" min="1" max="1000"></label>
+            <label>Modello Whisper <select id="setWhisper">
+              <option value="tiny">Veloce (tiny)</option><option value="base">Bilanciato (base)</option>
+              <option value="small">Preciso (small)</option></select></label>
+            <label>IP fisso (facoltativo) <input id="setLanIp" maxlength="15"></label>
+            <label>PIN docente (facoltativo) <input id="setPin" type="password" maxlength="12" inputmode="numeric"></label>
+            <label>Batch cestino da mantenere <input id="setTrashBatches" type="number" min="1" max="20"></label>
+            <label>Giorni retention cestino <input id="setTrashDays" type="number" min="1" max="365"></label>
+            <label class="mini check"><input type="checkbox" id="setTrashAutoPrune" checked> Pulizia automatica cestino</label>
+            <p class="upmsg" id="trashAutoPruneNote" aria-live="polite"></p>
+            <label>Avviso cestino: batch <input id="setTrashWarnBatches" type="number" min="1" max="500"></label>
+            <label>Avviso cestino: MB <input id="setTrashWarnMb" type="number" min="10" max="10240"></label>
+          </div>
+          <label class="mini check chkline"><input type="checkbox" id="clearPin"> Rimuovi il PIN docente</label>
+          <div class="uprow"><button class="primary" id="btnSaveSettings" type="button">Salva impostazioni</button>
+            <span class="upmsg" id="settingsMsg"></span></div>
+        </div>
+
+        <div class="techbox area-llm">
+          <h3>Modello LLM</h3>
+          <p class="upmsg" id="llmStatus" aria-live="polite">Stato LLM: controllo in corso…</p>
+          <div class="opts">
+            <label>Modello <select id="llmModel"></select></label>
+            <label>TTL probe (s) <input id="llmTtl" type="number" min="30" max="3600"></label>
+            <label>Timeout probe (s) <input id="llmProbeTimeout" type="number" min="3" max="30"></label>
+            <label>Budget probe (s) <input id="llmProbeBudget" type="number" min="10" max="120"></label>
+            <label>Storico max KB <input id="llmHistoryMaxKb" type="number" min="32" max="2048"></label>
+            <label>Audit max KB <input id="llmAuditMaxKb" type="number" min="32" max="2048"></label>
+          </div>
+          <div class="uprow">
+            <button class="mini" id="btnLlmSave" type="button">Salva LLM</button>
+            <button class="mini ghost" id="btnLlmModels" type="button" title="Ricarica l'elenco dei modelli da 9router">↻ Modelli</button>
+            <button class="mini ghost" id="btnLlmProbe" type="button" title="Prova ora i modelli configurati">⚡ Prova modello ora</button>
+            <button class="mini ghost" id="btnLlmClearHistory" type="button" title="Svuota lo storico locale dei probe">Svuota storico</button>
+          </div>
+          <p class="upmsg" id="llmWarn" hidden></p>
+          <div id="llmProbeOut" class="probeOut" hidden></div>
+          <pre id="llmHistory" hidden></pre>
+        </div>
+
+        <div class="techbox area-maint">
+          <h3>Manutenzione e archivio</h3>
+          <div class="btnrow">
+            <button class="mini" id="btnRefreshPlayer" type="button"
+                    title="Riscrive CSS, JavaScript e service worker di tutte le lezioni già generate, senza toccare i contenuti">
+              🎨 Aggiorna il player</button>
+            <button class="mini ghost" id="btnClearHist" type="button" title="Cancella la cronologia generazioni">🗑 Svuota cronologia</button>
+            <button class="mini ghost" id="btnImportZip" type="button" title="Importa una lezione esportata in ZIP">⬆ Importa ZIP</button>
+            <input type="file" id="importZipFile" accept=".zip,application/zip" aria-label="Scegli il file ZIP della lezione da importare" hidden>
+          </div>
+          <div class="upmsg" id="importMsg" role="status" aria-live="polite" hidden></div>
+          <div id="hist"><div class="hempty">Nessun job ancora.</div></div>
+          <div id="maintMsg" class="sm mt8"></div>
+        </div>
+
+        <div class="techbox area-help">
+          <h3>Assistenza e diagnostica</h3>
+          <div class="uprow">
+            <button class="mini" id="btnDiagnostica" type="button">Controlla computer e rete</button>
+            <button class="mini ghost" id="btnDiagRapida" type="button" title="Diagnostica rapida: rete + LLM + check_env">Diagnostica rapida</button>
+            <label class="mini check"><input type="checkbox" id="diagSkipCheck"> Salta check_env</label>
+            <button class="mini ghost" id="btnDiagLast" type="button" title="Mostra l'ultimo risultato della diagnostica rapida">Ultimo risultato</button>
+            <select id="logsFilter" class="mini ghost" title="Filtra i log scaricati" aria-label="Filtra i log scaricati">
+              <option value="tutto">Tutti i log</option>
+              <option value="errori">Solo errori</option>
+              <option value="recenti">Solo recenti (100 righe)</option>
+            </select>
+            <button class="mini ghost" id="btnLogsDl" type="button">Scarica log per assistenza</button>
+            <label class="mini">Report <select id="diagMode" class="mini"><option value="tech">Solo tecnico</option><option value="full">Con log redatti</option></select></label>
+            <button class="mini ghost" id="btnDiagReport" type="button" title="Scarica un report diagnostico">Report diagnostico</button>
+            <button class="mini ghost" id="btnCopyDiag" type="button" title="Copia il riepilogo diagnostico">Copia riepilogo</button>
+            <span id="diagOutputWarn" class="badge warn" hidden></span>
+          </div>
+          <details class="fold">
+            <summary>Pulizia file temporanei e cestino</summary>
+            <div class="uprow mt8">
+              <button class="mini ghost" id="btnCleanupPreview" type="button" title="Elenca file temporanei/rigenerabili (non sposta nulla)">Pulizia (solo elenco)</button>
+              <button class="mini ghost" id="btnCleanupDelete" type="button" title="Sposta nel cestino i file temporanei/rigenerabili (chiede conferma)">Esegui pulizia</button>
+              <button class="mini ghost" id="btnCleanupCache" type="button" title="Sposta nel cestino solo le cache rigenerabili">Svuota solo cache</button>
+              <button class="mini ghost" id="btnCleanupTemp" type="button" title="Sposta nel cestino solo i file temporanei">Svuota solo temporanei</button>
+              <select id="trashBatch" class="mini ghost" title="Batch cestino da ripristinare" hidden></select>
+              <button class="mini ghost" id="btnCleanupUndo" type="button" title="Ripristina il batch selezionato" hidden>Annulla pulizia</button>
+              <button class="mini ghost" id="btnTrashEmpty" type="button" title="Svuota definitivamente il cestino" hidden>Svuota cestino</button>
+              <select id="trashDetailFilter" class="mini ghost" title="Filtro dettagli cestino" hidden>
+                <option value="">Tutti</option><option value="conflicts">Solo conflitti</option><option value="missing">Solo mancanti</option>
+              </select>
+              <button class="mini ghost" id="btnTrashDetail" type="button" title="Dettagli del batch cestino selezionato" hidden>Dettagli cestino</button>
+              <button class="mini ghost" id="btnSpaceSummary" type="button" title="Riepilogo spazio recuperabile">Riepilogo spazio</button>
+              <button class="mini ghost" id="btnActionReport" type="button" title="Scarica il report JSON dell'ultima azione" hidden>Scarica report azione</button>
+              <button class="mini ghost" id="btnArchiveExports" type="button" title="Sposta export/report/archivi in archivio_lezioni">Archivia export</button>
+            </div>
+            <p class="upmsg" id="trashStatus" aria-live="polite" hidden></p>
+          </details>
+          <pre id="diagnostica" hidden aria-live="polite"></pre>
+          <noscript><p class="upmsg err">Per la diagnostica serve JavaScript.
+            Con il pannello aperto su questo computer, apri direttamente
+            <a href="/api/diagnostica" target="_blank" rel="noopener">/api/diagnostica</a>.</p></noscript>
+        </div>
+      </div>
+    </details>
+
+    <p class="footnote">Tutto resta su questo computer. Le lezioni sono file HTML pronti da aprire o condividere.</p>
+  </main>
+
+  <div id="qrOv" class="qrOv" hidden role="dialog" aria-modal="true" aria-label="QR a schermo intero">
+    <img id="qrOvImg" alt="QR a schermo intero">
+    <div class="qru" id="qrOvUrl"></div>
+    <button type="button" class="mini primary" id="qrOvClose">Chiudi (Esc)</button>
+  </div>
+
+  <div id="focusOv" class="qrOv" hidden role="dialog" aria-modal="true" aria-label="Scegli la lezione da mostrare">
+    <div class="fbox">
+      <h3>Lezione da mostrare agli alunni</h3>
+      <input id="focusSearch" type="search" autocomplete="off" aria-label="Cerca una lezione da mostrare"
+             placeholder="Cerca fra le tue lezioni…">
+      <div id="focusList"><div class="fempty">Caricamento lezioni…</div></div>
+      <img id="focusQr" hidden tabindex="0" role="button"
+           title="Clicca per vedere il QR a schermo intero"
+           alt="QR per aprire la lezione dal telefono">
+      <div class="urlrow"><input id="focusUrl" readonly placeholder="Scegli una lezione dalla lista…">
+        <button class="mini" id="btnFocusCopy" type="button">Copia link</button>
+        <button class="mini" id="btnFocusOpen" type="button">Apri</button>
+        <button class="mini primary" id="btnFocusQr" type="button">QR grande</button></div>
+      <p class="fhint">Gli alunni vedono la lezione per intero: moduli, attività e riepilogo finale. Link e QR puntano a questa lezione.</p>
+      <button class="mini fclose" id="focusOvClose" type="button">Chiudi (Esc)</button>
+    </div>
+  </div>
+
+  <div id="dlgOv" class="qrOv" hidden role="dialog" aria-modal="true" aria-labelledby="dlgTit">
+    <div class="fbox dlgbox">
+      <h3 id="dlgTit">Conferma</h3>
+      <p id="dlgMsg" class="dlgmsg"></p>
+      <input id="dlgInp" hidden>
+      <div class="uprow dlgbtns">
+        <button type="button" id="dlgNo" class="mini ghost">Annulla</button>
+        <button type="button" id="dlgExtra" class="mini" hidden></button>
+        <button type="button" id="dlgOk" class="mini primary">OK</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+@@JS@@
+</body>
+</html>
