@@ -22,7 +22,7 @@ import pytest
 BASE = Path(__file__).resolve().parent.parent
 UI = BASE / "tools" / "panel_ui"
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 
 def test_i_file_del_pannello_esistono_e_non_sono_vuoti():
@@ -205,7 +205,7 @@ def test_il_pannello_riconosce_whisper_anche_su_arm():
     l'). Falso negativo: si perdeva tempo a credere che l'audio non fosse
     supportato. Ora un backend qualsiasi basta.
     """
-    src = io.open(BASE / "panel.py", encoding="utf-8").read()
+    src = io.open(BASE / "src" / "panel.py", encoding="utf-8").read()
     i = src.find("def whisper_disponibile()")
     assert i > 0, "manca il controllo whisper che accetta anche whisper.cpp"
     corpo = src[i:src.find("return {", i)]

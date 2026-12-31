@@ -14,9 +14,19 @@ def parse_multipart(body: bytes, content_type: str):
     separator = b"--" + (match.group(1) or match.group(2)).encode("utf-8")
     files = []
     for part in body.split(separator):
-        part = part.strip(b"\r\n")
-        if not part or part == b"--":
+        # via SOLO il CRLF di delimitazione: strip(b"\r\n") toglieva anche i
+        # CRLF finali del file stesso, corrompendo i documenti che chiudono
+        # con quei byte (un .docx puo' finire con \r o \n)
+        if part.startswith(b"\r\n"):
+            part = part[2:]
+        elif part.startswith(b"\n"):
+            part = part[1:]
+        if not part or part.startswith(b"--"):
             continue
+        if part.endswith(b"\r\n"):
+            part = part[:-2]
+        elif part.endswith(b"\n"):
+            part = part[:-1]
         head_end = part.find(b"\r\n\r\n")
         if head_end < 0:
             continue

@@ -19,10 +19,8 @@ Le guardie non sono un dettaglio estetico, sono il contratto di sicurezza:
 
   - `localhost`     l'endpoint è riservato a chi è già sul PC del docente.
                     E' il default di quasi tutte le API.
-  - `pin_classe`    serve anche dalla rete di classe, ma solo con il PIN
-                    docente (dati degli studenti, export della classifica).
-  - `pubblica`      raggiungibile da chiunque sulla rete (hub, lezione
-                    condivisa): niente dati del docente.
+  - `pubblica` esiste solo come valore riconosciuto dal registro: nessuna
+    rotta attuale lo usa (classifica e timer rimossi).
 
 La tabella è l'unica fonte di verità: `panel.py` la interroga e, se un path
 risulta sconosciuto, il test `test_panel_routes.py` lo segnala.
@@ -31,7 +29,6 @@ from __future__ import annotations
 
 # ------------------------------------------------------------------ guardie
 LOCALHOST = "localhost"      # solo dal PC del docente (loopback)
-PIN_CLASSE = "pin_classe"    # anche dalla rete, ma solo con PIN docente
 PUBBLICA = "pubblica"        # raggiungibile da chiunque sulla rete
 
 
@@ -68,35 +65,37 @@ class Route:
         return f"Route({self.method!r}, {self.guardia!r})"
 
 
-# Rotte raggiungibili anche dalla rete di classe: sono le uniche due che
-# mostrano dati degli studenti, e quindi chiedono il PIN docente.
-PINNED = PIN_CLASSE
-# Il resto delle API del pannello lavora sulla configurazione e sul filesystem
-# del docente: mai dalla rete di classe.
+# Tutte le API del pannello lavorano sulla configurazione e sul filesystem
+# del docente: solo localhost, nessuna eccezione sulla rete di classe.
 LOCAL = LOCALHOST
-
 GET_ROUTES = {
-    "/api/classifica": Route("classifica", PINNED, "classifica di classe"),
-    "/api/classifica_export": Route("classifica_export", PINNED, "export classifica"),
     "/api/state": Route("stato", LOCAL, "stato del lavoro in corso"),
     "/api/log": Route("log", LOCAL, "log in tempo reale"),
-    "/api/build": Route("build", LOCAL, "genera da file/link"),
-    "/api/reaudio": Route("reaudio", LOCAL, "rigenera l'audio"),
+    "/api/build": Route("build", LOCAL, "genera da file/link", rate_limit=True),
     "/api/export_single": Route("export_single", LOCAL, "esporta file HTML unico"),
+    "/api/export_zip": Route("export_zip", LOCAL, "esporta lezione in ZIP"),
     "/api/progress": Route("progresso", LOCAL, "avanzamento"),
     "/api/history": Route("history", LOCAL, "cronologia generazioni"),
     "/api/lan": Route("lan", LOCAL, "indirizzo LAN e lezione condivisa"),
     "/api/qr": Route("qr", LOCAL, "QR della lezione"),
     "/api/diagnostica": Route("diagnostica", LOCAL, "diagnostica"),
+    "/api/diagnostica_rapida": Route("diagnostica_rapida", LOCAL, "diagnostica rapida"),
+    "/api/llm_status": Route("llm_status", LOCAL, "stato probe LLM"),
+    "/api/llm_models": Route("llm_models", LOCAL, "modelli LLM disponibili"),
+    "/api/llm_probe": Route("llm_probe", LOCAL, "prova modelli LLM ora"),
+    "/api/diagnostic_report": Route("diagnostic_report", LOCAL, "report diagnostico"),
+    "/api/diagnostica_report": Route("diagnostic_report", LOCAL, "report diagnostico (alias)"),
+    "/api/cleanup_preview": Route("cleanup_preview", LOCAL, "anteprima pulizia file temporanei"),
+    "/api/archive_preview": Route("archive_preview", LOCAL, "anteprima archiviazione export/report"),
+    "/api/trash_batches": Route("trash_batches", LOCAL, "batch cestino pulizia"),
+    "/api/trash_detail": Route("trash_detail", LOCAL, "dettaglio batch cestino"),
+    "/api/trash_undo_preview": Route("trash_undo_preview", LOCAL, "preflight ripristino cestino"),
+    "/api/space_summary": Route("space_summary", LOCAL, "riepilogo spazio recuperabile"),
+    "/api/maintenance_status": Route("maintenance_status", LOCAL, "stato manutenzione unificato"),
     "/api/logs_download": Route("logs_download", LOCAL, "scarica i log"),
-    "/api/voices": Route("voices", LOCAL, "voci neurali disponibili"),
     "/api/lesson_data": Route("lesson_data", LOCAL, "dati di una slide"),
     "/api/settings": Route("settings", LOCAL, "impostazioni pubbliche"),
-    # PUBBLICA perche' e' l'unica rotta che anche il PLAYER dello studente deve
-    # poter leggere: contiene solo l'orario di fine dell'attivita' (timestamp),
-    # non un dato del docente ne' un risultato. Senza, il conto alla rovescia
-    # del pannello non arriverebbe alle pagine degli alunni.
-    "/api/class_timer": Route("class_timer", PUBBLICA, "timer di classe"),
+    "/api/search": Route("search", LOCAL, "cerca nel contenuto delle lezioni"),
 }
 
 # POST: ogni rotta e' una mutazione e passa dal controllo PIN del docente
@@ -104,34 +103,31 @@ GET_ROUTES = {
 # errore, perché hanno un contratto proprio (413 sull'upload, 409 su
 # cancel_job, doppio controllo del PIN su settings).
 POST_ROUTES = {
-    # L'UNICA rotta aperta alla rete di classe: lo studente invia il proprio
-    # risultato. Valori sanitizzati e limitati, nessun dato del docente, e resta
-    # comunque sotto il controllo origine in do_POST.
-    "/api/classifica": Route("classifica_post", PUBBLICA, "invio del risultato",
-                             err=None),
     "/api/build": Route("build", LOCAL, "genera da file/link",
                         err="started", rate_limit=True),
     "/api/build_text": Route("build_text", LOCAL, "genera da testo incollato",
                              err="started", rate_limit=True),
+    "/api/build_topic": Route("build_topic", LOCAL, "genera da descrizione di argomento",
+                              err="started", rate_limit=True),
     "/api/move_slide": Route("move_slide", LOCAL, "sposta una slide"),
     "/api/add_slide": Route("add_slide", LOCAL, "aggiungi slide"),
     "/api/delete_slide": Route("delete_slide", LOCAL, "elimina slide"),
-    "/api/reaudio": Route("reaudio", LOCAL, "rigenera l'audio",
-                          err="started", query=True),
     "/api/lesson_action": Route("lesson_action", LOCAL, "share/rename/elimina lezione"),
     "/api/upload": Route("upload", LOCAL, "carica materiale", err=None),
+    "/api/import_lesson": Route("import_lesson", LOCAL, "importa lezione da ZIP", err=None),
     "/api/cancel_queue": Route("cancel_queue", LOCAL, "svuota la coda", err=None),
     "/api/cancel_job": Route("cancel_job", LOCAL, "annulla il lavoro in corso", err=None),
     "/api/settings": Route("settings", LOCAL, "salva le impostazioni", err=None),
+    "/api/llm_probe": Route("llm_probe", LOCAL, "avvia prova modelli LLM"),
+    "/api/llm_config": Route("llm_config", LOCAL, "salva config LLM probe"),
+    "/api/llm_history_clear": Route("llm_history_clear", LOCAL, "svuota storico probe"),
     "/api/save_slide": Route("save_slide", LOCAL, "salva una slide"),
-    "/api/reaudio_slide": Route("reaudio_slide", LOCAL, "audio di una slide",
-                                err="started", query=True),
-    "/api/tts_preview": Route("tts_preview", LOCAL, "anteprima voce"),
     "/api/clear_history": Route("clear_history", LOCAL, "svuota la cronologia", err=None),
+    "/api/archive_exports": Route("archive_exports", LOCAL, "archivia export/report", err=None),
+    "/api/cleanup": Route("cleanup", LOCAL, "sposta nel cestino file temporanei/rigenerabili", err=None),
+    "/api/cleanup_undo": Route("cleanup_undo", LOCAL, "ripristina pulizia da cestino", err=None),
+    "/api/trash_empty": Route("trash_empty", LOCAL, "svuota cestino pulizia", err=None),
     "/api/refresh_player": Route("refresh_player", LOCAL, "aggiorna il player", err=None),
-    "/api/reset_classifica": Route("reset_classifica", LOCAL, "azzera la classifica", err=None),
-    "/api/class_timer": Route("class_timer", LOCAL, "avvia/ferma il timer di classe",
-                              err=None),
 }
 
 
@@ -145,5 +141,5 @@ def declared(method):
     return set(GET_ROUTES if method == "GET" else POST_ROUTES)
 
 
-__all__ = ["Route", "GET_ROUTES", "POST_ROUTES", "LOCALHOST", "PIN_CLASSE",
+__all__ = ["Route", "GET_ROUTES", "POST_ROUTES", "LOCALHOST",
            "PUBBLICA", "lookup", "declared"]

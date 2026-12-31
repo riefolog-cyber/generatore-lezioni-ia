@@ -12,13 +12,19 @@ Produce in output:
   - report_classe.html  (riepilogo con classifica e punti deboli per attività)
 """
 import csv
+import html
 import json
 import re
 import statistics
 import sys
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:  # importato come tools.class_report
+    from .report_style import BRAND_MARK, page_head
+except ImportError:  # eseguito come script: tools/ in sys.path
+    from report_style import BRAND_MARK, page_head  # type: ignore[no-redef]
 from classifica_score import ordina, punta  # noqa: E402
 
 
@@ -104,6 +110,16 @@ def _per_tipo(rep):
     return stats
 
 
+def _csv_safe(v):
+    """Anti CSV-injection: il nome studente e' testo libero e il CSV finisce
+    in Excel/Sheets del docente. Una cella che inizia con = + - @ | viene
+    eseguita come formula: anteporre ' la forza a testo."""
+    s = str(v if v is not None else "")
+    if s[:1] in ("=", "+", "-", "@", "|", "\t", "\r"):
+        return "'" + s
+    return s
+
+
 def build_csv(reports, out_path):
     with open(out_path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
@@ -113,10 +129,10 @@ def build_csv(reports, out_path):
         for pos, r in enumerate(classifica(reports), start=1):
             tipo_txt = "; ".join(f"{k}: {c}/{t}" for k, (c, t)
                                  in sorted(_per_tipo(r["rep"]).items()))
-            w.writerow([pos, r.get("studente"), r.get("indice"), r.get("media"),
-                        r.get("errori"), r.get("tempo_min"), r.get("lezione"),
-                        r.get("t"), f'{r.get("punti", 0)}/{r.get("totale", 0)}',
-                        r.get("pct", 0), tipo_txt])
+            w.writerow([pos, _csv_safe(r.get("studente")), r.get("indice"), r.get("media"),
+                        r.get("errori"), r.get("tempo_min"), _csv_safe(r.get("lezione")),
+                        _csv_safe(r.get("t")), f'{r.get("punti", 0)}/{r.get("totale", 0)}',
+                        r.get("pct", 0), _csv_safe(tipo_txt)])
         precs, tempi = _aggregate(reports)
         w.writerow([])
         w.writerow(["STATISTICHE DI CLASSE"])
@@ -163,7 +179,7 @@ def _numero(v, default=0.0):
 
 
 def build_html(reports, out_path):
-    esc = lambda s: __import__("html").escape(str(s), quote=True)
+    esc = lambda s: html.escape(str(s), quote=True)
     classifica_rows = classifica(reports)
     rows = []
     for pos, r in enumerate(classifica_rows, start=1):
@@ -179,46 +195,61 @@ def build_html(reports, out_path):
         for tipo, (c, t) in _per_tipo(r).items():
             cc, tt = agg.get(tipo, (0, 0))
             agg[tipo] = (cc + c, tt + t)
-    weak = sorted(((tipo, c, t) for tipo, (c, t) in agg.items() if t > 0),
+    weak = sorted(((tipo, c, t) for tipo, (c, t) in agg.items()
+                   if t > 0 and c < t),
                   key=lambda x: x[1] / x[2])[:3]
-    weak_html = ("<ul>" + "".join(
-        f"<li><b>{esc(tipo)}</b>: {c}/{t} corrette ({_pct(c, t)}%) — da ripassare</li>"
-        for tipo, c, t in weak) + "</ul>") if weak else "<p>Nessun dato.</p>"
-    precs, tempi = _aggregate(reports)
-    if precs:
-        stats_html = (f"<p>Precisione: media <b>{statistics.mean(precs):.0f}%</b> · "
-                      f"mediana <b>{statistics.median(precs):.0f}%</b> · "
-                      f"min {min(precs):.0f}% · max {max(precs):.0f}%</p>")
+    if weak:
+        weak_html = "<ul>" + "".join(
+            f"<li><b>{esc(tipo)}</b>: {c}/{t} corrette ({_pct(c, t)}%) — da ripassare</li>"
+            for tipo, c, t in weak) + "</ul>"
+    elif agg:
+        weak_html = ("<p>Nessun punto debole: tutte le attività sono state "
+                     "svolte senza errori.</p>")
     else:
-        stats_html = "<p>Nessuna precisione valida.</p>"
+        weak_html = "<p>Nessun dato sulle attività svolte.</p>"
+    precs, tempi = _aggregate(reports)
+    tiles = []
+    if precs:
+        tiles.append(("Precisione media", f"{statistics.mean(precs):.0f}%"))
+        tiles.append(("Mediana", f"{statistics.median(precs):.0f}%"))
+        tiles.append(("Min / max", f"{min(precs):.0f}% · {max(precs):.0f}%"))
     if tempi:
-        stats_html += (f"<p>Tempo: media <b>{statistics.mean(tempi):.1f} min</b> · "
-                       f"mediana <b>{statistics.median(tempi):.1f} min</b></p>")
+        tiles.append(("Tempo medio", f"{statistics.mean(tempi):.1f} min"))
+        tiles.append(("Tempo mediano", f"{statistics.median(tempi):.1f} min"))
     if classifica_rows:
         indici = [r.get("indice", 0) for r in classifica_rows]
         errori_tot = sum(r.get("errori", 0) for r in classifica_rows)
-        stats_html += (f"<p>Indice (errori + tempo): media <b>{statistics.mean(indici):.0f}</b> · "
-                       f"errori totali <b>{errori_tot}</b></p>")
-    esc_lezione = __import__("html").escape(str(reports[0].get('lezione', '?') if reports else '?'), quote=True)
-    html = f"""<!DOCTYPE html><html lang="it"><meta charset="utf-8">
-<title>Report di classe</title>
-<body style="font-family:'Segoe UI',sans-serif;max-width:760px;margin:2rem auto;background:#0d1420;color:#eaf1ff">
-<h1>📊 Report di classe — {esc_lezione}</h1>
-<p>{len(reports)} studenti · generato il {__import__('datetime').date.today().isoformat()}</p>
-<h2>Statistiche di classe</h2>
-{stats_html}
-<h2>Classifica — media degli errori e del tempo</h2>
-<p style="font-size:13px;color:#9fb0c8">Ordinata per <b>indice</b>: metà errori e metà tempo
-impiegato a concludere le attività, riportati al peggiore della classe
-(100 = nessun errore e il tempo più rapido).</p>
-<table border="1" cellpadding="8" style="border-collapse:collapse">
-<tr style="background:#1a2740"><th>#</th><th>Studente</th><th>Indice</th><th>Errori</th><th>Tempo</th><th>Punti</th><th>Precisione</th></tr>
-{''.join(rows)}
-</table>
-<h2>Punti deboli della classe</h2>
-{weak_html}
-</body></html>"""
-    out_path.write_text(html, encoding="utf-8")
+        tiles.append(("Indice medio", f"{statistics.mean(indici):.0f}"))
+        tiles.append(("Errori totali", str(errori_tot)))
+    if tiles:
+        stats_html = '<div class="statgrid">' + "".join(
+            f'<div class="stat"><span class="k">{esc(k)}</span>'
+            f"<b>{esc(v)}</b></div>" for k, v in tiles) + "</div>"
+    else:
+        stats_html = '<p class="note">Nessuna precisione valida.</p>'
+    lezione = reports[0].get('lezione', '?') if reports else '?'
+    oggi = date.today().isoformat()
+    doc = (
+        page_head(f"Report di classe — {lezione}")
+        + f'<header class="top">{BRAND_MARK}<div class="head">'
+        f"<h1>Report di classe — {esc(lezione)}</h1>"
+        f'<p class="sub">{len(reports)} studenti · generato il {oggi}</p>'
+        "</div></header>"
+        "<h2>Statistiche di classe</h2>" + stats_html
+        + "<h2>Classifica — media degli errori e del tempo</h2>"
+        '<p class="note">Ordinata per <b>indice</b>: metà errori e metà tempo '
+        "impiegato a concludere le attività, riportati al peggiore della classe "
+        "(100 = nessun errore e il tempo più rapido).</p>"
+        '<div class="tablewrap"><table><thead><tr>'
+        '<th scope="col">#</th><th scope="col">Studente</th>'
+        '<th scope="col">Indice</th><th scope="col">Errori</th>'
+        '<th scope="col">Tempo</th><th scope="col">Punti</th>'
+        '<th scope="col">Precisione</th>'
+        "</tr></thead><tbody>" + "".join(rows) + "</tbody></table></div>"
+        "<h2>Punti deboli della classe</h2>" + weak_html
+        + "</body></html>"
+    )
+    out_path.write_text(doc, encoding="utf-8")
 
 
 def main():

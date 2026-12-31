@@ -34,9 +34,7 @@ class LogWriter:
 
     def _pending(self):
         key = threading.get_ident()
-        buf = self._bufs.get(key, "")
-        self._bufs[key] = buf
-        return key, buf
+        return key, self._bufs.get(key, "")
 
     def _emit(self, line):
         stripped = line.rstrip()
@@ -200,24 +198,43 @@ class JobManager:
                 self.queue.append((fn, kind, source))
                 self._log(f"⏳ in coda [{kind}] {source} (posizione {len(self.queue)})")
                 return True, True
-            self.state.update(running=True, kind=kind, source=source, error=None,
-                              done_at=None, ok=None, started_at=time.time(), progress="")
-        self._log(f"▶ [{kind}] {source}")
+            job = self._arm_locked(fn, kind, source)
+        self._spawn(job)
+        return True, False
+
+    def _arm_locked(self, fn, kind, source):
+        """Passa il job a 'in corso' con il lock già tenuto.
+
+        Prima il finally del job precedente rilasciava il lock, registrava la
+        cronologia e solo dopo chiamava run_next(): in quella finestra una
+        nuova start() vedeva running=False e partiva subito, scavalcando la
+        coda; poi run_next() ripescava il primo in coda mentre il nuovo era
+        già in esecuzione. Ora la scelta del prossimo job e il passaggio di
+        consegna avvengono nello stesso blocco critico: la coda resta FIFO.
+        """
+        self.state.update(running=True, kind=kind, source=source, error=None,
+                          done_at=None, ok=None, started_at=time.time(), progress="")
+        return {"fn": fn, "kind": kind, "source": source,
+                "started": self.state["started_at"]}
+
+    def _spawn(self, job):
+        fn, j_kind, j_source = job["fn"], job["kind"], job["source"]
+        j_started = job["started"]
+        self._log(f"▶ [{j_kind}] {j_source}")
 
         def work():
             # kind/source/ok/started_at catturati SUBITO: nel finally precedente
             # venivano riletti da self.state DOPO aver rilasciato il lock, e un
             # altro thread poteva aver già avviato il job successivo: la
             # cronologia registrava kind/source del job sbagliato.
-            j_kind, j_source = kind, source
-            j_started = time.time()
             j_ok = None
             try:
                 try:
                     from sources import begin_transcription
                     begin_transcription()
-                except Exception:
-                    pass
+                except Exception as e:  # noqa: BLE001
+                    self.file_log(f"begin_transcription non riuscito: "
+                                  f"{type(e).__name__}: {str(e)[:160]}\n")
                 writer = LogWriter(self.log)
                 # NB: contextlib.redirect_stdout è GLOBALE al processo, non
                 # thread-local. Per tutta la durata della generazione (minuti)
@@ -243,7 +260,7 @@ class JobManager:
                 self._log(f"✗ ERRORE: {exc}")
                 try:
                     import traceback
-                    self.file_log(f"JOB {kind} {source} failed: {exc}\n{traceback.format_exc()}")
+                    self.file_log(f"JOB {j_kind} {j_source} failed: {exc}\n{traceback.format_exc()}")
                 except Exception:
                     pass
             finally:
@@ -251,21 +268,26 @@ class JobManager:
                     self.state["running"] = False
                     self.state["done_at"] = time.time()
                     j_done = self.state["done_at"]
+                    nxt = None
+                    if self.queue:
+                        nxt = self._arm_locked(*self.queue.popleft())
                 try:
                     self.history_append(j_kind, j_source, j_ok, j_done - j_started)
-                except Exception:
-                    pass
+                except Exception as e:  # noqa: BLE001
+                    self.file_log(f"cronologia non salvata: "
+                                  f"{type(e).__name__}: {str(e)[:160]}\n")
                 self.invalidate_cache()
-                self.run_next()
+                if nxt is not None:
+                    self._spawn(nxt)
 
         threading.Thread(target=work, daemon=True).start()
-        return True, False
 
     def run_next(self):
         with self.lock:
-            item = self.queue.popleft() if self.queue else None
-        if item:
-            self.start(*item)
+            if self.state["running"] or not self.queue:
+                return
+            job = self._arm_locked(*self.queue.popleft())
+        self._spawn(job)
 
     def cancel_queue(self):
         with self.lock:

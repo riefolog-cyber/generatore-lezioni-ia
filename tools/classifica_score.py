@@ -8,7 +8,7 @@ La richiesta del docente e' una sola: la classifica deve essere la MEDIA degli
 errori commessi e del tempo impiegato per concludere le attivita'.
 
 Qui vive la formula, in un posto solo e senza dipendenze, perche' sia provabile
-da test e riusabile dal pannello, dall'export CSV e dal report di classe.
+da test e riusabile dal report di classe (CSV e HTML).
 
 Formula
 -------

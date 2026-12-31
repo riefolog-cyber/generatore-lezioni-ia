@@ -16,17 +16,18 @@ import pytest
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 
 @pytest.fixture
-def server(monkeypatch):
+def server(monkeypatch, tmp_path):
     """Pannello in ascolto su porta effimera, in 127.0.0.1."""
     import functools
     import http.server
 
     import panel
 
+    monkeypatch.setattr(panel, "BASE", tmp_path)
     monkeypatch.setattr(panel, "RUNTIME_PORT", 0)
     # whitelist vuota: i test vogliono provare le guardie, non i contenuti
     monkeypatch.setattr(panel, "_allowed_lesson_names", lambda: set())
@@ -37,6 +38,9 @@ def server(monkeypatch):
     httpd.daemon_threads = True
     panel.RUNTIME_PORT = httpd.server_address[1]
     panel._HOSTS_CACHE.update(at=0.0, hosts=None)
+    # lo snapshot di /api/state e' in cache di modulo: senza azzerarlo, la
+    # porta della richiesta precedente usciva nei test seguenti
+    panel._STATE_CACHE.update(at=0.0, data=None)
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
     t.start()
     try:
@@ -44,6 +48,7 @@ def server(monkeypatch):
     finally:
         httpd.shutdown()
         httpd.server_close()
+        panel._STATE_CACHE.update(at=0.0, data=None)
 
 
 def _req(port, method, path, body=None, headers=None):
@@ -121,6 +126,29 @@ def test_pin_presente_protegge_tutte_le_mutazioni(server, monkeypatch):
     assert status == 200
 
 
+def test_pin_troppi_tentativi_blocca(server, monkeypatch):
+    """Dopo troppi PIN sbagliati la pausa ferma anche il PIN giusto."""
+    import panel
+    monkeypatch.setattr(panel, "CONFIG", {**panel.CONFIG, "pin_docente": "1234"})
+    monkeypatch.setattr(panel, "_PIN_FAILS", {})
+    monkeypatch.setattr(panel, "PIN_MAX_FAILS", 3)
+    monkeypatch.setattr(panel, "PIN_LOCK_SECS", 60)
+    monkeypatch.setattr(panel, "_history_clear", lambda: None)
+    wrong = {"X-Teacher-Pin": "0000"}
+    for _ in range(3):
+        status, _ = _req(server, "POST", "/api/clear_history", body=b"", headers=wrong)
+        assert status == 403
+    status, body = _req(server, "POST", "/api/clear_history", body=b"",
+                        headers={"X-Teacher-Pin": "1234"})
+    assert status == 429
+    assert b"Troppi tentativi" in body
+    # scaduta la pausa, il PIN giusto torna accettato
+    panel._PIN_FAILS.clear()
+    status, _ = _req(server, "POST", "/api/clear_history", body=b"",
+                     headers={"X-Teacher-Pin": "1234"})
+    assert status == 200
+
+
 def test_pin_vuoto_non_blocca_il_pannello(server, monkeypatch):
     """Installazione predefinita (pin_docente = ""): comportamento invariato,
     l'unica barriera resta il loopback."""
@@ -139,16 +167,16 @@ def test_pin_vuoto_non_blocca_il_pannello(server, monkeypatch):
     "a\\b",
     "x\x00y",
 ])
-def test_reaudio_e_export_single_bloccano_traversal(server, lesson):
+def test_export_single_blocca_traversal(server, lesson):
     """prima: `lesson = BASE / name` senza alcuna validazione."""
     import urllib.parse
-    for path in ("/api/reaudio", "/api/export_single"):
-        status, _ = _req(server, "GET", f"{path}?lesson={urllib.parse.quote(lesson)}")
-        assert status == 400, f"{path} ha accettato {lesson!r}"
+    status, _ = _req(server, "GET",
+                     f"/api/export_single?lesson={urllib.parse.quote(lesson)}")
+    assert status == 400, f"export_single ha accettato {lesson!r}"
 
 
 def test_lesson_inesistente_rifiutata(server):
-    status, _ = _req(server, "GET", "/api/reaudio?lesson=NonEsiste_lesson")
+    status, _ = _req(server, "GET", "/api/export_single?lesson=NonEsiste_lesson")
     assert status == 400
 
 
@@ -377,3 +405,40 @@ def test_invii_ripetuti_dallo_stesso_studente_vengono_frenati(server, classe):
 
     status, data = invia("Bob")     # un altro studente non paga il conto di Alice
     assert status == 200, data
+
+# ------------------------------------------------- endpoint sensibili (GET)
+_GET_SENSIBILI = (
+    "/api/export_single?lesson=..%2F..%2Fetc",
+    "/api/export_zip?lesson=..%2F..%2Fetc",
+    "/api/logs_download",
+    "/api/qr?url=http%3A%2F%2F127.0.0.1%3A1%2F",
+)
+
+
+@pytest.mark.parametrize("path", _GET_SENSIBILI)
+def test_get_sensibili_rifiutano_host_esterno(server, path):
+    status, _ = _req(server, "GET", path, headers={"Host": "attaccante.example"})
+    assert status == 403
+
+
+@pytest.mark.parametrize("path", _GET_SENSIBILI)
+def test_get_sensibili_rifiutano_origine_cross_site(server, path):
+    status, _ = _req(server, "GET", path, headers={"Origin": "https://attaccante.example"})
+    assert status == 403
+
+
+def test_get_sensibili_con_host_locale(server):
+    """Con host/origine leciti: ZIP dei log, PNG del QR e 400 sul traversal."""
+    status, body = _req(server, "GET", "/api/logs_download")
+    assert status == 200
+    assert body[:2] == b"PK"
+
+    status, body = _req(server, "GET", "/api/qr?url=http%3A%2F%2F127.0.0.1%3A1%2F")
+    assert status == 200
+    assert body[:8] == b"\x89PNG\r\n\x1a\n"
+
+    for path in ("/api/export_single?lesson=..%2F..%2Fetc",
+                 "/api/export_zip?lesson=..%2F..%2Fetc"):
+        status, body = _req(server, "GET", path)
+        assert status == 400, (path, status, body)
+        assert json.loads(body)["ok"] is False

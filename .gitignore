@@ -7,35 +7,43 @@ assets/
 _archify/
 
 # cache ed esecuzione runtime
+logs/*
+!logs/.gitkeep
+stato/*
+!stato/.gitkeep
 __pycache__/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
 .kilo/
 .freebuff/
+.cloud-attachments/
 *.pyc
 *.lock
 !requirements.lock
 .llm_cache/
-# cache audio TTS: rigenerabile, ma puo' valere centinaia di MB
-.tts_cache/
-.generazione.lock
-_generated.json
-.progress.json
-job_history.json
+*_anteprima.json
 # testo incollato dal docente: file temporaneo, resta solo se il processo
 # e' morto prima della cancellazione
 _incollato_*.txt
 .opencode/
-classifica.json
-classifica.sqlite3
-lezione_in_classe.json
-archivio_backup/
 
 # log di generazione/avvio
 *.log
 # redirect stderr dei processi avviati in background (vuoti)
 *.err
+
+# preferenze locali dell'editor
+.vscode/
+
+# artefatti Python/OS comuni
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+Thumbs.db
+.DS_Store
 
 # lezioni generate (rigenerabili dal codice) e materiali di partenza
 *_lesson/
@@ -44,10 +52,17 @@ archivio_backup/
 *.mp3
 *.m4a
 *.wav
+*.zip
+
+# cartelle/zip generati dagli archivi e export
+archivio_lezioni/
+archivio_backup/
 
 # file HTML unici generati (così non finiscono in git: si rigenerano al volo)
 *_singola.html
 
+# la cache Whisper (binari + modelli) sta fuori dal progetto:
+# %LOCALAPPDATA%\GeneratoreLezioni\whisper_cache (o MINDSMITH_WHISPER_CACHE)
 .whisper_cache/
 
 # script di prova temporanei usati per il debug
@@ -55,11 +70,13 @@ prova_*.py
 _tmp*
 *_test_*.py
 
-# copia di debug del player generata a mano per provare la modalita' attivita':
-# non e' la sorgente (quella e' tools/player_assets/) e non va nel repo
-qr_focus_check/
-
 # report di classe prodotti dagli export
 report_classe.csv
 report_classe.html
 backup/
+
+# output di prova dei test whisper (mai nel repo)
+out.json
+
+# config locale: contiene chiave LLM e PIN, non deve finire su GitHub
+config.json

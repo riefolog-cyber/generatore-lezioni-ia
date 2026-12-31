@@ -16,6 +16,7 @@ Uso:  write_player(out_dir, titolo, tema='dark'|'light')
 """
 import colorsys
 import hashlib
+import html
 import json
 import re
 from pathlib import Path
@@ -27,19 +28,22 @@ from common import write_text_atomic
 # Entrambe le palette finiscono nel CSS: il toggle del player cambia
 # data-theme su <html> al volo (con persistenza in localStorage).
 THEMES = {
+    # Restyling 100 "Rinascita": inchiostro caldo / carta avorio, in sintonia
+    # con pannello, hub e report. I contrasti testo/superfici restano >= 4.5:1
+    # (test_contrasto legge proprio questi valori).
     'dark': {
-        'bg': '#0b111d', 'bg2': '#101a2c', 'card': '#141f33', 'card2': '#1a2740',
-        'text': '#eaf1ff', 'muted': '#9db0d0', 'line': '#26365a',
-        'cardsh': 'rgba(0, 0, 0, .45)',
-        'dot': 'rgba(150, 178, 224, .08)',
-        'ok': '#3ddc84', 'ko': '#ff6b6b', 'warn': '#ffd166',
+        'bg': '#1a150d', 'bg2': '#120e08', 'card': '#221a10', 'card2': '#302514',
+        'text': '#f8f0df', 'muted': '#c4b493', 'line': '#40341f',
+        'cardsh': 'rgba(0, 0, 0, .55)',
+        'dot': 'rgba(224, 196, 140, .07)',
+        'ok': '#46d184', 'ko': '#ff7d7d', 'warn': '#ffce5c',
     },
     'light': {
-        'bg': '#eef2fb', 'bg2': '#e3eaf7', 'card': '#ffffff', 'card2': '#f1f5fd',
-        'text': '#17233b', 'muted': '#5a6a8a', 'line': '#d5dff0',
-        'cardsh': 'rgba(25, 45, 85, .14)',
-        'dot': 'rgba(35, 65, 125, .07)',
-        'ok': '#128a4a', 'ko': '#d64545', 'warn': '#8a5a00',
+        'bg': '#f7f1e2', 'bg2': '#efe4cb', 'card': '#fffdf5', 'card2': '#f4ead3',
+        'text': '#2a2010', 'muted': '#6d5d3d', 'line': '#e3d5b4',
+        'cardsh': 'rgba(96, 70, 24, .18)',
+        'dot': 'rgba(120, 88, 30, .08)',
+        'ok': '#128048', 'ko': '#d23b3b', 'warn': '#8a5a00',
     },
 }
 
@@ -74,6 +78,13 @@ def _accent_from_title(titolo):
       accent2    — la tinta complementare per i gradienti
       accent-ink — il colore di TESTO da mettere SOPRA l'accent
 
+    La tinta non e' piu' libera su tutto il cerchio cromatico: l'hash sceglie
+    solo DENTRO la famiglia del marchio (rosa -> arancio -> ambra, come il
+    gradiente del pannello: #e5566f -> #ff8a3d). Prima ogni lezione usciva con
+    un colore a caso (una verde, una viola, una azzurra) e player e pannello
+    non sembravano lo stesso prodotto. Ora la variazione resta (ogni lezione
+    ha la sua posizione nella famiglia), ma la gamma e' una sola.
+
     Il principio: **la vivacità dipende dalla saturazione, la leggibilità dalla
     luminosità**. Le due cose vanno regolate separatamente. Prima la versione
     corretta del contrasto fissava anche la saturazione a 0,5 durante
@@ -87,10 +98,10 @@ def _accent_from_title(titolo):
     schiacciamento del colore).
     """
     h = int(hashlib.sha1((titolo or 'lezione').encode('utf-8')).hexdigest(), 16)
-    hue = h % 360
+    hue = 335 + (h % 50)             # famiglia del marchio: 335..360/0..24
     sat = 0.74                       # vivace, ma non neon: niente frange sui proiettori
-    lum = 0.62
-    r, g, b = colorsys.hls_to_rgb(hue / 360, lum, sat)
+    lum = 0.60
+    r, g, b = colorsys.hls_to_rgb((hue % 360) / 360, lum, sat)
     a = '#%02x%02x%02x' % (int(r * 255), int(g * 255), int(b * 255))
     r2, g2, b2 = colorsys.hls_to_rgb(((hue + 40) % 360) / 360, lum - 0.08, sat * 0.92)
     a2 = '#%02x%02x%02x' % (int(r2 * 255), int(g2 * 255), int(b2 * 255))
@@ -119,12 +130,23 @@ def _accent_from_title(titolo):
 
 
 def _esc(s):
-    import html as _html
-    return _html.escape(s or '', quote=True)
+    return html.escape(s or '', quote=True)
+
+
+# Da incrementare quando cambiano l'HTML qui sotto o il service worker:
+# non finiscono in _js()/_css(), ma devono invalidare le cache delle lezioni
+# già generate (il nome della cache porta l'impronta del player).
+SHELL_VERSION = "67"
+ICON_SVG = (
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'>"
+    "<rect width='192' height='192' rx='40' fill='#1a150d'/>"
+    "<path fill='#e5566f' d='M96 30c7 38 25 56 63 63-38 7-56 25-63 63-7-38-25-56-63-63 38-7 56-25 63-63z'/>"
+    "</svg>\n"
+)
 
 
 def player_version():
-    """Impronta del player (JS + CSS + temi): cambia a ogni modifica del template.
+    """Impronta del player (JS + CSS + temi + shell): cambia a ogni modifica.
 
     Serve al service worker: il nome della cache porta questo numero, quindi a
     ogni aggiornamento del player la vecchia cache viene eliminata invece di
@@ -142,6 +164,7 @@ def player_version():
         h.update(repr(THEMES).encode('utf-8'))
         h.update(_css(dict(THEMES['dark'], accent='#808080', accent2='#808080',
                            accentink='#ffffff')).encode('utf-8'))
+        h.update(SHELL_VERSION.encode('utf-8'))
         _PLAYER_VERSION = h.hexdigest()[:8]
     return _PLAYER_VERSION
 
@@ -149,17 +172,23 @@ def player_version():
 _PLAYER_VERSION = None
 
 
-def _theme_block(name, t, accent):
+def _theme_block(name, t, accent, scheme):
     """Un blocco CSS di variabili per un tema. `accent` è condiviso dai due temi.
 
     `accent[2]` è `--accent-ink`: il colore di testo che garantisce almeno
     4,5:1 sul pulsante con sfondo accent. Senza, il testo era bianco fisso e
     su certi titoli il contrasto scendeva a 1,53:1.
+
+    `scheme` dichiara al browser se il tema è chiaro o scuro: così scrollbar,
+    menu dei campi e controlli nativi seguono la lezione invece di restare
+    chiari (o scuri) per conto loro.
     """
     m = dict(t, accent=accent[0], accent2=accent[1], accentink=accent[2])
     return (name + " {\n"
+            + "  color-scheme:%s;\n" % scheme
             + "  --bg:%(bg)s; --bg2:%(bg2)s; --card:%(card)s; --card2:%(card2)s;\n"
-              "  --text:%(text)s; --muted:%(muted)s; --line:%(line)s; --cardsh:%(cardsh)s;\n"
+              "  --ink:%(text)s; --ink2:%(muted)s; --text:%(text)s; --muted:%(muted)s;\n"
+              "  --line:%(line)s; --cardsh:%(cardsh)s;\n"
               "  --dot:%(dot)s; --ok:%(ok)s; --ko:%(ko)s; --warn:%(warn)s;\n"
               "  --accent:%(accent)s; --accent2:%(accent2)s; --accent-ink:%(accentink)s;\n"
             "}") % m
@@ -171,9 +200,9 @@ def _css(t):
     from player_assets import base_css
     dark, light = THEMES['dark'], THEMES['light']
     acc = (t['accent'], t['accent2'], t.get('accentink') or '#ffffff')
-    return (_theme_block(":root, [data-theme=\"dark\"]", dark, acc)
+    return (_theme_block(":root, [data-theme=\"dark\"]", dark, acc, "dark")
             + "\n"
-            + _theme_block("[data-theme=\"light\"]", light, acc)
+            + _theme_block("[data-theme=\"light\"]", light, acc, "light")
             + "\n"
             + base_css())
 
@@ -196,108 +225,137 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
     a parte dalla pipeline."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    t = dict(THEMES.get(tema, THEMES['dark']))
+    # Un tema sconosciuto (CLI, config scritta a mano) non deve finire
+    # nell'attributo data-theme: il CSS userebbe il blocco scuro mentre
+    # manifest e tema-color racconterebbero un'altra storia.
+    tema = tema if tema in THEMES else 'dark'
+    t = dict(THEMES[tema])
     t['accent'], t['accent2'], t['accentink'] = _accent_from_title(titolo)
+    colore_tema = '#f7f1e2' if tema == 'light' else '#1a150d'
     html = f"""<!DOCTYPE html>
 <html lang="it" data-theme="{_esc(tema)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="format-detection" content="telephone=no">
 <title>{_esc(titolo)}</title>
-<meta name="theme-color" content="#0b111d">
+<meta name="theme-color" content="{colore_tema}">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%23e5566f' d='M12 1.6c.9 5.1 3.4 7.6 8.5 8.5-5.1.9-7.6 3.4-8.5 8.5-.9-5.1-3.4-7.6-8.5-8.5C9.8 3.4 11.1 6.7 12 1.6z'/></svg>">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="{_esc(titolo[:12])}">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="main.css?v=4">
 <script>window.LESSON_DIR = {json.dumps(out_dir.name)};</script>
 </head>
 <body>
+<a class="skip-link" href="#slide">Salta al contenuto</a>
 <header>
-  <div class="logo">🎓</div>
+  <div class="mk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.6c.9 5.1 3.4 7.6 8.5 8.5-5.1.9-7.6 3.4-8.5 8.5-.9-5.1-3.4-7.6-8.5-8.5 5.1-.9 7.6-3.4 8.5-8.5z"/></svg></div>
   <h1 id="ttl">{_esc(titolo)}</h1>
-  <div class="spacer"></div>
   <span id="prog" class="hchip">1 / 0</span>
   <span id="stat" class="hchip" hidden>✓</span>
   <span id="score" class="hchip" hidden>⭐ 0/0</span>
   <span id="streak" class="hchip streak" hidden>🔥</span>
-  <span id="rvw" class="hchip" hidden>🔖</span>
-  <span id="examTimer" class="hchip" hidden>⏱ --:--</span>
-  <span id="classTimer" class="hchip" hidden>⏱ --:--</span>
-  <button id="btnModeExam" class="hbtn" title="Modalità esame: domande casuali e timer">⏱<span class="hbtntxt">Esame</span></button>
-  <button id="btnFullTop" class="hbtn" title="Schermo intero (F11)" aria-pressed="false"><span class="hbtnico">⛶</span><span class="hbtntxt">Schermo</span></button>
+  <span id="rvw" class="hchip" role="status" aria-live="polite" hidden>🔖</span>
+  <span id="examTimer" class="hchip" hidden><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2h6"/><path d="M12 2v3"/><circle cx="12" cy="14" r="8"/><path d="M12 10v4l2.5 2.5"/></svg></span><span id="examTimerVal">--:--</span></span>
+  <button id="btnModeExam" class="hbtn" title="Modalità esame: domande casuali e timer"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2h6"/><path d="M12 2v3"/><circle cx="12" cy="14" r="8"/><path d="M12 10v4l2.5 2.5"/></svg></span><span class="lbl">Esame</span></button>
+  <button id="btnFullTop" class="hbtn" title="Schermo intero (F11)" aria-pressed="false"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></span><span class="lbl">Schermo</span></button>
   <div id="actmenu">
-    <button id="btnAtt" class="hbtn" title="Accessibilità e strumenti di lavoro" aria-haspopup="true" aria-expanded="false">⚙<span class="hbtntxt">Attività</span></button>
+    <button id="btnAtt" class="hbtn" title="Accessibilità e strumenti di lavoro" aria-haspopup="true" aria-expanded="false"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/></svg></span><span class="lbl">Attività</span><span class="caret">▾</span></button>
     <div id="actdrop" hidden>
-      <button id="btnBes" class="abb" aria-pressed="false" title="Modalità BES/DSA: meno opzioni, una attività alla volta, testo più grande, senza classifica">
+      <button id="btnBes" class="abb" aria-pressed="false" title="Modalità BES/DSA: meno opzioni, una attività alla volta, testo più grande, senza contatori">
         <span class="abic">♿</span><span class="abtx">Modalità BES/DSA</span></button>
       <div id="accMenu">
-        <div class="accLab">♿ Accessibilità</div>
-        <button id="btnZoom" class="abar" title="Dimensione del testo (F)">A</button>
+        <div class="accLab">Accessibilità</div>
+        <button id="btnZoom" class="abar" title="Dimensione del testo (Z)">A</button>
         <button id="btnContrast" class="abar" title="Alto contrasto (Ctrl+Alt+T)">◐</button>
-        <button id="btnSpeed" class="abar" title="Velocita di riproduzione dell'audio">1×</button>
       </div>
     </div>
   </div>
-  <button id="btnMute" class="hbtn" title="Disattiva la voce per tutta la lezione" aria-pressed="false"><span class="hbtnico">🔊</span><span class="hbtntxt">Audio</span></button>
-  <button id="btnSearch" class="hbtn" title="Cerca nella lezione (F)">🔍<span class="hbtntxt">Cerca</span></button>
+  <button id="btnSearch" class="hbtn" title="Cerca nella lezione (F)" aria-label="Cerca nella lezione"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span></button>
   <div id="hmenu">
-    <button id="btnMenu" class="hbtn" title="Altre azioni: stampa, schermo intero, tema, badge">☰<span class="hbtntxt">Menu</span></button>
+    <button id="btnMenu" class="hbtn" title="Altre azioni: stampa, schermo intero, tema, badge" aria-label="Altre azioni" aria-haspopup="true" aria-expanded="false"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span><span class="caret">▾</span></button>
     <div id="hdrop" hidden>
+      <button id="btnOverview" title="Panoramica: tutte le slide in una griglia (tasto O)"><span class="ic">▦</span><span>Panoramica</span></button>
+      <button id="btnHome" hidden title="Torna alla pagina iniziale (elenco lezioni o pannello)"><span class="ic">⌂</span><span>Pagina iniziale</span></button>
+      <button id="btnCopyLink" hidden title="Copia il link di questa lezione"><span class="ic">🔗</span><span>Copia link</span></button>
+      <button id="btnCopySlide" title="Copia il testo di questa slide negli appunti"><span class="ic">⧉</span><span>Copia testo slide</span></button>
+      <button id="btnNote" title="Appunti personali su questa slide (salvati sul dispositivo e inclusi nella progressione esportata)"><span class="ic">📝</span><span>Appunti slide</span></button>
+      <button id="btnSpeak" title="Leggi ad alta voce il testo di questa slide"><span class="ic">🔊</span><span>Ascolta slide</span></button>
+      <button id="btnListen" hidden title="Leggi ad alta voce dalla slide corrente fino alla fine della lezione"><span class="ic">🎧</span><span>Ascolta lezione</span></button>
+      <label id="speakRateWrap" class="hrow" hidden title="Velocità della lettura ad alta voce (vale dalla lettura successiva e per tutta la sessione)">
+        <span class="ic" aria-hidden="true">⏩</span><span class="vlbl">Velocità lettura</span>
+        <select id="speakRate" aria-label="Velocità della lettura ad alta voce">
+          <option value="0.75">0.75×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+        </select>
+      </label>
+      <button id="btnNextAct" title="Vai alla prossima attività non ancora svolta (tasto N)"><span class="ic">◎</span><span>Prossima attività</span></button>
+      <button id="btnCalm" title="Concentrazione: nasconde barra, mappa e navigazione per leggere o proiettare (tasto C, Esc per uscire)"><span class="ic">◐</span><span>Concentrazione</span></button>
       <button id="btnPrint" title="Stampa / PDF della lezione intera"><span class="ic">🖨</span><span>Stampa / PDF</span></button>
-      <button id="btnFull" title="Schermo intero / torna alla finestra (F11)"><span class="ic">⛶</span><span>Schermo intero</span></button>
+      <button id="btnFull" title="Schermo intero / torna alla finestra (F11)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></span><span>Schermo intero</span></button>
       <button id="btnTheme" title="Tema chiaro / scuro"><span class="ic">☀️</span><span>Tema chiaro / scuro</span></button>
       <button id="btnBadges" title="I tuoi badge collezionabili"><span class="ic">🏅</span><span>Badge</span></button>
+      <button id="btnProgExport" title="Scarica un file con la tua progressione (utile se il browser non la conserva)"><span class="ic">⤓</span><span>Esporta progressione</span></button>
+      <button id="btnProgImport" title="Riprendi da un file di progressione esportato in precedenza"><span class="ic">⤒</span><span>Importa progressione</span></button>
+      <input type="file" id="progFile" accept=".json,application/json" hidden>
     </div>
   </div>
 </header>
 <div id="sbox">
-  <input id="sinput" type="text" placeholder="Cerca nella lezione…" autocomplete="off">
+  <input id="sinput" type="text" placeholder="Cerca nella lezione…" autocomplete="off" aria-label="Cerca nella lezione">
   <div id="sres"></div>
 </div>
-<div id="nmbox" hidden>
+<div id="nmbox" hidden role="group" aria-label="Nome per il report dei risultati">
   <span>Come ti chiami? (per il report dei risultati)</span>
   <input id="nminput" type="text" maxlength="40" placeholder="il tuo nome" autocomplete="off">
   <button id="nmok">OK</button>
 </div>
 <div id="examBanner" hidden></div>
-<div id="classTimerBanner" hidden></div>
-<div id="pbar"><div id="pfill"></div></div>
+<div id="pbar" role="progressbar" aria-label="Avanzamento lezione" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="pfill"></div></div>
 <div id="map"></div>
-<main><div id="stage"><div id="slide"></div></div></main>
+<main><div id="stage"><div id="slide" tabindex="-1"><noscript><div class="noscript-msg">Per svolgere la lezione serve JavaScript: aprila in un browser moderno (Chrome, Edge, Firefox, Safari) con JavaScript attivo. Il file unico inviato per email, nell'anteprima senza JavaScript, mostra comunque tutte le slide e le attività compilabili.</div></noscript></div></div></main>
 <!-- regione live DEDICATA: prima era aria-live sul contenitore della slide,
      quindi il lettore di schermo annunciava l'intero testo del capitolo a ogni
      cambio (oltre 100 parole, interrotto a metà) invece del titolo. -->
 <div id="slideAnnounce" class="sr" aria-live="polite" aria-atomic="true"></div>
-<div id="audioBar">
-  <!-- aria-label sui controlli a solo glifo: al lettore di schermo "▶" e "⟲"
-       non dicono nulla. -->
-  <button id="btnPlay" title="Riproduci / pausa (Spazio)"
-          aria-label="Riproduci o metti in pausa l'audio">▶</button>
-  <button id="btnRestart" class="abar" title="Riascolta dall'inizio (R)"
-          aria-label="Riascolta la slide dall'inizio">⟲</button>
-  <div id="seek" role="slider" tabindex="0" aria-label="Posizione dell'audio"
-       aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill"></div></div>
-  <span id="tt">0:00 / 0:00</span>
-  <span id="cap"></span>
-  <span id="audioErr" hidden title="Traccia audio non disponibile per questa slide">⚠ audio</span>
-  <span id="audioUnlock" hidden><button id="audioUnlockBtn" title="Attiva l'audio (richiesto dal browser)">🔊 Attiva audio</button></span>
-</div>
 <nav>
   <button id="btnPrev">← Indietro</button>
   <div id="dots"></div>
   <button id="btnNext" class="primary">Avanti →</button>
 </nav>
+<div id="ovbox" hidden role="dialog" aria-modal="true" aria-label="Panoramica della lezione">
+  <div class="ovhead"><h2>Panoramica</h2><button id="ovClose" class="hbtn" type="button">Chiudi (Esc)</button></div>
+  <div id="ovgrid"></div>
+</div>
+<div id="cfbox" hidden role="dialog" aria-modal="true" aria-labelledby="cfTit">
+  <div class="cfcard">
+    <h2 id="cfTit">Modalità esame</h2>
+    <p class="cftxt">Le attività verranno mescolate e il tempo sarà di 15 minuti. Durante l'esame il feedback resta nascosto fino alla fine.</p>
+    <div class="cfbtns">
+      <button type="button" id="cfNo" class="btn">Annulla</button>
+      <button type="button" id="cfOk" class="btn primary">Avvia l'esame</button>
+    </div>
+  </div>
+</div>
+<button id="btnCalmExit" type="button" hidden>✕ Esci (Esc)</button>
 <script src="lesson-data.js?v=4"></script>
 <script src="main.js?v=4"></script>
 <div id="kbd">
   <div class="ktitle">Scorciatoie da tastiera</div>
   <div class="krow"><span class="kkey">→</span><span>slide successiva</span></div>
   <div class="krow"><span class="kkey">←</span><span>slide precedente</span></div>
-  <div class="krow"><span class="kkey">Spazio</span><span>riproduci / pausa</span></div>
-  <div class="krow"><span class="kkey">R</span><span>riascolta da capo</span></div>
   <div class="krow"><span class="kkey">S</span><span>segna “da rivedere”</span></div>
   <div class="krow"><span class="kkey">F</span><span>cerca nella lezione</span></div>
+  <div class="krow"><span class="kkey">Z</span><span>testo più grande / normale</span></div>
+  <div class="krow"><span class="kkey">O</span><span>panoramica di tutte le slide</span></div>
+  <div class="krow"><span class="kkey">N</span><span>prossima attività non svolta</span></div>
+  <div class="krow"><span class="kkey">C</span><span>concentrazione (Esc per uscire)</span></div>
   <div class="krow"><span class="kkey">P</span><span>stampa / PDF della lezione</span></div>
   <div class="krow"><span class="kkey">Home</span><span>prima slide</span></div>
   <div class="krow"><span class="kkey">End</span><span>ultima slide</span></div>
@@ -313,39 +371,64 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
     write_text_atomic(out_dir / 'main.js', _js())
     # PWA offline: manifest + service worker (cachizza la lezione aperta)
     try:
+        write_text_atomic(out_dir / 'icon.svg', ICON_SVG)
+        manifest = {
+            "name": titolo, "short_name": titolo[:12], "display": "standalone",
+            "start_url": "./index.html", "background_color": colore_tema,
+            "theme_color": colore_tema,
+            "icons": [{"src": "./icon.svg", "sizes": "any",
+                       "type": "image/svg+xml", "purpose": "any"}],
+        }
         write_text_atomic(out_dir / 'manifest.json',
-            '{"name": %s, "short_name": %s, "display": "standalone", '
-            '"start_url": "./index.html", "background_color": "#0b111d", '
-            '"theme_color": "#0b111d"}'
-            % (json.dumps(titolo), json.dumps(titolo[:12])))
-        # NB: il nome della cache porta l'impronta del player e quella della
-        # lezione, così (a) a ogni aggiornamento del player la cache vecchia
+                          json.dumps(manifest, ensure_ascii=False))
+        # NB: il nome della cache porta l'impronta della lezione e quella del
+        # player, così (a) a ogni aggiornamento del player la cache vecchia
         # viene eliminata, (b) due lezioni non condividono lo stesso bucket.
+        # L'id della lezione sta anche all'inizio del nome: l'activate può
+        # riconoscere e cancellare le sole cache vecchie di QUESTA lezione.
+        # Prima cancellava tutte le cache dell'origine: aprire la lezione B
+        # buttava via quella offline appena scaricata della lezione A.
         # Soprattutto: la strategia è NETWORK-FIRST, quindi il service worker
         # non può continuare a servire un index.html precedente annullando
         # bust_cache(); la cache serve solo da ripiego quando la rete (o il
         # server locale) non risponde.
-        cache_name = "lesson-%s-%s" % (
-            player_version(),
-            hashlib.sha1((titolo or "lezione").encode("utf-8")).hexdigest()[:8])
+        lesson_id = hashlib.sha1((titolo or "lezione").encode("utf-8")).hexdigest()[:8]
+        cache_name = "lesson-%s-%s" % (lesson_id, player_version())
+        cache_prefix = "lesson-%s-" % lesson_id
         write_text_atomic(out_dir / 'sw.js',
-            "const C=%s;\n" % json.dumps(cache_name)
+            "const C=%s,P=%s,I=%s;\n" % (
+                json.dumps(cache_name), json.dumps(cache_prefix), json.dumps(lesson_id))
             + "self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll("
-            "['./index.html','./main.css','./main.js','./lesson-data.js']).catch(()=>{}))"
+            "['./index.html','./main.css','./main.js','./lesson-data.js','./manifest.json','./icon.svg'])"
+            ".catch(()=>{}))"
             ".then(()=>self.skipWaiting()));});\n"
-            # elimina TUTTE le cache che non sono quella corrente
+            # solo le cache di questa lezione, nel formato nuovo (prefisso) o
+            # vecchio (`lesson-<player>-<id>`, riconosciuto dal suffisso).
             "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all("
-            "ks.filter(k=>k!==C).map(k=>caches.delete(k)))));self.clients.claim();});\n"
+            "ks.filter(k=>k!==C&&k.indexOf('lesson-')===0&&(k.indexOf(P)===0"
+            "||k.slice(-9)==='-'+I)).map(k=>caches.delete(k)))));self.clients.claim();});\n"
             # network-first: la rete (o il server) ha la precedenza, la cache
             # è il ripiego offline. ignoreSearch matcha './main.js?v=<hash>'
             # con la voce precaricata './main.js'.
+            # Il ripiego è scritto con un `if` esplicito: `r||cond?A:B`
+            # significa `(r||cond)?A:B`, quindi anche un CSS trovato in cache
+            # veniva sostituito da index.html, e offline il player restava
+            # senza stile e senza script.
             "self.addEventListener('fetch',e=>{const req=e.request; if(req.method!=='GET') return;\n"
-            "const same=new URL(req.url).origin===self.location.origin; if(!same) return;\n"
+            "const u=new URL(req.url); const same=u.origin===self.location.origin; if(!same) return;\n"
+            # solo la cartella della lezione (scope dello SW): senza questo il
+            # service worker intercettava e metteva in cache anche le GET
+            # same-origin fuori lezione (es. /api/state del pannello) e offline
+            # poteva servire risposte API stantie al posto di un errore.
+            "const scope=new URL('./',self.location.href||(self.location.origin+'/')).pathname;\n"
+            "if(u.pathname.indexOf(scope)!==0) return;\n"
             "e.respondWith(fetch(req).then(res=>{if(res&&res.ok&&res.type==='basic'){"
             "const copy=res.clone();caches.open(C).then(c=>c.put(req,copy)).catch(()=>{});} return res;})"
-            ".catch(()=>caches.match(req,{ignoreSearch:true})"
-            ".then(r=>r||req.mode==='navigate'?caches.match('./index.html',{ignoreSearch:true})"
-            ":Response.error())));});\n")
+            ".catch(()=>caches.match(req,{ignoreSearch:true}).then(r=>{\n"
+            "if(r) return r;\n"
+            "return req.mode==='navigate'"
+            "?caches.match('./index.html',{ignoreSearch:true}):Response.error();\n"
+            "})));});\n")
     except OSError:
         pass
 

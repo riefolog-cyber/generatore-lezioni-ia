@@ -1,145 +1,2304 @@
-:root{--bg:#0d1220;--card:#161d33;--line:#2a3554;--txt:#eef2ff;--mut:#93a0c4;
---acc:#5b7bd5;--ok:#3ecf8e;--err:#ff6b6b;--warn:#ffd166}
-html[data-theme="light"]{--bg:#eef2fb;--card:#ffffff;--line:#d5dff0;--txt:#17233b;
---mut:#5a6a8a;--acc:#3f63c8;--ok:#128a4a;--err:#d64545;--warn:#9a6b00}
+/* Pannello docente — stessi token, stessa grammatica visiva del player.
+   Il foglio e' autonomo (il pannello non carica il CSS del player) ma i nomi
+   delle variabili sono gli stessi, cosi' un ritocco al tema vale per entrambi. */
+
+/* ---- 00 · token ------------------------------------------------------- */
+:root{
+  color-scheme:dark;
+  /* Restyling 100 "Rinascita": inchiostro caldo su carta notturna.
+     Il marchio rosa->ambra resta identico (e' il filo conduttore di player,
+     hub e report); cambiano neutri, tipografia, forme e superfici. */
+  --d-1:#120e08; --d0:#1a150d; --d1:#2c2214; --card:#221a10; --card2:#302514;
+  --ink:#f8f0df; --ink2:#c4b493; --hair:#40341f; --hair2:#5d4a2b;
+  --accent:#e5566f; --accent2:#ff8a3d; --accent-ink:#2e1206;
+  --brand:linear-gradient(135deg,var(--accent),var(--accent2));
+  --ok:#46d184; --ko:#ff7d7d; --warn:#ffce5c;
+  --r-sm:10px; --r-md:14px; --r-lg:20px;
+  --font-ui:'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,Roboto,sans-serif;
+  --font-mono:'Cascadia Mono',Consolas,ui-monospace,monospace;
+  --shadow-1:0 6px 22px rgba(12,7,1,.42); --shadow-2:0 22px 56px rgba(8,5,1,.62);
+  --wash:color-mix(in srgb,var(--accent) 13%,transparent);
+  --dur:.2s;
+  --font-display:'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif;
+}
+html[data-theme="light"]{
+  color-scheme:light;
+  /* tema carta: avorio caldo, inchiostro di seppia, stessi accenti */
+  --d-1:#ece1c7; --d0:#f7f1e2; --d1:#ffffff; --card:#fffdf5; --card2:#f4ead3;
+  --ink:#2a2010; --ink2:#6d5d3d; --hair:#e3d5b4; --hair2:#cbb789;
+  --shadow-1:0 4px 16px rgba(96,70,24,.13); --shadow-2:0 22px 56px rgba(96,70,24,.24);
+  --ok:#128048; --ko:#d23b3b; --warn:#8a5a00;
+}
+
+/* ---- 01 · base -------------------------------------------------------- */
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--txt);
-margin:0;padding:26px 18px 60px;transition:background .3s ease,color .3s ease}
-.wrap{max-width:960px;margin:0 auto}
-.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
-h1{font-size:22px;margin:0 0 4px}
-#btnTheme{font-size:18px;line-height:1;padding:8px 12px;border-radius:10px;flex:0 0 auto}
-html[data-theme="light"] pre{background:#f1f5fd}
-html[data-theme="light"] .urlrow input,html[data-theme="light"] .urlrow textarea,
-html[data-theme="light"] .urlrow select,html[data-theme="light"] select{background:#f1f5fd!important;color:var(--txt)!important}
-html[data-theme="light"] .chip{background:#f1f5fd}
-html[data-theme="light"] .row{border-bottom-color:var(--line)}
-html[data-theme="light"] .upzone:hover,html[data-theme="light"] .upzone.drag{background:#e3eaf7}
-html[data-theme="light"] .card h2{color:#2c3d62}
-html[data-theme="light"] .badge{background:#e3eaf7;color:#2c3d62}
-html[data-theme="light"] a.apri{color:#2b5fc7}
-.sub{color:var(--mut);font-size:13px;margin-bottom:20px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;
-padding:16px 18px;margin-bottom:16px}
-.card h2{font-size:15px;margin:0 0 12px;color:#c8d4f5;display:flex;align-items:center;gap:10px}
-.step{flex:0 0 auto;width:26px;height:26px;border-radius:50%;font-size:13px;font-weight:800;
-display:inline-flex;align-items:center;justify-content:center;color:#fff;
-background:linear-gradient(135deg,var(--acc),#8a6ff0);box-shadow:0 2px 10px rgba(91,123,213,.5)}
-button.primary{background:linear-gradient(135deg,var(--acc),#8a6ff0);font-size:14px;padding:10px 22px;
-box-shadow:0 4px 16px rgba(91,123,213,.45)}
-button.primary:hover{filter:brightness(1.12);transform:translateY(-1px)}
-details.adv{margin-top:12px;font-size:13px;color:var(--mut)}
-details.adv summary{cursor:pointer;padding:6px 0;user-select:none}
-details.adv summary:hover{color:var(--txt)}
-details.adv .opts{margin-top:6px}
-.urlrow{flex-wrap:wrap}
-#lanQr{width:140px;height:140px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:6px;cursor:zoom-in;box-sizing:border-box}
-#lanQr:hover,#lanQr:focus{outline:3px solid var(--acc);outline-offset:2px}
-.qrOv{position:fixed;inset:0;z-index:9999;background:rgba(4,8,18,.94);display:flex;align-items:center;justify-content:center;padding:22px;flex-direction:column;gap:14px}
-.qrOv[hidden]{display:none}
-.qrOv img{width:min(88vmin,760px);height:min(88vmin,760px);background:#fff;padding:18px;border-radius:18px;box-shadow:0 24px 80px rgba(0,0,0,.65)}
-.qrOv .qru{color:#fff;font-size:17px;font-weight:700;word-break:break-all;text-align:center}
-.qrOv button{background:#fff;color:#111827;border:none;border-radius:10px;padding:10px 18px;font-weight:800;cursor:pointer;font-size:15px}
-/* tasto "una sola attività" + finestra di scelta */
-.bigbtn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;
-background:linear-gradient(135deg,var(--acc),#8a6ff0);color:#fff;border:none;border-radius:14px;
-padding:16px 18px;font-size:16px;font-weight:800;cursor:pointer;font-family:inherit;
-box-shadow:0 6px 22px rgba(91,123,213,.4);transition:transform .15s,filter .15s}
-.bigbtn:hover{filter:brightness(1.12);transform:translateY(-1px)}
-#focusNow{margin-top:10px;font-size:12.5px;word-break:break-all}
-#focusOv{position:fixed;inset:0;z-index:9999;background:rgba(4,8,18,.94);display:flex;
-align-items:center;justify-content:center;padding:18px}
-#focusOv .fbox{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;
-width:min(720px,100%);max-height:92vh;overflow:auto;display:flex;flex-direction:column;gap:12px;
-box-shadow:0 24px 80px rgba(0,0,0,.6)}
-#focusOv h3{margin:0;font-size:16px;display:flex;align-items:center;gap:8px}
-#focusSearch{flex:0 0 auto;width:100%}
-#focusList{flex:0 0 auto;max-height:34vh;min-height:120px;overflow:auto;border:1px solid var(--line);
-border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:4px;background:#10172a}
-#focusList button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
-background:transparent;border:1px solid transparent;border-radius:10px;color:var(--txt);
-font:inherit;font-size:13.5px;padding:9px 11px;cursor:pointer}
-#focusList button:hover{background:color-mix(in srgb,var(--acc) 16%,transparent)}
-#focusList button.sel{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 22%,transparent);
-font-weight:700}
-#focusList .fkind{flex:0 0 auto;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;
-border:1px solid var(--line);color:var(--mut)}
-#focusList .ftitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#focusList .fempty{padding:14px;color:var(--mut);font-size:13px}
-#focusOv #focusQr{flex:0 0 auto;align-self:center;width:min(46vmin,360px);height:min(46vmin,360px);
-background:#fff;padding:10px;border-radius:14px;border:1px solid var(--line);cursor:zoom-in}
-#focusOv .fhint{color:var(--mut);font-size:12px;margin:0}
-#focusOv .fclose{align-self:flex-end}
-.lanrow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.lanrow .grow{flex:1;min-width:200px}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{padding:5px 11px;border-radius:20px;font-size:12px;border:1px solid var(--line);
-background:#10172a;color:var(--mut)}
-.chip.ok{color:var(--ok);border-color:#1e4b3a}
-.chip.no{color:var(--err);border-color:#5b2b2b}
-.row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #1d2742;
-flex-wrap:wrap}
-.row:last-child{border-bottom:none}
-.name{font-weight:700;flex:1;min-width:160px;word-break:break-all}
-.meta{color:var(--mut);font-size:12px;min-width:110px}
-.badge{font-size:11px;padding:3px 9px;border-radius:12px;background:#233054;color:#b7c6ee}
-.badge.exists{background:#1e3b2e;color:var(--ok)}
-.badge.link{background:#3b2f1e;color:var(--warn)}
-button{background:var(--acc);color:#fff;border:none;border-radius:9px;padding:8px 15px;
-font-weight:700;cursor:pointer;font-size:13px;transition:filter .15s}
-button:hover{filter:brightness(1.12)}
+html,body{min-height:100%}
+body{
+  margin:0;
+  font-family:var(--font-ui);color:var(--ink);background:var(--d0);
+  -webkit-font-smoothing:antialiased;
+  transition:background .3s ease,color .3s ease;
+  background-repeat:no-repeat;
+}
+a{color:color-mix(in srgb,var(--accent) 70%,var(--ink))}
+.wrap{margin:0 auto}
+::selection{background:color-mix(in srgb,var(--accent) 40%,transparent)}
+
+/* ---- 02 · marchio + testata ------------------------------------------- */
+.mk{
+  flex:0 0 auto;width:34px;height:34px;border-radius:11px;
+  background:var(--brand);display:grid;place-items:center;color:var(--accent-ink);
+  box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 42%,transparent);
+  filter:drop-shadow(0 0 8px color-mix(in srgb,var(--accent) 70%,transparent));
+}
+.mk svg{width:21px;height:21px}
+.topbar{display:flex;align-items:center;gap:12px;margin-bottom:14px;
+  position:sticky;top:8px;z-index:40;border:1px solid var(--hair);border-radius:16px;
+  padding:10px 14px;background:color-mix(in srgb,var(--d0) 80%,transparent);
+  backdrop-filter:blur(14px) saturate(1.35);-webkit-backdrop-filter:blur(14px) saturate(1.35);
+  box-shadow:var(--shadow-1)}
+h1{font-family:var(--font-display);line-height:1.2;margin:0;flex:1;min-width:0;
+  overflow:hidden;text-overflow:ellipsis}
+h1 .h1sub{display:block;
+  }
+#btnTheme{
+  flex:0 0 auto;padding:0;
+  border:1px solid var(--hair);color:var(--ink);
+  display:grid;place-items:center;cursor:pointer;
+}
+#btnTheme svg{width:17px;height:17px}
+
+/* ---- 03 · schede ----------------------------------------------------- */
+.card{
+  background:linear-gradient(180deg,var(--card2),var(--card));
+  border:1px solid var(--hair);border-radius:var(--r-lg);
+  padding:18px 20px;margin-bottom:16px;
+  /* filo laterale + filo superiore (le due rifiniture che erano in coda al
+     file come regole duplicate: un solo .card, un solo ordine di cascata) */
+  box-shadow:inset 3px 0 0 var(--accent),
+    inset 0 3px 0 color-mix(in srgb,var(--accent2) 65%,transparent),var(--shadow-1);
+}
+/* le vie alternative (link, testo) non sono piu' schede separate: sono
+   linguette della scheda Genera (sez. 14), quindi niente regola :has */
+.card h2{
+  font-size:15px;margin:0 0 12px;color:var(--ink);
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+}
+.card h2 + .card h2{margin-top:16px}
+.step{
+  flex:0 0 auto;width:26px;height:26px;border-radius:9px;font-size:13px;font-weight:800;
+  display:inline-flex;align-items:center;justify-content:center;color:var(--accent-ink);
+  background:var(--brand);box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 40%,transparent);
+}
+.sub, .upmsg, .empty, .meta, .fhint{color:var(--ink2)}
+
+/* ---- 04 · pulsanti (una sola forma per tutti) ------------------------- */
+button{
+  font-family:inherit;font-size:13px;font-weight:600;line-height:1.3;
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  padding:8px 15px;border-radius:var(--r-sm);border:1px solid transparent;
+  background:var(--d1);color:var(--ink);cursor:pointer;
+  transition:background var(--dur),border-color var(--dur),transform var(--dur),filter var(--dur);
+}
+button:hover{border-color:var(--hair2)}
+button:active{transform:translateY(1px)}
 button:disabled{opacity:.45;cursor:not-allowed}
-button.ghost{background:transparent;border:1px solid var(--line);color:var(--mut)}
-button.ghost:hover{color:var(--txt);border-color:var(--acc)}
-button.mini{padding:5px 11px;font-size:12px}
-.urlrow{display:flex;gap:8px}
-.urlrow input{flex:1;background:#0d1220;border:1px solid var(--line);color:var(--txt);
-border-radius:9px;padding:9px 12px;font-size:13px}
-/* la sezione "genera da link" accetta piu' link: serve un'area di testo che
-   occupi la riga come un input, ma resti alta e ridimensionabile */
-.urlrow textarea{flex:1;min-width:220px;background:#0d1220;border:1px solid var(--line);
-color:var(--txt);border-radius:9px;padding:9px 12px;font:13px/1.5 inherit;resize:vertical}
-.urlrow .grow{flex:1 1 320px}
-.opts{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:13px;color:var(--mut)}
-.opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
-pre{background:#0a0f1c;border:1px solid var(--line);border-radius:10px;padding:12px;
-height:160px;overflow:auto;font:12px/1.55 Consolas,'Cascadia Mono',monospace;margin:0;
-white-space:pre-wrap;word-break:break-word}
-/* Barra di generazione in fondo pagina: occupa il MINIMO necessario, cosi'
-   l'elenco delle lezioni e le attivita' restano visibili senza scorrere.
-   Il bottone "⤢" la ingrandisce quando serve leggere il dettaglio. */
+button.ghost{background:transparent;border:1px solid var(--hair);color:var(--ink2)}
+button.ghost:hover{color:var(--ink);border-color:color-mix(in srgb,var(--accent) 60%,var(--hair))}
+button.mini{padding:6px 12px;font-size:12.5px}
+
+/* ---- 05 · campi (un solo stile) --------------------------------------- */
+input,select,textarea{
+  font-family:inherit;font-size:13px;color:var(--ink);
+  border:1px solid var(--hair);
+  transition:border-color var(--dur);
+}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none}
+/* un solo anello di focus per tutti i controlli, dopo le regole dei campi:
+   prima c'erano due regole in conflitto (la seconda, con l'accent al 60%,
+   indeboliva l'indicatore di tastiera introdotta dalla prima). */
+button:focus-visible,[tabindex]:focus-visible,
+input:focus-visible,select:focus-visible,textarea:focus-visible{
+  outline:2px solid var(--ink);outline-offset:2px;border-radius:var(--r-sm)}
+input::placeholder,textarea::placeholder{color:color-mix(in srgb,var(--ink2) 80%,transparent)}
+select{cursor:pointer}
+.urlrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.urlrow .grow{flex:1 1 320px;min-width:0}
+.urlrow textarea{flex:1 1 320px;min-height:78px;resize:vertical;line-height:1.5}
+#txtBody{flex:1 1 100%!important;min-height:104px}
+#txtTitle{flex:1 1 260px;min-width:0}
+.opts{display:flex;flex-wrap:wrap;gap:10px 14px;margin-top:12px;font-size:13px;color:var(--ink2)}
+.opts label{display:flex;gap:8px;align-items:center;cursor:pointer;min-width:0}
+.opts label select{min-width:0;max-width:100%}
+@media (max-width:560px){
+  .opts label{flex:1 1 100%}
+  .opts label select{flex:1 1 auto;width:100%}
+}
+input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;cursor:pointer}
+/* Gruppi compatti "etichetta + controllo" nelle righe azioni (es. modello
+   LLM): il controllo interno puo' restringersi e non deve piu' forzare
+   l'overflow orizzontale su schermi stretti. */
+.uprow > label.mini{
+  display:inline-flex;align-items:center;gap:8px;flex:1 1 230px;
+  min-width:0;max-width:100%;
+}
+.uprow > label.mini > select,
+.uprow > label.mini > input:not([type="checkbox"]):not([type="radio"]){
+  flex:1 1 auto;min-width:0;width:100%;max-width:100%;
+}
+select{max-width:100%}
+
+/* ---- 06 · chip di stato ---------------------------------------------- */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{
+  padding:4px 11px;border-radius:99px;font-size:12px;
+  border:1px solid var(--hair);background:var(--d-1);color:var(--ink2);
+}
+.chip.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--hair))}
+.chip.no{color:var(--ko);border-color:color-mix(in srgb,var(--ko) 45%,var(--hair))}
+
+/* ---- 07 · elenchi (lezioni, archivio, file unici) -------------------- */
+.row{
+  display:flex;align-items:center;gap:10px;padding:9px 0;flex-wrap:wrap;
+  border-bottom:1px solid var(--hair);
+}
+.row:last-child{border-bottom:none}
+.row .name{font-weight:700;flex:1;min-width:160px;word-break:break-all;color:var(--ink)}
+.row .meta{color:var(--ink2);font-size:12px;min-width:110px}
+.badge{
+  font-size:11px;font-weight:600;padding:3px 9px;
+  background:var(--d1);color:var(--ink2);border:1px solid var(--hair);
+}
+.badge.exists{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,var(--hair))}
+.badge.link{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,var(--hair))}
+.badge.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,var(--hair))}
+.empty{font-size:13px;padding:8px 0}
+a.apri{text-decoration:none;font-weight:700}
+a.apri:hover{text-decoration:underline}
+
+/* ---- 08 · zona di caricamento ---------------------------------------- */
+.upzone{
+  border:1.5px dashed var(--hair2);border-radius:22px;padding:26px 22px;
+  margin:0 0 14px;color:var(--ink2);font-size:14px;cursor:pointer;user-select:none;
+  text-align:center;transition:border-color var(--dur),background var(--dur),color var(--dur),transform var(--dur),box-shadow var(--dur);
+  background:radial-gradient(420px 150px at 50% 0%,var(--wash),transparent 75%);
+}
+.upzone:hover,.upzone.drag{border-color:var(--accent);background:var(--wash);color:var(--ink)}
+.upzone.drag{transform:scale(1.012);box-shadow:0 0 0 4px var(--wash),var(--shadow-2)}
+.upzone .big{font-size:15px;font-weight:700;color:var(--ink);display:block;margin-bottom:4px}
+.upzone .sub2{font-size:12.5px}
+.uprow,.upmsg{font-size:12.5px}
+.uprow{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+#uprow{justify-content:center}
+.upmsg{margin:6px 0 0}
+.upmsg.ok,.upmsg.err{font-weight:600}
+.upmsg.ok{color:var(--ok)}.upmsg.err{color:var(--ko)}
+
+/* ---- 09 · registro di generazione ------------------------------------ */
 .logcard{padding:12px 18px 10px;margin-bottom:12px}
 .logcard h2{margin:0 0 8px;gap:8px}
-/* la fase sta sulla riga del titolo: una riga risparmiata, non un blocco */
-.logcard .prog{flex:1 1 auto;min-width:0;color:var(--warn);font-size:12px;
-font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#log{height:74px;padding:8px 10px;font:11.5px/1.45 Consolas,'Cascadia Mono',monospace}
+.logcard .prog{
+  flex:1 1 auto;min-width:0;color:var(--warn);font-size:12px;font-weight:400;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+pre{
+  background:var(--d-1);border:1px solid var(--hair);border-radius:var(--r-sm);
+  padding:12px;height:160px;overflow:auto;margin:0;
+  font:12px/1.55 var(--font-mono);white-space:pre-wrap;word-break:break-word;
+}
+#log{height:74px;padding:8px 10px;font-size:11.5px;line-height:1.45;
+  font-family:var(--font-mono);background:var(--d-1);
+  box-shadow:inset 0 1px 4px rgba(2,6,18,.35)}
+.logwrap{position:relative}
+.logbottom{position:absolute;right:10px;bottom:10px;box-shadow:var(--shadow-1)}
 #log.big{height:min(46vh,380px);font-size:12.5px;line-height:1.55}
-#lan{color:var(--warn)}
-a.apri{text-decoration:none;color:#8ecaff;font-weight:700}
-.empty{color:var(--mut);font-size:13px;padding:8px 0}
-.upzone{border:2px dashed var(--line);border-radius:14px;padding:26px 22px;
-margin:0 0 14px;color:var(--mut);font-size:14px;cursor:pointer;user-select:none;text-align:center;
-transition:border-color .2s,background .2s}
-.upzone:hover,.upzone.drag{border-color:var(--acc);background:#18233f;color:#c8d8ff}
-.upzone .big{font-size:15px;font-weight:700;color:var(--txt);display:block;margin-bottom:4px}
-.upzone .sub2{font-size:12.5px}
-#uprow{justify-content:center;margin-top:12px}
-.uprow{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
-.upmsg{font-size:12px;margin:6px 0 0}
-.upmsg.ok{color:var(--ok)}.upmsg.err{color:var(--err)}
-/* Esito della diagnostica: `pre` ha un font monospaced di default e margini
-   grossi, che in un riquadro stretto facevano uscire il testo dal bordo.
-   I colori usano le variabili del pannello (--acc/--txt/--bg): con nomi inesistenti
-   (`--accent`, `--fg`) il testo sarebbe risultato trasparente. */
-#diagnostica{margin:12px 0 0;padding:12px 14px;font-size:13px;line-height:1.6;
+
+/* ---- 10 · QR e finestre a schermo intero ----------------------------- */
+#lanQr{
+  width:140px;height:140px;
+  padding:6px;cursor:zoom-in;
+}
+#lanQr:hover,#lanQr:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.lanrow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.lanrow .grow{flex:1;min-width:200px}
+.qrOv,#focusOv{
+  position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;
+  padding:22px;flex-direction:column;gap:14px;
+
+}
+.qrOv img{
+  width:min(88vmin,720px);height:min(88vmin,720px);background:#fff;padding:18px;
+  border-radius:var(--r-lg);box-shadow:var(--shadow-2);
+}
+.qrOv .qru{color:var(--ink);font-size:16px;font-weight:700;word-break:break-all;text-align:center}
+.bigbtn{
+  width:100%;display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;
+  background:var(--brand);color:var(--accent-ink);border:none;
+  font-size:15.5px;font-weight:800;cursor:pointer;font-family:inherit;
+  transition:transform var(--dur),filter var(--dur);
+}
+.bigbtn:hover{filter:brightness(1.08);transform:translateY(-1px)}
+
+/* ---- 11 · finestra "scelta lezione" ---------------------------------- */
+#focusOv .fbox,.dlgbox{
+  border:1px solid var(--hair);
+  width:min(720px,100%);max-height:92vh;overflow:auto;
+  display:flex;flex-direction:column;gap:12px;
+}
+#focusOv h3{margin:0;font-size:16px;display:flex;align-items:center;gap:8px}
+#focusSearch{flex:0 0 auto;width:100%}
+#focusList{
+  flex:0 0 auto;max-height:34vh;min-height:120px;overflow:auto;
+  border:1px solid var(--hair);
+  display:flex;flex-direction:column;gap:4px;
+}
+#focusList button{
+  width:100%;text-align:left;justify-content:flex-start;font-size:13.5px;padding:9px 11px;
+  background:transparent;border:1px solid transparent;color:var(--ink);
+}
+#focusList button:hover{background:var(--wash);border-color:transparent}
+#focusList button.sel{border-color:var(--accent);background:var(--wash);font-weight:700}
+/* tessera-lettera come nelle righe lezioni (classe .ltile): la vecchia
+   "fkind" mostrava i minuti in un chip che sembrava un'etichetta di tipo */
+#focusList .ltile{width:26px;height:26px;font-size:12px;border-radius:8px}
+#focusList .ftitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#focusList .fempty{padding:14px;color:var(--ink2);font-size:13px}
+#focusOv #focusQr{
+  flex:0 0 auto;align-self:center;width:min(46vmin,320px);height:min(46vmin,320px);
+  background:#fff;padding:10px;border-radius:var(--r-md);border:1px solid var(--hair);cursor:zoom-in;
+}
+#focusOv .fhint{font-size:12px;margin:0}
+#focusOv .fclose{align-self:flex-end}
+#focusNow,#lan,#lanWarn{word-break:break-all}
+
+.urlrow .flex1{flex:1;min-width:0}
+#setPin{letter-spacing:.18em}
+
+/* ---- 12 · griglie (istruzioni, impostazioni) ------------------------- */
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));}
+.grid2 label{display:flex;flex-direction:column;gap:5px;color:var(--ink2);font-size:13px}
+details.adv,details{margin-top:12px;font-size:13px;color:var(--ink2)}
+details summary{cursor:pointer;padding:6px 0;user-select:none}
+details summary:hover{color:var(--ink)}
+#diagnostica{
+  margin:12px 0 0;padding:12px 14px;font-size:13px;line-height:1.6;
   white-space:pre-wrap;word-break:break-word;
-  border:1px solid var(--line);border-radius:10px;
-  background:color-mix(in srgb,var(--acc) 8%,var(--bg));color:var(--txt)}
+  border:1px solid var(--hair);border-radius:var(--r-sm);
+  background:color-mix(in srgb,var(--accent) 8%,var(--d0));color:var(--ink);
+}
 #diagnostica[hidden]{display:none}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
-.grid2 label{display:flex;flex-direction:column;gap:5px;color:var(--mut);font-size:13px}
-.grid2 input,.grid2 select{background:#0d1220;border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:9px 12px;font-size:13px}
-.settingsgrid{padding:9px 0;border-bottom:1px solid var(--line)}
-.helpbox{background:#0d1220;border:1px solid var(--line);border-radius:9px;padding:10px}
+#stale{
+  margin:10px 0;padding:10px 14px;border-radius:var(--r-sm);font-size:13.5px;
+  border:1px solid color-mix(in srgb,var(--warn) 45%,var(--hair));
+  background:color-mix(in srgb,var(--warn) 14%,var(--card));color:var(--warn);
+}
+
+/* ---- 13 · adattamento ------------------------------------------------ */
+@media (max-width:760px){
+  h1{font-size:18px}
+  .card{padding:14px 14px;border-radius:var(--r-md)}
+  .urlrow{gap:6px}
+  .urlrow button{flex:1 1 auto}
+  #lanQr{width:120px;height:120px}
+  body{background-image:radial-gradient(700px 420px at 50% -14%,var(--wash),transparent 72%)}
+}
+@media (max-width:440px){
+  .topbar h1 .h1sub{display:none}
+  .grid2{grid-template-columns:1fr}
+  .row .meta{min-width:0}
+}
+@media (pointer:coarse){
+  button{min-height:40px;padding:9px 15px}
+  input,select,textarea{min-height:40px;font-size:14px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
+}
+@media print{
+  body{color:#000;}
+  .card{box-shadow:none;border-color:#bbb;break-inside:avoid}
+  #qrOv,#focusOv,.bigbtn,#btnTheme{display:none!important}
+}
+
+/* ---- 14 · hero e tessera lezione (rifinitura radicale) ------------------ */
+.hero{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between;
+  margin:0 0 14px;
+  }
+.heroTxt{flex:1 1 320px;min-width:240px}
+.heroTxt h2{font-family:var(--font-display);font-size:26px;line-height:1.15;margin:6px 0 8px;color:var(--ink)}
+.heroTxt p{margin:0;font-size:14px;color:var(--ink2);max-width:56ch}
+.heroStats{display:flex;flex-wrap:wrap}
+.hstat{text-align:center;
+  }
+.hstat b{display:block;font-family:var(--font-display);color:var(--ink)}
+.ltile{flex:0 0 auto;width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+  font-weight:800;font-size:16px;color:#fff;background:var(--brand);box-shadow:var(--shadow-1)}
+.row:hover{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+
+/* ---- 15 · griglia lezioni e rifiniture ----------------------------------- */
+#lessons{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}
+#lessons .row{border:1px solid var(--hair2);}
+.upzone.wldrag{border-color:var(--accent);background:var(--wash);color:var(--ink);box-shadow:0 0 0 4px var(--wash),var(--shadow-2)}
+@media (max-width:640px){#lessons{grid-template-columns:1fr}}
+/* tessera hero cliccabile (l'anello di focus è unico, in sez. 05) */
+.hstat.link{cursor:pointer}
+.hstat.link:hover{background:var(--d-1)}
+
+/* ---- 16 · spazio di lavoro a due colonne (schermi larghi) -------------------
+   Sotto i 1180px resta la colonna singola (DOM = ordine di lettura). Sopra,
+   le schede si affiancano: a sinistra il percorso di generazione (Ambiente,
+   Carica, Link, Testo, Editor), a destra le uscite (Lezioni, Registro,
+   Condividi). Le aree sono dichiarate solo qui: nessun'altra regola dipende
+   dall'ordine visivo, quindi il markup resta lineare per HTML/lettori di
+   schermo. Gli overlay QR/#focusOv sono fixed: fuori dalla griglia. */
+@media (min-width:1180px){
+  .wrap{max-width:1360px;display:grid;align-items:start;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px;
+    grid-template-areas:
+      "top top" "sub sub" "stale stale" "hero hero"
+      "amb lez" "gen lez" "gen log" "gen sh" "ed sh"
+      "ist ist" "set set" "help help";}
+  .topbar{grid-area:top}
+  #statusline{grid-area:sub}
+  #stale{grid-area:stale}
+  .hero{grid-area:hero}
+  .area-amb{grid-area:amb}
+  .area-gen{grid-area:gen}
+  .area-ed{grid-area:ed}
+  .area-lez{grid-area:lez}
+  .area-log{grid-area:log}
+  .area-sh{grid-area:sh}
+  .area-ist{grid-area:ist}
+  .area-set{grid-area:set}
+  .area-help{grid-area:help}
+}
+@media print{
+  .wrap{display:block;max-width:none}
+}
+
+/* ---- 17 · linguette della scheda Genera ------------------------------------
+   File / Link / Testo in un controllo segmentato: una sola scheda, tre
+   pannelli. Il profilo (durata/livello/obiettivo) e le opzioni avanzate
+   restano fuori dai pannelli: valgono per tutti i metodi. */
+.gentabs{display:flex;
+  margin:0 0 14px}
+.gentabs [role="tab"]{flex:1 1 0;
+  }
+.gentabs [role="tab"][aria-selected="true"]{
+  border-color:transparent;}
+.genpanel{margin:0}
+.topic-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+@media (max-width:440px){.gentabs [role="tab"]{font-size:12px;padding:8px 4px}}
+@media print{
+  .gentabs{display:none}
+  .genpanel[hidden]{display:block!important}
+}
+
+/* ---- 18 · dialoghi in pagina (niente piu' alert/confirm/prompt di sistema) -- */
+.dlgbox{width:min(460px,100%)}
+.dlgbox .dlgmsg{margin:0;color:var(--ink2);font-size:14px;line-height:1.55;white-space:pre-wrap}
+#dlgInp{width:100%}
+.dlgbtns{justify-content:flex-end}
+@media print{
+  #dlgOv{display:none!important}
+}
+
+/* ---- 19 · accessibilita' di sistema --------------------------------------- */
+@media (forced-colors: active){
+  .card,.topbar,.hero,.dlgbox{box-shadow:none!important}
+}
+@media (prefers-reduced-transparency: reduce){
+  .topbar,.qrOv,#focusOv,#dlgOv{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--d0)}
+}
+
+/* ---- 20 · rifiniture (giro 58) ------------------------------------------ */
+/* barre di scorrimento sottili e nel colore del tema, come nel player: su
+   Windows quella di default resta chiara anche col tema scuro del pannello */
+html{scrollbar-width:thin;scrollbar-color:var(--hair2) transparent}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{background:var(--hair2);border-radius:8px;
+  border:2px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background:var(--accent);background-clip:padding-box}
+/* anello di focus anche sui link (sez. 05 copriva solo pulsanti e campi) */
+a:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:6px}
+/* i campi in focus prendono anche un alone del colore d'accento */
+/* cifre allineate nelle tessere statistiche e triangolino di <details> a tema */
+.hstat b{font-variant-numeric:tabular-nums}
+details summary::marker{color:var(--accent)}
+@media print{
+  *::-webkit-scrollbar{width:0;height:0}
+}
+
+/* ---- 21 · pillola di stato + utility (giro 59) --------------------------- */
+/* la riga di stato del server diventa una pillola con indicatore: verde se il
+   pannello parla col server, rossa quando l'ultima risposta e' un errore
+   (#statusline.off lo mette refresh() nel catch) */
+#statusline{display:inline-flex;align-items:center;gap:8px;max-width:100%;
+  border:1px solid var(--hair);border-radius:999px;
+  font-size:12.5px;line-height:1.45;}
+#statusline::before{content:'';flex:0 0 auto;width:8px;height:8px;border-radius:50%;
+  background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 22%,transparent)}
+#statusline.off{color:var(--ko);
+  border-color:color-mix(in srgb,var(--ko) 45%,var(--hair))}
+#statusline.off::before{background:var(--ko);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--ko) 22%,transparent)}
+#statusline #lan{font-family:var(--font-mono);font-size:12px}
+/* utility: gli spazi e le dimensioni prima erano diciannove style="" sparsi
+   nel markup — qui si cambiano in un punto solo */
+.upcenter{justify-content:center}
+.sm{font-size:12px}
+.mt8{margin-top:8px}.mt10{margin-top:10px}.mt14{margin-top:14px}.mt16{margin-top:16px}
+.mb8{margin-bottom:8px}
+.upcount{font-size:11px;text-align:right}
+.chkline{display:flex;gap:6px;align-items:center;margin-top:10px}
+@media print{
+  #statusline{display:none!important}
+}
+
+/* ---- 22 · cronologia di manutenzione a schede (giro 60) ------------------ */
+/* prima erano righe di testo piatte tutte uguali: ora ogni job ha il pallino
+   verde/rosso dell'esito, il nome in evidenza e data+durata sul lato */
+#hist{margin-top:8px;font-size:12px;color:var(--ink2);
+  display:flex;flex-direction:column;gap:6px}
+#hist .hrow{display:flex;align-items:center;gap:9px;
+  border:1px solid var(--hair);}
+#hist .hdot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--ok)}
+#hist .hrow.ko .hdot{background:var(--ko)}
+#hist .hmain{flex:1 1 auto;min-width:0;color:var(--ink);font-weight:600;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hist .hmeta{flex:0 0 auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+#hist .hempty{font-size:12.5px;color:var(--ink2)}
+
+/* ---- 23 · micro-interazioni (giro 61) ----------------------------------- */
+/* le schede lezione si sollevano di un pixel al passaggio del mouse e
+   prendono il bordo d'accento: dice che sono cliccabili/azionabili */
+#lessons .row{transition:border-color var(--dur),transform var(--dur),box-shadow var(--dur)}
+#lessons .row:hover{
+  transform:translateY(-1px);box-shadow:var(--shadow-1)}
+
+/* ---- 24 · ripieghi senza color-mix (Safari iOS < 16.2 / browser vecchi) -- */
+/* Il player ha gia' i suoi (sez. 41). Qui i punti strutturali del pannello:
+   un color-mix dentro una lista di box-shadow invalida TUTTA la dichiarazione
+   (la scheda perdeva anche il filo d'accento) e la topbar di vetro restava
+   senza sfondo. I token derivati si ridichiarano pieni: su un browser che non
+   capisce color-mix la dichiarazione originale viene scartata. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  :root { --wash: rgba(229, 86, 111, .12); }
+  a { color: var(--accent); }
+  ::selection { background: rgba(229, 86, 111, .40); }
+  .mk { box-shadow: 0 6px 18px rgba(229, 86, 111, .42); filter: none; }
+  .topbar { background: var(--d0); }
+  .card { box-shadow: inset 3px 0 0 var(--accent),
+    inset 0 3px 0 rgba(255, 138, 61, .65), var(--shadow-1); }
+  .step { box-shadow: 0 4px 14px rgba(229, 86, 111, .40); }
+  button.primary { box-shadow: 0 6px 20px rgba(229, 86, 111, .36); }
+  button.ghost:hover { border-color: var(--accent); }
+  .hero { background: linear-gradient(120deg, rgba(229, 86, 111, .30),
+    rgba(255, 138, 61, .24) 70%, var(--card)); }
+  .hstat { background: rgba(238, 243, 255, .07);
+    border-color: rgba(238, 243, 255, .16); }
+  html[data-theme="light"] .hstat { background: rgba(23, 35, 59, .07);
+    border-color: rgba(23, 35, 59, .16); }
+  .qrOv, #focusOv { background: var(--d-1); }
+  .bigbtn { box-shadow: 0 8px 26px rgba(229, 86, 111, .34); }
+  #diagnostica { background: var(--d0); }
+  #stale { background: var(--card); }
+  #statusline::before, #statusline.off::before { box-shadow: none; }
+  #lessons .row:hover { border-color: var(--hair2); }
+  .gentabs [role="tab"][aria-selected="true"] {
+    box-shadow: 0 4px 14px rgba(229, 86, 111, .38); }
+  .chip.ok, .chip.no, .badge.exists, .badge.link, .badge.warn {
+    border-color: var(--hair); }
+}
+
+/* :focus-visible non esiste su Safari < 15.4 / iPad vecchi: i campi hanno
+   outline:none su :focus, quindi senza questo blocco la tastiera perdeva
+   il punto. Anello su :focus semplice solo dove :focus-visible manca. */
+@supports not selector(:focus-visible) {
+  a:focus, button:focus, input:focus, select:focus, textarea:focus,
+  [tabindex]:focus, summary:focus {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+    border-radius: var(--r-sm);
+  }
+  #lanQr:focus, #focusQr:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
+}
+
+/* ---- 24 · restyling 67 — Luce & Vetro ------------------------------------ */
+/* Layer in coda: rinnova superfici, luci, tipografia e gerarchia del
+   pannello senza toccare le regole storiche (e i ripieghi senza color-mix). */
+:root{
+  --glass-edge:rgba(255,255,255,.10);
+  --glass-edge-soft:rgba(255,255,255,.055);
+  --shadow-deep:0 28px 70px rgba(1,5,14,.5),0 1px 0 rgba(255,255,255,.05) inset;
+  --panel-bg2:rgba(255,138,61,.10);
+}
+html[data-theme="light"]{
+  --glass-edge:rgba(23,35,59,.11);
+  --glass-edge-soft:rgba(23,35,59,.05);
+  --shadow-deep:0 22px 54px rgba(25,45,85,.16),0 1px 0 rgba(255,255,255,.8) inset;
+  --panel-bg2:rgba(255,138,61,.08);
+}
+.wrap{max-width:1020px}
+.wrap .topbar{
+  gap:13px;margin-bottom:12px;
+  border-color:var(--glass-edge);background:var(--d0);
+}
+.topbar .mk{
+  width:40px;height:40px;border-radius:14px;
+  box-shadow:0 8px 22px rgba(229,86,111,.38),inset 0 1px 0 rgba(255,255,255,.28);
+}
+.topbar .mk svg{width:23px;height:23px}
+h1{font-size:24px;letter-spacing:-.025em}
+h1 .h1sub{font-size:11px;text-transform:uppercase;letter-spacing:.14em;font-weight:700;color:var(--ink2);margin-top:4px}
+#btnTheme{
+  width:38px;height:38px;border-radius:50%;border-color:var(--glass-edge);
+  background:linear-gradient(180deg,var(--card2),var(--d-1));
+  transition:border-color var(--dur),transform var(--dur),background var(--dur);
+}
+#btnTheme:hover{border-color:var(--accent);transform:rotate(8deg) scale(1.04)}
+#statusline{
+  margin:4px 0 18px;padding:6px 14px 6px 12px;border-color:var(--glass-edge);
+  background:var(--d1);box-shadow:inset 0 1px 0 var(--glass-edge-soft);
+  font-weight:600;
+}
+/* la pillola di stato non pulsa piu': l'animazione muoveva box-shadow a ogni
+   frame (repaint continuo) per un puntino; resta l'anello fisso di sez. 21 */
+.sub{margin:6px 2px 20px;font-size:13px}
+
+.hero{
+  position:relative;overflow:hidden;
+  border:1px solid var(--glass-edge);
+  background:
+    radial-gradient(520px 260px at 88% 0%,var(--panel-bg2),transparent 70%),
+    linear-gradient(135deg,var(--card2),var(--d1) 78%);
+  box-shadow:var(--shadow-deep);
+}
+.hero::after{
+  content:'';position:absolute;right:-70px;top:-90px;width:300px;height:300px;
+  background:radial-gradient(closest-side,rgba(229,86,111,.20),transparent);
+  pointer-events:none;
+}
+.heroTxt{position:relative;z-index:1;max-width:62ch}
+.heroK{
+  display:inline-flex;align-items:center;gap:7px;margin-bottom:10px;
+  font-size:10.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--accent);padding:5px 12px;border-radius:999px;
+  border:1px solid var(--glass-edge);background:rgba(229,86,111,.10);
+}
+.hero h2{
+  margin:0 0 8px;padding:0;border:0;font-family:var(--font-display);
+}
+.hero p{margin:0;color:var(--ink2);font-size:14.5px;line-height:1.6}
+.heroStats{position:relative;z-index:1;gap:12px;margin-top:20px}
+.hstat{
+  border-radius:18px;padding:14px 16px;min-width:138px;
+  border:1px solid var(--glass-edge);
+  background:linear-gradient(180deg,var(--card2),var(--d-1));
+  box-shadow:inset 0 1px 0 var(--glass-edge-soft);
+  transition:transform var(--dur),border-color var(--dur),box-shadow var(--dur);
+}
+.hstat b{font-size:28px;letter-spacing:-.03em;line-height:1.05}
+.hstat span{font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;color:var(--ink2)}
+.hstat.link:hover,.hstat:hover{transform:translateY(-2px);border-color:var(--accent);box-shadow:0 14px 30px rgba(2,6,18,.26)}
+
+body .card{
+  border-color:var(--glass-edge);
+  background:linear-gradient(180deg,var(--card2),var(--card));
+  box-shadow:0 16px 40px rgba(2,6,18,.22),inset 0 1px 0 var(--glass-edge-soft);
+}
+body .card > h2{
+  font-family:var(--font-display);font-size:17px;letter-spacing:-.015em;
+  margin:0 0 14px;gap:10px;
+}
+body .card > h2 .step{
+  width:28px;height:28px;border-radius:10px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);box-shadow:0 6px 16px rgba(229,86,111,.34);
+  font-size:13px;font-weight:800;
+}
+
+/* 24.2 · controlli, elenchi, registro */
+.h2sub{font-weight:500;color:var(--ink2);font-size:12px;letter-spacing:0}
+.gentabs{
+  gap:4px;padding:4px;border-radius:999px;border:1px solid var(--glass-edge);
+  background:var(--d-1);box-shadow:inset 0 1px 0 var(--glass-edge-soft);
+}
+.gentabs [role="tab"]{
+  border:0;border-radius:999px;padding:9px 16px;background:transparent;
+  font-weight:700;font-size:13px;color:var(--ink2);
+  transition:background var(--dur),color var(--dur),box-shadow var(--dur);
+}
+.gentabs [role="tab"]:hover{color:var(--ink);background:rgba(255,255,255,.04)}
+.gentabs [role="tab"][aria-selected="true"]{
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);box-shadow:0 6px 18px rgba(229,86,111,.34);
+}
+.opts{gap:12px}
+.opts label{font-size:12px;font-weight:650;color:var(--ink2);letter-spacing:.01em}
+input,select,textarea{
+  border-radius:12px;border-color:var(--glass-edge);
+  background:var(--d-1);padding:10px 12px;
+  box-shadow:inset 0 1px 2px rgba(2,6,18,.18);
+}
+input:focus-visible,select:focus-visible,textarea:focus-visible{
+  border-color:var(--accent);box-shadow:0 0 0 3px rgba(229,86,111,.20);
+}
+input[type="checkbox"]{accent-color:var(--accent);width:16px;height:16px}
+body .upzone{
+  border-width:1.5px;
+  border-color:var(--hair2);
+  background:linear-gradient(180deg,var(--d-1),var(--d0));
+  transition:border-color var(--dur),background var(--dur),transform var(--dur),box-shadow var(--dur);
+}
+body .upzone:hover,body .upzone.drag{
+  border-color:var(--accent);background:linear-gradient(180deg,var(--wash),var(--d-1));
+  box-shadow:0 0 0 4px rgba(229,86,111,.10),0 18px 40px rgba(2,6,18,.26);
+}
+.upzone .big{letter-spacing:-.01em}
+button.primary,.mini.primary{
+  border-radius:12px;border:0;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);box-shadow:0 8px 20px rgba(229,86,111,.32),inset 0 1px 0 rgba(255,255,255,.22);
+  transition:transform var(--dur),filter var(--dur),box-shadow var(--dur);
+}
+button.primary:hover,.mini.primary:hover{transform:translateY(-1px);filter:brightness(1.06);box-shadow:0 12px 26px rgba(229,86,111,.40)}
+.mini{border-radius:999px;border-color:var(--glass-edge);background:linear-gradient(180deg,var(--card2),var(--d-1));font-weight:700}
+.mini:hover{border-color:var(--accent);transform:translateY(-1px)}
+.mini.ghost{background:transparent}
+.bigbtn{
+  border-radius:16px;padding:15px 20px;
+  box-shadow:0 12px 30px rgba(229,86,111,.36),inset 0 1px 0 rgba(255,255,255,.22);
+}
+.topic-chip{border-radius:999px}
+details.adv{border-radius:16px;border-color:var(--glass-edge);background:var(--d-1)}
+details.adv summary{font-weight:700;color:var(--ink2)}
+#lessons .row,#materials .row,#singles .row,#archived .row{
+  border-radius:14px;border-color:var(--glass-edge);
+  background:linear-gradient(180deg,var(--card2),var(--d-1));
+  box-shadow:inset 0 1px 0 var(--glass-edge-soft);
+  padding:10px 12px;
+}
+#lessons .row:hover,#materials .row:hover,#singles .row:hover,#archived .row:hover{
+  border-color:var(--accent);background:linear-gradient(180deg,var(--d1),var(--d-1));
+}
+.badge{border-radius:999px;letter-spacing:.02em}
+.apri{font-weight:700}
+#hist .hrow{
+  border-radius:14px;border-color:var(--glass-edge);
+  background:linear-gradient(180deg,var(--card2),var(--d-1));
+  padding:9px 12px;
+}
+#hist .hrow:hover{border-color:var(--accent)}
+#hist .hdot{box-shadow:0 0 0 3px rgba(61,220,132,.18)}
+#hist .hrow.ko .hdot{box-shadow:0 0 0 3px rgba(255,107,107,.18)}
+.logcard{border-radius:24px}
+.logwrap #log{
+  border-radius:14px;border-color:var(--glass-edge);
+  background:var(--d-1);
+  box-shadow:inset 0 1px 6px rgba(2,6,18,.4),inset 0 1px 0 var(--glass-edge-soft);
+  padding:10px 12px;
+}
+.logbottom{border-radius:999px}
+
+/* 24.3 · finestre, QR, rifiniture responsive */
+#lanQr,#focusQr{
+  border-radius:18px;box-shadow:0 14px 34px rgba(2,6,18,.3);
+  border:1px solid var(--glass-edge);background:#fff;
+}
+.qrOv,#focusOv,#dlgOv{
+  background:rgba(4,9,18,.78);
+  backdrop-filter:blur(12px) saturate(1.2);-webkit-backdrop-filter:blur(12px) saturate(1.2);
+}
+html[data-theme="light"] .qrOv,html[data-theme="light"] #focusOv,html[data-theme="light"] #dlgOv{
+  background:rgba(228,235,248,.78);
+}
+#focusOv .fbox,.dlgbox{
+  border-radius:24px;border-color:var(--glass-edge);padding:20px;
+  background:linear-gradient(180deg,var(--card2),var(--card));
+  box-shadow:var(--shadow-deep);
+}
+#focusList{border-radius:15px;border-color:var(--glass-edge);background:var(--d-1);padding:8px}
+#focusList button{border-radius:11px}
+.grid2{gap:14px}
+#deps .chip{border-radius:999px}
+
+@media (max-width:760px){
+  body{padding:22px 12px 50px}
+  .heroStats{gap:8px}
+  .hstat{min-width:calc(50% - 4px);padding:12px 13px}
+  .hstat b{font-size:24px}
+  .gentabs{flex-wrap:wrap;border-radius:16px}
+  .gentabs [role="tab"]{flex:1 1 auto;padding:8px 10px;font-size:12.5px}
+}
+@media (prefers-reduced-motion:reduce){
+  #statusline::before{animation:none}
+  #btnTheme:hover,.hstat:hover,.mini:hover,button.primary:hover{transform:none}
+}
+@media (prefers-contrast:more){
+  :root{--glass-edge:rgba(255,255,255,.35);--glass-edge-soft:rgba(255,255,255,.22)}
+  html[data-theme="light"]{--glass-edge:rgba(23,35,59,.38);--glass-edge-soft:rgba(23,35,59,.22)}
+  body .card,.hero,.wrap .topbar,.hstat,.hrow{border-width:1.5px}
+  input,select,textarea{border-width:1.5px}
+}
+@media (forced-colors:active){
+  .hero,.hstat,body .card,.wrap .topbar,#hist .hrow,.logwrap #log,.dlgbox{
+    background-image:none!important;box-shadow:none!important;border-color:CanvasText!important;
+  }
+}
+@media (prefers-reduced-transparency:reduce){
+  .qrOv,#focusOv,#dlgOv{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--d0)!important}
+}
+@media print{
+  .hero,.hero::after{background:none!important;box-shadow:none!important;border:0!important}
+  .hero{padding:0 0 10px!important}
+  .hero::after{display:none}
+  .wrap .topbar,body .card,.hstat{box-shadow:none!important;background:#fff!important;border-color:#ddd!important}
+}
+/* ---- 25 · restyling 68 — Orizzonte --------------------------------------- */
+/* Linea di luce fissa in cima, testata di vetro, titolo della hero più grande,
+   schede con intestazione separata. Riusa i token del livello 67. */
+body{
+  padding:34px 18px 68px;
+  background-color:var(--d0);
+  background-image:
+    linear-gradient(180deg,var(--d1) 0,var(--d0) 360px),
+    radial-gradient(940px 520px at 10% -14%,rgba(229,86,111,.16),transparent 70%),
+    radial-gradient(800px 480px at 104% -4%,rgba(255,138,61,.14),transparent 72%);
+}
+body::before{
+  content:'';position:fixed;left:0;right:0;top:0;height:3px;z-index:60;
+  background:linear-gradient(90deg,var(--accent),var(--accent2) 46%,transparent 92%);
+  pointer-events:none;
+}
+.wrap .topbar{
+  top:12px;padding:12px 16px;border-radius:22px;
+  background:color-mix(in srgb,var(--d0) 78%,transparent);
+  box-shadow:0 14px 34px rgba(1,5,14,.26),inset 0 1px 0 var(--glass-edge-soft);
+  backdrop-filter:blur(18px) saturate(1.35);-webkit-backdrop-filter:blur(18px) saturate(1.35);
+}
+html[data-theme="light"] .wrap .topbar{
+  box-shadow:0 14px 34px rgba(28,50,95,.12),inset 0 1px 0 var(--glass-edge-soft);
+}
+.hero{border-radius:30px;padding:30px 28px 26px;margin-bottom:20px}
+.heroK::before{
+  content:'';width:7px;height:7px;border-radius:50%;background:var(--brand);
+  box-shadow:0 0 10px rgba(229,86,111,.4);
+}
+.hero h2{font-size:clamp(26px,3.4vw,38px);line-height:1.08;letter-spacing:-.034em}
+.hstat.link{
+  border-color:rgba(229,86,111,.42);
+  border-color:color-mix(in srgb,var(--accent) 45%,var(--glass-edge));
+  background:linear-gradient(150deg,rgba(229,86,111,.12),var(--card));
+  background:linear-gradient(150deg,color-mix(in srgb,var(--accent) 16%,var(--card2)),var(--card));
+}
+body .card{border-radius:26px;padding:22px 24px;margin-bottom:20px}
+body .card > h2{padding-bottom:12px;border-bottom:1px solid var(--glass-edge-soft)}
+body .card.logcard > h2{border-bottom:0;padding-bottom:0}
+body .upzone{border-radius:22px;padding:28px 20px}
+@media (max-width:760px){
+  .wrap .topbar{top:8px;border-radius:18px;padding:10px 13px}
+  .hero{border-radius:24px;padding:22px 19px 20px}
+  body .card{border-radius:21px;padding:18px 16px}
+  body .upzone{border-radius:19px;padding:22px 15px}
+}
+@media (forced-colors:active){body::before{display:none}}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  body::before{display:none!important}
+  .wrap .topbar,body .card,.hero,.hstat{border-radius:0;box-shadow:none!important;background:#fff!important;border-color:#ddd!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .wrap .topbar{padding:0}
+}
+
+/* ---- 26 · restyling 69 — Faro ------------------------------------------- */
+/* Trave diagonale, linea d'orizzonte corta, angoli piu' netti. I livelli
+   67-68 restano; questo strato finale non introduce color-mix nuovi. */
+body{
+  padding:32px 18px 62px;
+  background-color:var(--d0);
+  background-image:
+    linear-gradient(118deg,transparent 0 55%,rgba(255,255,255,.025) 55% 55.4%,transparent 55.4%),
+    linear-gradient(180deg,var(--d1) 0,var(--d0) 320px),
+    radial-gradient(860px 460px at 8% -12%,rgba(229,86,111,.18),transparent 70%),
+    radial-gradient(720px 420px at 104% -2%,rgba(255,138,61,.14),transparent 72%);
+}
+body::before{
+  right:auto;width:min(420px,68vw);height:3px;
+  border-radius:0 0 999px 0;
+  background:linear-gradient(90deg,var(--accent),var(--accent2) 62%,transparent);
+}
+.wrap .topbar{
+  border-radius:18px;border-color:var(--glass-edge);
+  box-shadow:0 12px 30px rgba(1,5,14,.24),inset 0 1px 0 var(--glass-edge-soft);
+}
+html[data-theme="light"] .wrap .topbar{
+  box-shadow:0 12px 30px rgba(28,50,95,.12),inset 0 1px 0 var(--glass-edge-soft);
+}
+.hero{border-radius:24px;padding:26px 24px 22px}
+.hero h2{letter-spacing:-.04em}
+body .card{border-radius:22px;padding:20px 22px}
+body .card > h2{padding-bottom:11px}
+body .upzone{border-radius:19px;padding:24px 18px}
+.hstat{border-radius:16px}
+@media (max-width:760px){
+  body{padding:26px 14px 52px}
+  .wrap .topbar{top:8px;border-radius:15px;padding:10px 12px}
+  .hero{border-radius:20px;padding:21px 17px 18px}
+  body .card{border-radius:19px;padding:17px 15px}
+  body .upzone{border-radius:17px;padding:20px 14px}
+}
+@media (forced-colors:active){body::before{display:none}}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  body::before{display:none!important}
+  .wrap .topbar,body .card,.hero{border-radius:0}
+  .wrap .topbar{box-shadow:none!important;background:#fff!important;border-color:#ddd!important}
+}
+
+/* ---- 27 · avviso di aggiornamento automatico all'avvio (giro 73) ---------- */
+/* quando il pannello parte e riallinea player/HTML singoli (nuovo fix), lo
+   dice in cima; clic per chiudere (lo stato lo espone in `auto_update`).
+   Solo token, niente color-mix: la coda dei fogli resta compatibile con
+   Safari < 16.2 (guardia in test_restyling69). */
+#autoupd{
+  margin:10px 0;padding:10px 14px;border-radius:var(--r-sm);
+  font-size:13.5px;font-weight:600;cursor:pointer;
+  border:1px solid var(--ok);background:var(--card);color:var(--ok);
+  transition:filter var(--dur);
+}
+#autoupd:hover{filter:brightness(1.06)}
+@media print{ #autoupd{display:none!important} }
+
+/* ---- 29 · restyling 78 — Inchiostro, finiture -------------------------- */
+/* Ultimi ritocchi: tessere e chip squadrati, pulsante grande piatto, righe
+   e finestre coerenti col layer 77. Nessun token o color-mix nuovo. */
+.ltile{border-radius:6px;background:var(--accent);box-shadow:none;font-family:var(--font-display);font-size:18px}
+#focusList .ltile{border-radius:6px}
+.chip{border-radius:6px;background:var(--card2)}
+#deps .chip{border-radius:6px}
+.bigbtn{border-radius:10px;background:var(--accent);box-shadow:none;filter:none}
+.bigbtn:hover{filter:brightness(1.06);transform:none}
+.qrOv img{border-radius:10px}
+.row .badge{border-radius:6px}
+#focusList button{border-radius:8px}
+#focusList button.sel{border-color:var(--accent);background:var(--wash)}
+.heroTxt p{line-height:1.6}
+@media (forced-colors:active){
+  .ltile,.chip,.bigbtn{box-shadow:none!important}
+}
+@media print{
+  .ltile,.bigbtn{background:#fff!important;color:#000!important;border:1px solid #ddd}
+}
+
+/* ---- 28 · restyling 77 — Inchiostro ------------------------------------ */
+/* Identità editoriale: titoli con grazie, schede di carta piatte con filetto
+   d'accento in alto, linguette a sottolineatura. Riusa i token esistenti:
+   niente color-mix nuovi, nessuna animazione nuova. Via il blur dalla barra
+   superiore (ridisegno a ogni scorrimento) e le ombre profonde. */
+:root{--font-display:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif}
+body{
+  padding:30px 18px 60px;
+  background-color:var(--d0);
+  background-image:
+    linear-gradient(180deg,var(--d1) 0,var(--d0) 260px),
+    radial-gradient(720px 360px at 10% -10%,rgba(229,86,111,.10),transparent 70%);
+}
+body::before{width:min(240px,52vw);height:4px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.wrap .topbar{
+  border-radius:12px;border:1px solid var(--hair);border-bottom:2px solid var(--accent);
+  background:var(--card);box-shadow:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.topbar .mk{border-radius:9px;background:var(--accent);box-shadow:none;filter:none}
+h1{font-family:var(--font-display);font-size:25px;letter-spacing:0}
+h1 .h1sub{font-family:var(--font-ui);font-size:10.5px;letter-spacing:.18em;color:var(--ink2)}
+#btnTheme{border-radius:9px;background:var(--card2);box-shadow:none}
+#btnTheme:hover{border-color:var(--accent);transform:none}
+#statusline{border-radius:8px;background:var(--card2);box-shadow:none;font-weight:600}
+.hero{
+  border:1px solid var(--hair);border-radius:14px;
+  background:var(--card);box-shadow:none;
+}
+.hero::after{display:none}
+.heroK{
+  border-radius:6px;border:1px solid var(--hair);background:var(--card2);
+  color:var(--ink2);letter-spacing:.18em;
+}
+.hero h2{font-family:var(--font-display);font-size:30px;line-height:1.12;letter-spacing:-.015em;margin:0 0 8px}
+.heroStats{gap:10px;margin-top:18px}
+.hstat{
+  border-radius:10px;padding:13px 15px;min-width:132px;
+  border:1px solid var(--hair);background:var(--card2);box-shadow:none;
+}
+.hstat.link:hover,.hstat:hover{transform:none;border-color:var(--accent);box-shadow:none}
+.hstat b{font-family:var(--font-display);font-size:30px;letter-spacing:-.01em}
+body .card{
+  border:1px solid var(--hair);border-top:2px solid var(--accent);
+  border-radius:12px;background:var(--card);box-shadow:none;
+  padding:20px 22px;
+}
+body .card > h2{
+  font-family:var(--font-ui);font-size:12px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--ink2);margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--hair);
+  gap:10px;
+}
+body .card > h2 .step{
+  width:22px;height:22px;border-radius:6px;background:var(--accent);color:var(--accent-ink);
+  box-shadow:none;font-size:12px;font-family:var(--font-display);
+}
+.gentabs{
+  gap:2px;padding:0;border-radius:0;border:0;border-bottom:1px solid var(--hair);
+  background:transparent;box-shadow:none;
+}
+.gentabs [role="tab"]{
+  border-radius:8px 8px 0 0;padding:10px 14px;background:transparent;color:var(--ink2);
+  border-bottom:2px solid transparent;margin-bottom:-1px;
+}
+.gentabs [role="tab"]:hover{color:var(--ink);background:var(--card2)}
+.gentabs [role="tab"][aria-selected="true"]{
+  background:transparent;color:var(--ink);
+  border-bottom-color:var(--accent);box-shadow:none;
+}
+input,select,textarea{border-radius:8px;border-color:var(--hair2);background:var(--card2);box-shadow:none}
+body .upzone{
+  border-radius:12px;border:1.5px dashed var(--hair2);background:var(--card2);box-shadow:none;
+}
+body .upzone:hover,body .upzone.drag{
+  border-color:var(--accent);background:var(--wash);box-shadow:none;transform:none;
+}
+button.primary,.mini.primary{
+  border-radius:8px;border:1px solid var(--accent);background:var(--accent);
+  color:var(--accent-ink);box-shadow:none;
+}
+button.primary:hover,.mini.primary:hover{transform:none;filter:brightness(1.06);box-shadow:none}
+.mini{border-radius:8px;background:var(--card2)}
+.bigbtn{border-radius:10px;box-shadow:none}
+.topic-chip{border-radius:6px}
+details.adv{border-radius:10px;background:var(--card2)}
+#lessons .row,#materials .row,#singles .row,#archived .row{
+  border-radius:10px;border-color:var(--hair);background:var(--card);box-shadow:none;
+}
+#lessons .row:hover,#materials .row:hover,#singles .row:hover,#archived .row:hover{
+  border-color:var(--accent);background:var(--card2);box-shadow:none;
+}
+.badge{border-radius:6px}
+#hist .hrow{border-radius:10px;background:var(--card2);box-shadow:none}
+.logcard{border-radius:12px}
+.logwrap #log{border-radius:8px;background:var(--d-1)}
+.logbottom{border-radius:8px}
+#lanQr,#focusQr{border-radius:10px;box-shadow:0 8px 20px rgba(2,6,18,.2)}
+.qrOv,#focusOv,#dlgOv{backdrop-filter:none;-webkit-backdrop-filter:none}
+#focusOv .fbox,.dlgbox{border-radius:14px;background:var(--card);box-shadow:0 18px 40px rgba(2,6,18,.3)}
+@media (max-width:760px){
+  body{padding:24px 12px 48px}
+  .wrap .topbar{border-radius:10px}
+  .hero{border-radius:12px;padding:22px 18px 18px}
+  .hero h2{font-size:25px}
+  body .card{border-radius:10px;padding:18px 16px}
+  body .upzone{border-radius:10px}
+}
+@media (forced-colors:active){body::before{display:none}}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  body::before{display:none!important}
+  .wrap .topbar,body .card,.hero,.hstat{
+    border-radius:0;box-shadow:none!important;background:#fff!important;
+    border-color:#ddd!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  }
+}
+
+/* ---- 30 · restyling 82 — Carta ----------------------------------------- */
+html{font-kerning:normal;text-rendering:optimizeLegibility;scrollbar-width:thin;scrollbar-color:var(--hair2) transparent}
+@media (prefers-contrast:more){
+  body .card,#lessons .row,#materials .row,#singles .row,#archived .row,.bigbtn{border-color:var(--ink2)}
+}
+@media print{
+  a{color:inherit!important;text-decoration:underline}
+}
+
+/* ---- restyling 87 — Vetro ----------------------------------------------- */
+/* Superfici leggermente traslucide, angoli più dolci, ombre morbide.
+   Nessun token nuovo, nessuna animazione. */
+/* (selettori generici .card/.panel/.box del layer 87 rimossi nel giro 89:
+   .panel e .box non esistono in nessuna pagina e la sfocatura era gia'
+   annullata dal layer 88) */
+
+/* ---- restyling 88 — Quarzo ----------------------------------------------- */
+/* Superfici piene dai raggi generosi, testata e schede staccate dal fondo,
+   linguette a pillola, campi e pulsanti piu' comodi. Riusa i token del
+   pannello: nessun token nuovo, nessuna sfocatura, nessuna transizione nuova. */
+body{
+  padding:34px 18px 68px;
+  background-color:var(--d0);
+  background-image:
+    radial-gradient(880px 460px at 8% -12%,rgba(229,86,111,.13),transparent 68%),
+    radial-gradient(760px 440px at 104% -2%,rgba(255,138,61,.11),transparent 70%),
+    linear-gradient(180deg,var(--d1) 0,var(--d0) 340px);
+}
+body::before{width:min(300px,60vw);height:4px;border-radius:0 0 999px 0;background:linear-gradient(90deg,var(--accent),var(--accent2) 72%,transparent)}
+.wrap{max-width:1040px}
+.wrap .topbar{
+  top:12px;padding:12px 16px;border-radius:18px;
+  border:1px solid var(--hair);
+  background:var(--card);box-shadow:0 12px 30px rgba(2,6,18,.18);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.topbar .mk{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 8px 20px rgba(229,86,111,.28);filter:none}
+h1{font-family:var(--font-display);font-size:25px;letter-spacing:0}
+h1 .h1sub{font-family:var(--font-ui);font-size:10.5px;letter-spacing:.16em;color:var(--ink2)}
+#btnTheme{width:38px;height:38px;border-radius:12px;background:var(--card2);border-color:var(--hair)}
+#btnTheme:hover{border-color:var(--accent);transform:none}
+#statusline{border-radius:999px;padding:6px 14px;background:var(--card2);border:1px solid var(--hair);box-shadow:none;font-weight:600}
+.hero{
+  border:1px solid var(--hair);border-radius:22px;
+  background:
+    radial-gradient(520px 260px at 100% 0,rgba(255,138,61,.12),transparent 70%),
+    var(--card);
+  box-shadow:0 16px 38px rgba(2,6,18,.16);
+}
+.hero::after{display:none}
+.heroK{border-radius:999px;border:1px solid var(--accent);background:var(--wash);color:var(--accent);letter-spacing:.16em}
+.hero h2{font-family:var(--font-display);font-size:clamp(27px,3.4vw,36px);line-height:1.1;letter-spacing:-.015em}
+.hero p{color:var(--ink2);line-height:1.62}
+.heroStats{gap:12px;margin-top:20px}
+.hstat{border-radius:16px;padding:14px 16px;min-width:138px;border:1px solid var(--hair);background:var(--card2);box-shadow:none}
+.hstat:hover,.hstat.link:hover{transform:none;border-color:var(--accent);box-shadow:none}
+.hstat b{font-family:var(--font-display);font-size:29px;letter-spacing:0}
+body .card{
+  border:1px solid var(--hair);border-top:2px solid var(--accent);
+  border-radius:18px;background:var(--card);box-shadow:0 12px 30px rgba(2,6,18,.14);
+  padding:22px 24px;
+}
+body .card > h2{font-family:var(--font-ui);font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink2);margin:0 0 16px;padding-bottom:11px;border-bottom:1px solid var(--hair);gap:10px}
+body .card > h2 .step{width:24px;height:24px;border-radius:8px;background:var(--accent);color:var(--accent-ink);box-shadow:none;font-family:var(--font-display);font-size:13px}
+.gentabs{gap:4px;padding:4px;border-radius:14px;border:1px solid var(--hair);background:var(--card2);box-shadow:none}
+.gentabs [role="tab"]{border-radius:10px;padding:9px 14px;background:transparent;color:var(--ink2);border-bottom:0;margin-bottom:0;font-weight:700;font-size:13px}
+.gentabs [role="tab"]:hover{color:var(--ink);background:var(--d-1)}
+.gentabs [role="tab"][aria-selected="true"]{background:var(--accent);color:var(--accent-ink);border-bottom-color:transparent;box-shadow:none}
+input,select,textarea{border-radius:10px;border-color:var(--hair2);background:var(--card2);box-shadow:none;padding:10px 12px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px rgba(229,86,111,.20)}
+body .upzone{border-radius:16px;border:1.5px dashed var(--hair2);background:var(--card2);box-shadow:none}
+body .upzone:hover,body .upzone.drag{border-color:var(--accent);background:var(--card2);box-shadow:none;transform:none}
+button.primary,.mini.primary{border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);box-shadow:none}
+button.primary:hover,.mini.primary:hover{transform:none;filter:brightness(1.06);box-shadow:none}
+.mini{border-radius:999px;background:var(--card2);border:1px solid var(--hair)}
+.mini:hover{border-color:var(--accent);transform:none}
+.mini.ghost{background:transparent}
+.bigbtn{border-radius:999px;background:var(--accent);color:var(--accent-ink);box-shadow:none;filter:none}
+.bigbtn:hover{filter:brightness(1.06);transform:none}
+.topic-chip{border-radius:999px}
+details.adv{border-radius:14px;border:1px solid var(--hair);background:var(--card2)}
+.apri{color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:2px}
+#lessons .row,#materials .row,#singles .row,#archived .row{border-radius:14px;border:1px solid var(--hair);background:var(--card2);box-shadow:none}
+#lessons .row:hover,#materials .row:hover,#singles .row:hover,#archived .row:hover{border-color:var(--accent);background:var(--d-1);box-shadow:none}
+.badge{border-radius:999px}
+#hist .hrow{border-radius:12px;background:var(--card2);border:1px solid var(--hair);box-shadow:none}
+.logcard{border-radius:18px}
+.logwrap #log{border-radius:12px;background:var(--d-1);border:1px solid var(--hair);box-shadow:none;padding:10px 12px}
+.logbottom{border-radius:999px}
+#lanQr,#focusQr{border-radius:16px;box-shadow:none;border:1px solid var(--hair);background:#fff}
+.qrOv,#focusOv,#dlgOv{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(4,9,18,.76)}
+html[data-theme="light"] .qrOv,html[data-theme="light"] #focusOv,html[data-theme="light"] #dlgOv{background:rgba(230,236,249,.82)}
+#focusOv .fbox,.dlgbox{border-radius:18px;border:1px solid var(--hair);background:var(--card);box-shadow:0 24px 60px rgba(2,6,18,.32)}
+#focusList{border-radius:12px;border:1px solid var(--hair);background:var(--card2);padding:8px}
+.chip{border-radius:999px;background:var(--card2)}
+.ltile{border-radius:8px;background:var(--accent);box-shadow:none;font-family:var(--font-display)}
+@media (max-width:760px){
+  body{padding:24px 12px 52px}
+  .wrap .topbar{top:8px;border-radius:14px;padding:10px 13px}
+  .hero{border-radius:18px;padding:22px 18px 20px}
+  .hero h2{font-size:25px}
+  .hstat{border-radius:14px}
+  body .card{border-radius:16px;padding:18px 16px}
+  body .upzone{border-radius:14px}
+}
+@media (prefers-contrast:more){
+  body .card,.hero,.wrap .topbar,.hstat,#lessons .row,#materials .row,#singles .row,#archived .row,.bigbtn,input,select,textarea{border-color:var(--ink2)}
+}
+@media (forced-colors:active){
+  body::before{display:none}
+  body .card,.hero,.wrap .topbar,.hstat{background-image:none!important;box-shadow:none!important;border-color:CanvasText!important}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  body::before{display:none!important}
+  .wrap .topbar,body .card,.hero,.hstat{border-radius:0;box-shadow:none!important;background:#fff!important;border-color:#ddd!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .wrap .topbar{padding:0}
+}
+
+/* ---- restyling 89 — Bottega ---------------------------------------------- */
+/* Atelier editoriale: carta piena, filetti doppi, ombre nette stampate,
+   angoli compatti, linguette e tessere squadrate. Riusa i token del
+   pannello: nessun token nuovo, nessuna sfocatura, nessuna transizione nuova. */
+body{
+  padding:34px 18px 68px;
+  background-color:var(--d0);
+  background-image:
+    linear-gradient(180deg,var(--d1) 0,var(--d0) 340px),
+    radial-gradient(760px 400px at 10% -12%,rgba(229,86,111,.12),transparent 70%);
+}
+body::before{width:min(260px,58vw);height:5px;border-radius:0}
+.wrap{max-width:1040px}
+.wrap .topbar{
+  top:12px;padding:12px 16px;border-radius:10px;
+  border:1px solid var(--hair);border-bottom:3px double var(--accent);
+  background:var(--card);box-shadow:4px 4px 0 var(--hair);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.topbar .mk{width:40px;height:40px;border-radius:8px;box-shadow:2px 2px 0 rgba(0,0,0,.22);filter:none}
+h1{font-family:var(--font-display);font-size:26px;letter-spacing:-.01em}
+h1 .h1sub{font-family:var(--font-ui);font-size:10px;letter-spacing:.18em;color:var(--ink2)}
+#btnTheme{width:38px;height:38px;border-radius:8px;background:var(--card2);border-color:var(--hair2)}
+#btnTheme:hover{border-color:var(--accent);transform:none}
+#statusline{
+  border-radius:5px;padding:6px 12px;border:1px solid var(--hair);
+  border-left:3px solid var(--accent);background:var(--card2);
+  box-shadow:none;font-family:var(--font-mono);font-size:12px;font-weight:600;
+}
+.hero{
+  border:1px solid var(--hair);border-top:3px double var(--accent);border-radius:12px;
+  background:var(--card);box-shadow:6px 6px 0 var(--hair);
+}
+.hero::after{display:none}
+.heroK{
+  border-radius:4px;border:1px solid var(--accent);background:var(--wash);
+  color:var(--accent);letter-spacing:.18em;font-weight:800;
+}
+.hero h2{font-family:var(--font-display);font-size:clamp(27px,3.4vw,37px);line-height:1.08;letter-spacing:-.02em}
+.hero p{color:var(--ink2);line-height:1.64}
+.heroStats{gap:12px;margin-top:20px}
+.hstat{
+  border-radius:8px;padding:14px 16px;min-width:138px;
+  border:1px solid var(--hair);border-top:2px solid var(--hair2);
+  background:var(--card2);box-shadow:none;
+}
+.hstat:hover,.hstat.link:hover{transform:none;border-color:var(--accent);box-shadow:none}
+.hstat b{font-family:var(--font-display);font-size:29px;letter-spacing:0}
+.hstat[role="button"]{border-color:var(--accent);border-left:3px solid var(--accent)}
+body .card{
+  border:1px solid var(--hair);border-top:3px double var(--accent);
+  border-radius:12px;background:var(--card);box-shadow:5px 5px 0 var(--hair);
+  padding:22px 24px;
+}
+body .card > h2{
+  font-family:var(--font-ui);font-size:11.5px;font-weight:800;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--ink2);
+  margin:0 0 16px;padding-bottom:10px;border-bottom:1px solid var(--hair);gap:10px;
+}
+body .card > h2 .step{
+  width:23px;height:23px;border-radius:5px;background:var(--accent);
+  color:var(--accent-ink);box-shadow:none;font-family:var(--font-mono);font-size:12px;
+}
+.gentabs{gap:3px;padding:3px;border-radius:8px;border:1px solid var(--hair2);background:var(--d-1);box-shadow:none}
+.gentabs [role="tab"]{border-radius:5px;padding:9px 14px;background:transparent;color:var(--ink2);border-bottom:0;margin-bottom:0;font-weight:700;font-size:12.5px;letter-spacing:.01em}
+.gentabs [role="tab"]:hover{color:var(--ink);background:var(--card2)}
+.gentabs [role="tab"][aria-selected="true"]{background:var(--accent);color:var(--accent-ink);border-bottom-color:transparent;box-shadow:none}
+input,select,textarea{border-radius:6px;border-color:var(--hair2);background:var(--card2);box-shadow:none;padding:10px 12px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px rgba(229,86,111,.20)}
+button{border-radius:6px}
+body .upzone{
+  border-radius:10px;border:2px dashed var(--hair2);background:var(--card2);
+  box-shadow:none;transition:none;
+}
+body .upzone:hover,body .upzone.drag{border-color:var(--accent);background:var(--card2);box-shadow:none;transform:none}
+button.primary,.mini.primary{
+  border-radius:6px;border:1px solid var(--accent);background:var(--accent);
+  color:var(--accent-ink);box-shadow:2px 2px 0 var(--hair);
+}
+button.primary:hover,.mini.primary:hover{transform:none;filter:none;box-shadow:3px 3px 0 var(--hair)}
+.mini{border-radius:6px;background:var(--card2);border:1px solid var(--hair2);box-shadow:none}
+.mini:hover{border-color:var(--accent);transform:none}
+.mini.ghost{background:transparent}
+.bigbtn{border-radius:8px;background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent);box-shadow:4px 4px 0 var(--hair);filter:none}
+.bigbtn:hover{filter:none;transform:none;box-shadow:5px 5px 0 var(--hair)}
+.topic-chip{border-radius:5px}
+details.adv{border-radius:8px;border:1px solid var(--hair);background:var(--card2)}
+details.adv summary{font-weight:750;color:var(--ink2)}
+.apri{color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px}
+#lessons .row,#materials .row,#singles .row,#archived .row{border-radius:6px;border:1px solid var(--hair);background:var(--card2);box-shadow:none}
+#lessons .row:hover,#materials .row:hover,#singles .row:hover,#archived .row:hover{border-color:var(--accent);background:var(--d-1);box-shadow:none}
+.badge{border-radius:4px;letter-spacing:.04em}
+#hist .hrow{border-radius:6px;background:var(--card2);border:1px solid var(--hair);box-shadow:none}
+.logcard{border-radius:12px}
+.logwrap #log{border-radius:6px;background:var(--d-1);border:1px solid var(--hair);box-shadow:none;padding:10px 12px}
+.logbottom{border-radius:6px}
+#lanQr,#focusQr{border-radius:10px;box-shadow:none;border:1px solid var(--hair2);background:#fff}
+.qrOv,#focusOv,#dlgOv{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(4,9,18,.78)}
+html[data-theme="light"] .qrOv,html[data-theme="light"] #focusOv,html[data-theme="light"] #dlgOv{background:rgba(230,236,249,.84)}
+#focusOv .fbox,.dlgbox{border-radius:12px;border:1px solid var(--hair2);background:var(--card);box-shadow:8px 8px 0 var(--hair)}
+#focusList{border-radius:6px;border:1px solid var(--hair);background:var(--card2);padding:8px}
+#focusList button{border-radius:4px}
+.chip{border-radius:4px;background:var(--card2)}
+.ltile{border-radius:6px;background:var(--accent);box-shadow:none;font-family:var(--font-display)}
+@media (max-width:760px){
+  body{padding:24px 12px 52px}
+  .wrap .topbar{top:8px;border-radius:8px;padding:10px 13px;box-shadow:3px 3px 0 var(--hair)}
+  .hero{border-radius:10px;padding:22px 18px 20px;box-shadow:4px 4px 0 var(--hair)}
+  .hero h2{font-size:25px}
+  .hstat{border-radius:6px}
+  body .card{border-radius:10px;padding:18px 16px;box-shadow:4px 4px 0 var(--hair)}
+  body .upzone{border-radius:8px}
+}
+@media (prefers-contrast:more){
+  body .card,.hero,.wrap .topbar,.hstat,#lessons .row,#materials .row,#singles .row,#archived .row,.bigbtn,input,select,textarea{border-color:var(--ink2)}
+}
+@media (forced-colors:active){
+  body::before{display:none}
+  body .card,.hero,.wrap .topbar,.hstat{background-image:none!important;box-shadow:none!important;border-color:CanvasText!important}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  body::before{display:none!important}
+  .wrap .topbar,body .card,.hero,.hstat{border-radius:0;box-shadow:none!important;background:#fff!important;border-color:#ddd!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .wrap .topbar{padding:0}
+}
+
+/* ---- restyling 90 — Grafite ---------------------------------------------- */
+/* Scheda tecnica: piatto, bordi netti, etichette monospaziali e filetto
+   d'accento. Riusa i token del pannello: nessun token nuovo, nessuna
+   sfocatura, nessuna transizione nuova. */
+body{
+  padding:34px 18px 68px;
+  background-color:var(--d0);
+  background-image:
+    linear-gradient(180deg,var(--d1) 0,var(--d0) 320px),
+    repeating-linear-gradient(0deg,transparent 0 31px,var(--hair) 31px 32px);
+}
+body::before{width:min(220px,52vw);height:4px;border-radius:0}
+.wrap{max-width:1040px}
+.wrap .topbar{
+  top:10px;padding:11px 15px;border-radius:3px;
+  border:1px solid var(--hair);border-bottom:3px solid var(--accent);
+  background:var(--card);box-shadow:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.topbar .mk{width:38px;height:38px;border-radius:2px;box-shadow:none;filter:none}
+h1{font-family:var(--font-display);font-size:25px;letter-spacing:0}
+h1 .h1sub{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.14em;color:var(--ink2)}
+#btnTheme{width:36px;height:36px;border-radius:2px;background:var(--card2);border-color:var(--hair2)}
+#btnTheme:hover{border-color:var(--accent);transform:none}
+#statusline{
+  border-radius:2px;padding:6px 11px;border:1px solid var(--hair);
+  border-left:3px solid var(--accent);background:var(--card2);box-shadow:none;
+  font-family:var(--font-mono);font-size:11px;font-weight:600;
+}
+.hero{
+  border:1px solid var(--hair);border-left:4px solid var(--accent);
+  border-radius:4px;background:var(--card);box-shadow:none;
+}
+.hero::after{display:none}
+.heroK{border-radius:2px;border:1px solid var(--accent);background:var(--card2);color:var(--accent);font-family:var(--font-mono);font-size:10px;letter-spacing:.14em}
+.hero h2{font-family:var(--font-display);font-size:clamp(27px,3.4vw,37px);line-height:1.08;letter-spacing:-.02em}
+.hero p{color:var(--ink2);line-height:1.64}
+.heroStats{gap:10px;margin-top:20px}
+.hstat{border-radius:3px;padding:13px 15px;min-width:138px;border:1px solid var(--hair);background:var(--card2);box-shadow:none}
+.hstat:hover,.hstat.link:hover{transform:none;border-color:var(--accent);box-shadow:none}
+.hstat b{font-family:var(--font-mono);font-size:26px;letter-spacing:-.03em}
+.hstat[role="button"]{border-color:var(--accent);border-left:3px solid var(--accent)}
+body .card{
+  border:1px solid var(--hair);border-top:3px solid var(--accent);
+  border-radius:4px;background:var(--card);box-shadow:none;padding:22px 24px;
+}
+body .card > h2{
+  font-family:var(--font-mono);font-size:11px;font-weight:700;
+  letter-spacing:.13em;text-transform:uppercase;color:var(--ink2);
+  margin:0 0 16px;padding-bottom:10px;border-bottom:1px solid var(--hair);gap:10px;
+}
+body .card > h2 .step{width:22px;height:22px;border-radius:2px;background:var(--accent);color:var(--accent-ink);box-shadow:none;font-family:var(--font-mono);font-size:11px}
+.gentabs{gap:2px;padding:2px;border-radius:3px;border:1px solid var(--hair2);background:var(--d-1);box-shadow:none}
+.gentabs [role="tab"]{border-radius:2px;padding:9px 13px;background:transparent;color:var(--ink2);border-bottom:0;margin-bottom:0;font-weight:700;font-size:12px}
+.gentabs [role="tab"]:hover{color:var(--ink);background:var(--card2)}
+.gentabs [role="tab"][aria-selected="true"]{background:var(--accent);color:var(--accent-ink);border-bottom-color:transparent;box-shadow:none}
+input,select,textarea{border-radius:2px;border-color:var(--hair2);background:var(--card2);box-shadow:none;padding:10px 11px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--accent);box-shadow:0 0 0 2px rgba(229,86,111,.22)}
+button{border-radius:2px}
+body .upzone{border-radius:3px;border:2px dashed var(--hair2);background:var(--card2);box-shadow:none;transition:none}
+body .upzone:hover,body .upzone.drag{border-color:var(--accent);background:var(--card2);box-shadow:none;transform:none}
+button.primary,.mini.primary{border-radius:2px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);box-shadow:none}
+button.primary:hover,.mini.primary:hover{transform:none;filter:none;box-shadow:none;background:var(--card);color:var(--accent)}
+.mini{border-radius:2px;background:var(--card2);border:1px solid var(--hair2);box-shadow:none;font-family:var(--font-mono);font-size:11px}
+.mini:hover{border-color:var(--accent);transform:none}
+.mini.ghost{background:transparent}
+.bigbtn{border-radius:3px;background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent);box-shadow:none;filter:none;font-family:var(--font-mono);letter-spacing:.04em;text-transform:uppercase}
+.bigbtn:hover{filter:none;transform:none;box-shadow:none;background:var(--card);color:var(--accent)}
+.topic-chip{border-radius:2px;font-family:var(--font-mono);font-size:12px}
+details.adv{border-radius:3px;border:1px solid var(--hair);background:var(--card2)}
+.apri{color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px}
+#lessons .row,#materials .row,#singles .row,#archived .row{border-radius:2px;border:1px solid var(--hair);background:var(--card2);box-shadow:none}
+#lessons .row:hover,#materials .row:hover,#singles .row:hover,#archived .row:hover{border-color:var(--accent);background:var(--d-1);box-shadow:none;transform:none}
+.badge{border-radius:2px;font-family:var(--font-mono);letter-spacing:.02em}
+#hist .hrow{border-radius:2px;background:var(--card2);border:1px solid var(--hair);box-shadow:none}
+.logcard{border-radius:4px}
+.logwrap #log{border-radius:2px;background:var(--d-1);border:1px solid var(--hair);box-shadow:none;padding:10px 12px}
+.logbottom{border-radius:2px}
+#lanQr,#focusQr{border-radius:3px;box-shadow:none;border:1px solid var(--hair2);background:#fff}
+.qrOv,#focusOv,#dlgOv{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(4,9,18,.82)}
+html[data-theme="light"] .qrOv,html[data-theme="light"] #focusOv,html[data-theme="light"] #dlgOv{background:rgba(230,236,249,.86)}
+#focusOv .fbox,.dlgbox{border-radius:3px;border:1px solid var(--hair2);background:var(--card);box-shadow:none}
+#focusList{border-radius:2px;border:1px solid var(--hair);background:var(--card2);padding:7px}
+#focusList button{border-radius:2px}
+.chip{border-radius:2px;background:var(--card2)}
+.ltile{border-radius:2px;background:var(--accent);box-shadow:none;font-family:var(--font-mono);font-size:12px}
+@media (max-width:760px){
+  body{padding:24px 12px 52px}
+  .wrap .topbar{top:8px;border-radius:2px;padding:10px 12px}
+  .hero{border-radius:3px;padding:22px 18px 20px}
+  .hero h2{font-size:25px}
+  .hstat{border-radius:2px}
+  body .card{border-radius:3px;padding:18px 16px}
+  body .upzone{border-radius:2px}
+}
+@media (prefers-contrast:more){
+  body .card,.hero,.wrap .topbar,.hstat,#lessons .row,#materials .row,#singles .row,#archived .row,.bigbtn,input,select,textarea{border-color:var(--ink2)}
+}
+@media (forced-colors:active){
+  body::before{display:none}
+  body .card,.hero,.wrap .topbar,.hstat{background-image:none!important;box-shadow:none!important;border-color:CanvasText!important}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  body::before{display:none!important}
+  .wrap .topbar,body .card,.hero,.hstat{border-radius:0;box-shadow:none!important;background:#fff!important;border-color:#ddd!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .wrap .topbar{padding:0}
+}
+
+/* ---- restyling 91 — Velluto ---------------------------------------------- */
+/* Pannello in velluto: raggi morbidi, gradienti del marchio, ombre diffuse e
+   bordi luminosi. Riusa i token del pannello: nessun token nuovo, nessuna
+   sfocatura, nessuna transizione nuova. */
+body{
+  padding:34px 18px 68px;
+  background-color:var(--d0);
+  background-image:
+    radial-gradient(900px 480px at 50% -14%,rgba(229,86,111,.14),transparent 66%),
+    radial-gradient(700px 420px at 104% 0,rgba(255,138,61,.10),transparent 70%),
+    linear-gradient(180deg,var(--d1) 0,var(--d0) 340px);
+}
+body::before{width:min(280px,58vw);height:4px;border-radius:0 0 999px 999px;background:linear-gradient(90deg,var(--accent),var(--accent2) 74%,transparent)}
+.wrap{max-width:1040px}
+.wrap .topbar{
+  top:12px;padding:12px 16px;border-radius:14px;
+  border:1px solid var(--hair);border-top:2px solid var(--accent);
+  background:linear-gradient(180deg,var(--card),var(--card2));
+  box-shadow:0 12px 30px rgba(2,6,18,.22);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.topbar .mk{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 6px 16px rgba(229,86,111,.30);filter:none}
+h1{font-family:var(--font-display);font-size:26px;letter-spacing:-.01em}
+h1 .h1sub{font-family:var(--font-ui);font-size:10px;letter-spacing:.16em;color:var(--ink2)}
+#btnTheme{width:38px;height:38px;border-radius:11px;background:var(--card2);border-color:var(--hair2)}
+#btnTheme:hover{border-color:var(--accent);transform:none;box-shadow:0 4px 14px rgba(229,86,111,.20)}
+#statusline{
+  border-radius:999px;padding:6px 14px;border:1px solid var(--hair);
+  background:var(--card2);box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+  font-weight:650;
+}
+.hero{
+  border:1px solid var(--hair);border-radius:20px;
+  background:
+    radial-gradient(520px 260px at 100% 0,rgba(255,138,61,.13),transparent 70%),
+    radial-gradient(440px 240px at 0 100%,rgba(229,86,111,.09),transparent 70%),
+    linear-gradient(180deg,var(--card),var(--card2));
+  box-shadow:0 18px 42px rgba(2,6,18,.20);
+}
+.hero::after{display:none}
+.heroK{
+  border:0;border-radius:999px;padding:5px 12px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);letter-spacing:.15em;font-weight:800;
+  box-shadow:0 4px 12px rgba(229,86,111,.24);
+}
+.hero h2{font-family:var(--font-display);font-size:clamp(27px,3.4vw,37px);line-height:1.08;letter-spacing:-.02em}
+.hero p{color:var(--ink2);line-height:1.64}
+.heroStats{gap:12px;margin-top:20px}
+.hstat{
+  border-radius:12px;padding:14px 16px;min-width:138px;
+  border:1px solid var(--hair);background:var(--card2);box-shadow:none;
+}
+.hstat:hover,.hstat.link:hover{transform:none;border-color:var(--accent);box-shadow:0 6px 16px rgba(229,86,111,.14)}
+.hstat b{font-family:var(--font-display);font-size:29px;letter-spacing:0}
+.hstat[role="button"]{border-color:var(--accent);background:linear-gradient(180deg,var(--wash),var(--card2))}
+body .card{
+  border:1px solid var(--hair);border-radius:16px;
+  background:linear-gradient(180deg,var(--card),var(--card2));
+  box-shadow:inset 0 3px 0 var(--accent),0 12px 30px rgba(2,6,18,.18);
+  padding:22px 24px;
+}
+body .card > h2{
+  font-family:var(--font-ui);font-size:12px;font-weight:800;
+  letter-spacing:.13em;text-transform:uppercase;color:var(--ink2);
+  margin:0 0 16px;padding-bottom:11px;border-bottom:1px solid var(--hair);gap:10px;
+}
+body .card > h2 .step{
+  width:24px;height:24px;border-radius:8px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);box-shadow:none;font-family:var(--font-display);font-size:13px;
+}
+.gentabs{gap:4px;padding:4px;border-radius:999px;border:1px solid var(--hair);background:var(--card2);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.gentabs [role="tab"]{border-radius:999px;padding:9px 15px;background:transparent;color:var(--ink2);border-bottom:0;margin-bottom:0;font-weight:700;font-size:12.5px}
+.gentabs [role="tab"]:hover{color:var(--ink);background:var(--card)}
+.gentabs [role="tab"][aria-selected="true"]{
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);border-bottom-color:transparent;box-shadow:0 4px 12px rgba(229,86,111,.24);
+}
+input,select,textarea{border-radius:10px;border-color:var(--hair2);background:var(--card2);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);padding:10px 12px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px rgba(229,86,111,.20)}
+button{border-radius:9px}
+body .upzone{border-radius:16px;border:1.5px dashed var(--hair2);background:var(--card2);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);transition:none}
+body .upzone:hover,body .upzone.drag{border-color:var(--accent);background:var(--wash);box-shadow:none;transform:none}
+button.primary,.mini.primary{
+  border:0;border-radius:10px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);box-shadow:0 6px 16px rgba(229,86,111,.26);
+}
+button.primary:hover,.mini.primary:hover{transform:none;filter:none;box-shadow:0 8px 20px rgba(229,86,111,.32)}
+.mini{border-radius:9px;background:var(--card2);border:1px solid var(--hair2);box-shadow:none}
+.mini:hover{border-color:var(--accent);transform:none}
+.mini.ghost{background:transparent}
+.bigbtn{
+  border:0;border-radius:14px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);box-shadow:0 8px 22px rgba(229,86,111,.30);filter:none;
+}
+.bigbtn:hover{filter:none;transform:none;box-shadow:0 10px 26px rgba(229,86,111,.36)}
+.topic-chip{border-radius:999px}
+details.adv{border-radius:12px;border:1px solid var(--hair);background:var(--card2)}
+.apri{color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px}
+#lessons .row,#materials .row,#singles .row,#archived .row{border-radius:12px;border:1px solid var(--hair);background:var(--card2);box-shadow:none}
+#lessons .row:hover,#materials .row:hover,#singles .row:hover,#archived .row:hover{border-color:var(--accent);background:var(--card);box-shadow:0 6px 16px rgba(229,86,111,.12);transform:none}
+.badge{border-radius:999px}
+#hist .hrow{border-radius:10px;background:var(--card2);border:1px solid var(--hair);box-shadow:none}
+.logcard{border-radius:16px}
+.logwrap #log{border-radius:10px;background:var(--d-1);border:1px solid var(--hair);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);padding:10px 12px}
+.logbottom{border-radius:999px}
+#lanQr,#focusQr{border-radius:14px;box-shadow:0 8px 22px rgba(2,6,18,.18);border:1px solid var(--hair);background:#fff}
+.qrOv,#focusOv,#dlgOv{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(4,9,18,.78)}
+html[data-theme="light"] .qrOv,html[data-theme="light"] #focusOv,html[data-theme="light"] #dlgOv{background:rgba(230,236,249,.84)}
+#focusOv .fbox,.dlgbox{border-radius:16px;border:1px solid var(--hair2);background:var(--card);box-shadow:0 22px 54px rgba(2,6,18,.34)}
+#focusList{border-radius:10px;border:1px solid var(--hair);background:var(--card2);padding:8px}
+#focusList button{border-radius:8px}
+.chip{border-radius:999px;background:var(--card2)}
+.ltile{border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:none;font-family:var(--font-display)}
+@media (max-width:760px){
+  body{padding:24px 12px 52px}
+  .wrap .topbar{top:8px;border-radius:12px;padding:10px 13px}
+  .hero{border-radius:16px;padding:22px 18px 20px}
+  .hero h2{font-size:25px}
+  .hstat{border-radius:10px}
+  body .card{border-radius:14px;padding:18px 16px}
+  body .upzone{border-radius:13px}
+}
+@media (prefers-contrast:more){
+  body .card,.hero,.wrap .topbar,.hstat,#lessons .row,#materials .row,#singles .row,#archived .row,.bigbtn,input,select,textarea{border-color:var(--ink2)}
+}
+@media (forced-colors:active){
+  body::before{display:none}
+  body .card,.hero,.wrap .topbar,.hstat{background-image:none!important;box-shadow:none!important;border-color:CanvasText!important}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  body::before{display:none!important}
+  .wrap .topbar,body .card,.hero,.hstat{border-radius:0;box-shadow:none!important;background:#fff!important;border-color:#ddd!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .wrap .topbar{padding:0}
+}
+
+/* ---- restyling 95 — Progetto --------------------------------------------- */
+/* Pannello in stile progetto tecnico: carta millimetrata, bordi netti,
+   filetti d'accento, etichette monospaziali e nessuna ombra. Riusa i token
+   del pannello: nessun token nuovo, nessuna sfocatura, nessuna transizione nuova. */
+body{
+  padding:34px 18px 68px;
+  background-color:var(--d0);
+  background-image:
+    repeating-linear-gradient(0deg,transparent 0 23px,var(--hair) 23px 24px),
+    repeating-linear-gradient(90deg,transparent 0 23px,var(--hair) 23px 24px),
+    linear-gradient(180deg,var(--d1) 0,var(--d0) 340px);
+}
+body::before{width:min(220px,52vw);height:4px;border-radius:0}
+.wrap{max-width:1040px}
+.wrap .topbar{
+  top:10px;padding:11px 15px;border-radius:3px;
+  border:1.5px solid var(--hair2);border-bottom:4px solid var(--accent);
+  background:var(--card);box-shadow:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.topbar .mk{width:38px;height:38px;border-radius:2px;background:var(--accent);box-shadow:none;filter:none}
+h1{font-family:var(--font-display);font-size:25px;letter-spacing:0}
+h1 .h1sub{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.14em;color:var(--ink2)}
+#btnTheme{width:36px;height:36px;border-radius:2px;background:var(--card2);border-color:var(--hair2)}
+#btnTheme:hover{border-color:var(--accent);transform:none;box-shadow:none}
+#statusline{
+  border-radius:2px;padding:6px 11px;border:1px solid var(--hair);
+  border-left:3px solid var(--accent);background:var(--card2);box-shadow:none;
+  font-family:var(--font-mono);font-size:11px;font-weight:600;
+}
+.hero{
+  border:1.5px solid var(--hair2);border-left:6px solid var(--accent);
+  border-radius:4px;background:var(--card);box-shadow:none;
+}
+.hero::after{display:none}
+.heroK{border-radius:2px;border:1px solid var(--accent);background:var(--card2);color:var(--accent);font-family:var(--font-mono);font-size:10px;letter-spacing:.14em}
+.hero h2{font-family:var(--font-display);font-size:clamp(27px,3.4vw,37px);line-height:1.08;letter-spacing:-.02em}
+.hero p{color:var(--ink2);line-height:1.64}
+.heroStats{gap:10px;margin-top:20px}
+.hstat{border-radius:3px;padding:13px 15px;min-width:138px;border:1px solid var(--hair);background:var(--card2);box-shadow:none}
+.hstat:hover,.hstat.link:hover{transform:none;border-color:var(--accent);box-shadow:none}
+.hstat b{font-family:var(--font-mono);font-size:26px;letter-spacing:-.03em}
+.hstat[role="button"]{border-color:var(--accent);border-left:4px solid var(--accent)}
+body .card{
+  border:1.5px solid var(--hair2);border-top:4px solid var(--accent);
+  border-radius:4px;background:var(--card);box-shadow:none;padding:22px 24px;
+}
+body .card > h2{
+  font-family:var(--font-mono);font-size:11px;font-weight:700;
+  letter-spacing:.13em;text-transform:uppercase;color:var(--ink2);
+  margin:0 0 16px;padding-bottom:10px;border-bottom:1px dashed var(--hair2);gap:10px;
+}
+body .card > h2 .step{width:22px;height:22px;border-radius:2px;background:var(--accent);color:var(--accent-ink);box-shadow:none;font-family:var(--font-mono);font-size:11px}
+.gentabs{gap:2px;padding:2px;border-radius:3px;border:1px solid var(--hair2);background:var(--d-1);box-shadow:none}
+.gentabs [role="tab"]{border-radius:2px;padding:9px 13px;background:transparent;color:var(--ink2);border-bottom:0;margin-bottom:0;font-family:var(--font-mono);font-size:11px;font-weight:700}
+.gentabs [role="tab"]:hover{color:var(--ink);background:var(--card2)}
+.gentabs [role="tab"][aria-selected="true"]{background:var(--card2);color:var(--ink);border-bottom:3px solid var(--accent);box-shadow:none}
+input,select,textarea{border-radius:2px;border:1.5px solid var(--hair2);background:var(--card2);box-shadow:none;padding:10px 11px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--accent);box-shadow:0 0 0 2px rgba(229,86,111,.22)}
+button{border-radius:2px}
+body .upzone{border-radius:3px;border:2px dashed var(--hair2);background:var(--card2);box-shadow:none;transition:none}
+body .upzone:hover,body .upzone.drag{border-color:var(--accent);background:var(--card2);box-shadow:none;transform:none}
+button.primary,.mini.primary{border-radius:2px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);box-shadow:none}
+button.primary:hover,.mini.primary:hover{transform:none;filter:none;box-shadow:none;background:var(--card);color:var(--accent)}
+.mini{border-radius:2px;background:var(--card2);border:1px solid var(--hair2);box-shadow:none;font-family:var(--font-mono);font-size:11px}
+.mini:hover{border-color:var(--accent);transform:none}
+.mini.ghost{background:transparent}
+.bigbtn{border-radius:3px;background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent);box-shadow:none;filter:none;font-family:var(--font-mono);letter-spacing:.04em;text-transform:uppercase}
+.bigbtn:hover{filter:none;transform:none;box-shadow:none;background:var(--card);color:var(--accent)}
+.topic-chip{border-radius:2px;font-family:var(--font-mono);font-size:12px}
+details.adv{border-radius:3px;border:1px solid var(--hair);background:var(--card2)}
+.apri{color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px}
+#lessons .row,#materials .row,#singles .row,#archived .row{border-radius:2px;border:1px solid var(--hair);background:var(--card2);box-shadow:none}
+#lessons .row:hover,#materials .row:hover,#singles .row:hover,#archived .row:hover{border-color:var(--accent);background:var(--d-1);box-shadow:none;transform:none}
+.badge{border-radius:2px;font-family:var(--font-mono);letter-spacing:.02em}
+#hist .hrow{border-radius:2px;background:var(--card2);border:1px solid var(--hair);box-shadow:none}
+.logcard{border-radius:4px}
+.logwrap #log{border-radius:2px;background:var(--d-1);border:1px solid var(--hair);box-shadow:none;padding:10px 12px}
+.logbottom{border-radius:2px}
+#lanQr,#focusQr{border-radius:3px;box-shadow:none;border:1px solid var(--hair2);background:#fff}
+.qrOv,#focusOv,#dlgOv{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(4,9,18,.82)}
+html[data-theme="light"] .qrOv,html[data-theme="light"] #focusOv,html[data-theme="light"] #dlgOv{background:rgba(230,236,249,.86)}
+#focusOv .fbox,.dlgbox{border-radius:3px;border:1.5px solid var(--hair2);background:var(--card);box-shadow:none}
+#focusList{border-radius:2px;border:1px solid var(--hair);background:var(--card2);padding:7px}
+#focusList button{border-radius:2px}
+.chip{border-radius:2px;background:var(--card2)}
+.ltile{border-radius:2px;background:var(--accent);box-shadow:none;font-family:var(--font-mono);font-size:12px}
+@media (max-width:760px){
+  body{padding:24px 12px 52px}
+  .wrap .topbar{top:8px;border-radius:2px;padding:10px 12px}
+  .hero{border-radius:3px;padding:22px 18px 20px}
+  .hero h2{font-size:25px}
+  .hstat{border-radius:2px}
+  body .card{border-radius:3px;padding:18px 16px}
+  body .upzone{border-radius:2px}
+}
+@media (prefers-contrast:more){
+  body .card,.hero,.wrap .topbar,.hstat,#lessons .row,#materials .row,#singles .row,#archived .row,.bigbtn,input,select,textarea{border-color:var(--ink2)}
+}
+@media (forced-colors:active){
+  body::before{display:none}
+  body .card,.hero,.wrap .topbar,.hstat{background-image:none!important;box-shadow:none!important;border-color:CanvasText!important}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  body::before{display:none!important}
+  .wrap .topbar,body .card,.hero,.hstat{border-radius:0;box-shadow:none!important;background:#fff!important;border-color:#ddd!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .wrap .topbar{padding:0}
+}
+
+/* ---- restyling 97 — Rivista ---------------------------------------------- */
+/* Pannello in impaginazione da rivista: testata con banda d'accento, titoli
+   serif, schede con filetto laterale, linguette a sottolineatura e controlli
+   morbidi. Riusa i token del pannello: nessun token nuovo, nessuna sfocatura,
+   nessuna transizione nuova. */
+body{
+  padding:34px 18px 68px;
+  background-color:var(--d0);
+  background-image:
+    radial-gradient(860px 440px at 100% -10%,rgba(229,86,111,.13),transparent 64%),
+    linear-gradient(180deg,var(--d1) 0,var(--d0) 340px);
+}
+body::before{width:min(280px,58vw);height:5px;border-radius:0 0 999px 999px;background:linear-gradient(90deg,var(--accent),var(--accent2) 74%,transparent)}
+.wrap{max-width:1040px}
+.wrap .topbar{
+  top:12px;padding:12px 16px;border-radius:12px;
+  border:1px solid var(--hair);
+  background:
+    linear-gradient(90deg,var(--accent),var(--accent2)) left bottom / 100% 4px no-repeat,
+    var(--card);
+  box-shadow:0 10px 26px rgba(2,6,18,.20);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.topbar .mk{width:40px;height:40px;border-radius:999px;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 4px 14px rgba(229,86,111,.28);filter:none}
+h1{font-family:var(--font-display);font-size:27px;font-style:italic;letter-spacing:-.01em}
+h1 .h1sub{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.16em;color:var(--ink2)}
+#btnTheme{width:38px;height:38px;border-radius:10px;background:var(--card2);border-color:var(--hair2)}
+#btnTheme:hover{border-color:var(--accent);transform:none;box-shadow:none}
+#statusline{
+  border-radius:999px;padding:6px 14px;border:1px solid var(--hair);
+  background:var(--card2);box-shadow:none;font-weight:650;
+}
+.hero{
+  border:1px solid var(--hair);border-left:6px solid var(--accent);border-radius:16px;
+  background:
+    radial-gradient(520px 260px at 100% 0,rgba(255,138,61,.12),transparent 72%),
+    var(--card);
+  box-shadow:0 14px 34px rgba(2,6,18,.18);
+}
+.hero::after{display:none}
+.heroK{
+  border:0;border-radius:999px;padding:5px 12px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--accent-ink);
+  font-family:var(--font-mono);font-size:10px;letter-spacing:.14em;font-weight:800;
+}
+.hero h2{font-family:var(--font-display);font-size:clamp(28px,3.5vw,38px);line-height:1.08;letter-spacing:-.02em}
+.hero p{color:var(--ink2);line-height:1.65}
+.heroStats{gap:12px;margin-top:20px}
+.hstat{border-radius:10px;padding:14px 16px;min-width:138px;border:1px solid var(--hair);background:var(--card2);box-shadow:none}
+.hstat:hover,.hstat.link:hover{transform:none;border-color:var(--accent);box-shadow:none}
+.hstat b{font-family:var(--font-display);font-size:29px;letter-spacing:0}
+.hstat[role="button"]{border-color:var(--accent);border-left:4px solid var(--accent)}
+body .card{
+  border:1px solid var(--hair);border-top:4px solid var(--accent);
+  border-radius:14px;background:var(--card);box-shadow:0 10px 26px rgba(2,6,18,.14);
+  padding:22px 24px;
+}
+body .card > h2{
+  font-family:var(--font-display);font-size:17px;font-style:italic;font-weight:700;
+  letter-spacing:-.01em;text-transform:none;color:var(--ink);
+  margin:0 0 16px;padding-bottom:10px;border-bottom:1px solid var(--hair);gap:10px;
+}
+body .card > h2 .step{
+  width:24px;height:24px;border-radius:999px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--accent-ink);
+  box-shadow:none;font-family:var(--font-mono);font-size:11px;
+}
+.gentabs{gap:2px;padding:0;border-radius:0;border:0;border-bottom:1px solid var(--hair);background:transparent;box-shadow:none}
+.gentabs [role="tab"]{border-radius:0;padding:10px 15px;background:transparent;color:var(--ink2);border-bottom:3px solid transparent;margin-bottom:-1px;font-weight:700;font-size:12.5px}
+.gentabs [role="tab"]:hover{color:var(--ink);background:transparent}
+.gentabs [role="tab"][aria-selected="true"]{background:transparent;color:var(--ink);border-bottom-color:var(--accent);box-shadow:none}
+input,select,textarea{border-radius:8px;border:1px solid var(--hair2);background:var(--card2);box-shadow:none;padding:10px 12px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px rgba(229,86,111,.18)}
+button{border-radius:8px}
+body .upzone{border-radius:12px;border:1.5px dashed var(--hair2);background:var(--card2);box-shadow:none;transition:none}
+body .upzone:hover,body .upzone.drag{border-color:var(--accent);background:var(--card2);box-shadow:none;transform:none}
+button.primary,.mini.primary{
+  border:0;border-radius:9px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);box-shadow:0 4px 12px rgba(229,86,111,.24);
+}
+button.primary:hover,.mini.primary:hover{transform:none;filter:none;box-shadow:0 6px 16px rgba(229,86,111,.30)}
+.mini{border-radius:9px;background:var(--card2);border:1px solid var(--hair2);box-shadow:none}
+.mini:hover{border-color:var(--accent);transform:none}
+.mini.ghost{background:transparent}
+.bigbtn{border:0;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--accent-ink);box-shadow:0 6px 18px rgba(229,86,111,.28);filter:none}
+.bigbtn:hover{filter:none;transform:none;box-shadow:0 8px 22px rgba(229,86,111,.34)}
+.topic-chip{border-radius:999px}
+details.adv{border-radius:10px;border:1px solid var(--hair);background:var(--card2)}
+.apri{color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px}
+#lessons .row,#materials .row,#singles .row,#archived .row{border-radius:10px;border:1px solid var(--hair);background:var(--card2);box-shadow:none}
+#lessons .row:hover,#materials .row:hover,#singles .row:hover,#archived .row:hover{border-color:var(--accent);background:var(--card);box-shadow:none;transform:none}
+.badge{border-radius:999px}
+#hist .hrow{border-radius:9px;background:var(--card2);border:1px solid var(--hair);box-shadow:none}
+.logcard{border-radius:14px}
+.logwrap #log{border-radius:8px;background:var(--d-1);border:1px solid var(--hair);box-shadow:none;padding:10px 12px}
+.logbottom{border-radius:999px}
+#lanQr,#focusQr{border-radius:12px;box-shadow:0 8px 20px rgba(2,6,18,.16);border:1px solid var(--hair);background:#fff}
+.qrOv,#focusOv,#dlgOv{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(4,9,18,.80)}
+html[data-theme="light"] .qrOv,html[data-theme="light"] #focusOv,html[data-theme="light"] #dlgOv{background:rgba(230,236,249,.84)}
+#focusOv .fbox,.dlgbox{border-radius:12px;border:1px solid var(--hair2);background:var(--card);box-shadow:0 18px 44px rgba(2,6,18,.30)}
+#focusList{border-radius:10px;border:1px solid var(--hair);background:var(--card2);padding:8px}
+#focusList button{border-radius:8px}
+.chip{border-radius:999px;background:var(--card2)}
+.ltile{border-radius:999px;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:none;font-family:var(--font-display)}
+@media (max-width:760px){
+  body{padding:24px 12px 52px}
+  .wrap .topbar{top:8px;border-radius:10px;padding:10px 13px}
+  .hero{border-radius:13px;padding:22px 18px 20px}
+  .hero h2{font-size:25px}
+  .hstat{border-radius:8px}
+  body .card{border-radius:12px;padding:18px 16px}
+  body .upzone{border-radius:10px}
+}
+@media (prefers-contrast:more){
+  body .card,.hero,.wrap .topbar,.hstat,#lessons .row,#materials .row,#singles .row,#archived .row,.bigbtn,input,select,textarea{border-color:var(--ink2)}
+}
+@media (forced-colors:active){
+  body::before{display:none}
+  body .card,.hero,.wrap .topbar,.hstat{background-image:none!important;box-shadow:none!important;border-color:CanvasText!important}
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  body::before{display:none!important}
+  .wrap .topbar,body .card,.hero,.hstat{border-radius:0;box-shadow:none!important;background:#fff!important;border-color:#ddd!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .wrap .topbar{padding:0}
+}
+
+/* ---- restyling 98 — Quiete ----------------------------------------------- */
+/* Pannello piu' calmo: colonna centrata, schede ariose, filetti piu' sobri,
+   stati disabilitati e focus espliciti, bersagli tactili comodi. Riusa i
+   token esistenti: nessuna sfocatura, nessun token nuovo. */
+body{
+  padding:32px 20px 72px;
+  background-image:
+    radial-gradient(900px 440px at 50% -14%,rgba(229,86,111,.10),transparent 66%),
+    linear-gradient(180deg,var(--d1) 0,var(--d0) 340px);
+}
+body::before{height:4px;width:min(240px,52vw)}
+.wrap{max-width:980px}
+.wrap .topbar{
+  padding:12px 16px;border-radius:14px;
+  background:
+    linear-gradient(90deg,var(--accent),var(--accent2)) left bottom / 100% 3px no-repeat,
+    var(--card);
+  box-shadow:0 8px 22px rgba(2,6,18,.16);
+}
+.topbar .mk{width:38px;height:38px}
+h1{font-size:25px}
+#statusline{font-family:var(--font-ui);font-size:12px;font-weight:600}
+.hero{
+  border-left-width:5px;border-radius:16px;padding:26px 28px 24px;
+  box-shadow:0 10px 28px rgba(2,6,18,.14);
+}
+.hero h2{font-size:clamp(26px,3.2vw,35px)}
+.heroK{font-family:var(--font-ui);letter-spacing:.12em}
+.hstat{border-radius:10px;padding:13px 15px}
+body .card{
+  border-top-width:3px;border-radius:14px;
+  box-shadow:0 8px 22px rgba(2,6,18,.10);padding:22px 24px;
+}
+body .card > h2{font-size:17px;margin-bottom:15px}
+.gentabs [role="tab"]{padding:10px 15px}
+.gentabs [role="tab"][aria-selected="true"]{border-bottom-width:3px;font-weight:800}
+input,select,textarea{padding:10px 12px;border-radius:9px}
+body button:not(:disabled){cursor:pointer}
+button.primary,.mini.primary,.bigbtn{box-shadow:0 4px 12px rgba(229,86,111,.20)}
+button:disabled,input:disabled,select:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}
+button:focus-visible,.mini:focus-visible,.bigbtn:focus-visible,
+a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mini{min-height:32px;padding:5px 10px}
+#lessons .row,#materials .row,#singles .row,#archived .row{padding:10px 12px;gap:8px}
+.logwrap #log{font-size:12.5px;line-height:1.55}
+@media (max-width:760px){
+  body{padding:22px 12px 52px}
+  .wrap .topbar{padding:10px 12px;border-radius:12px}
+  .hero{padding:20px 17px 18px;border-radius:14px}
+  body .card{padding:17px 15px;border-radius:12px}
+  .mini{min-height:36px}
+  #lessons .row,#materials .row,#singles .row,#archived .row{align-items:flex-start}
+}
+@media (pointer:coarse){
+  button,.mini,.bigbtn,.hstat[role="button"]{min-height:44px}
+  input,select,textarea{min-height:44px}
+  input[type="checkbox"]{min-height:0;width:22px;height:22px}
+}
+@media (prefers-contrast:more){
+  body .card,.hero,.wrap .topbar,.hstat,.mini,input,select,textarea{border-color:var(--ink2)}
+}
+@media (forced-colors:active){
+  body .card,.hero,.wrap .topbar{box-shadow:none!important}
+}
+@media print{
+  .wrap .topbar,body .card,.hero,.hstat{box-shadow:none!important;background:#fff!important;border-color:#ddd!important}
+  button:disabled,.mini:disabled{opacity:1}
+}
+
+/* ---- ricerca nel contenuto + link "salta al contenuto" --------------------- */
+.content-results{margin:0 0 12px;display:flex;flex-direction:column;gap:6px}
+.content-results[hidden]{display:none}
+.content-results .sres{
+  display:flex;flex-direction:column;gap:2px;padding:10px 12px;
+  border:1px solid var(--hair);border-radius:10px;background:var(--card2);
+  text-decoration:none;color:var(--ink);
+}
+.content-results .sres:hover,.content-results .sres:focus-visible{border-color:var(--accent);background:var(--d-1)}
+.content-results .sres-slide{font-size:11px;color:var(--ink2)}
+.content-results .sres-snip{font-size:12.5px;color:var(--ink2);line-height:1.45}
+.skip-link{
+  position:fixed;left:12px;top:-64px;z-index:300;padding:10px 14px;
+  border:1px solid var(--accent);border-radius:0 0 10px 10px;
+  background:var(--card);color:var(--ink);font-weight:700;text-decoration:none;
+}
+.skip-link:focus{top:0;outline:2px solid var(--accent);outline-offset:2px}
+@media print{.content-results,.skip-link{display:none!important}}
+
+.probeOut{margin-top:8px;display:flex;flex-direction:column;gap:6px;font-size:12px}
+.probeRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--hair);border-radius:8px;background:var(--d1)}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid transparent}
+.badge.ok{color:#166534;background:#dcfce7;border-color:#86efac}
+.badge.warn{color:#92400e;background:#fef3c7;border-color:#fcd34d}
+.badge.err{color:#991b1b;background:#fee2e2;border-color:#fca5a5}
+.probeHint{color:var(--ink2);font-size:11px}
+
+/* ============================================================================
+   restyling 100 — Rinascita
+   Nuova livrea completa del pannello docente: "studio caldo" di carta e
+   inchiostro. I neutri diventano avorio/seppia (tema chiaro) e inchiostro
+   caldo (tema scuro); il marchio rosa->ambra resta quello storico.
+   Tipografia grotesk decisa (niente piu' serif corsivo e maiuscole mono
+   ovunque), geometria coerente (schede 20px, controlli 11px, pillole solo
+   per chip/badge), superfici pulite senza filetti colorati multipli.
+   Il layer e' in coda e vince la cascata per specificita' e ordine.
+   Regole dei test storici: nessuna miscela colore tramite funzione, nessuna
+   chiave o proprieta' di movimento nuova, nessun token sperimentale con
+   doppio trattino e lettera o, parentesi bilanciate, blocco stampa.
+   ============================================================================ */
+
+/* ---- 100.1 · tela -------------------------------------------------------- */
+body{
+  padding:26px 18px 70px;
+  background-color:var(--d0);
+  background-image:
+    radial-gradient(1040px 540px at 92% -12%, rgba(229,86,111,.14), transparent 62%),
+    radial-gradient(860px 500px at -10% 2%, rgba(255,138,61,.11), transparent 60%),
+    linear-gradient(180deg, var(--d1) 0, var(--d0) 380px);
+  background-repeat:no-repeat;
+}
+body::before{
+  height:3px;width:min(460px,72vw);
+  background:linear-gradient(90deg,var(--accent),var(--accent2) 55%,transparent);
+  opacity:.9;
+}
+.wrap{max-width:1180px}
+@media (min-width:1180px){
+  .wrap{max-width:1380px}
+}
+::selection{background:rgba(229,86,111,.32)}
+
+/* ---- 100.2 · testata ------------------------------------------------------ */
+.wrap .topbar{
+  top:10px;gap:13px;padding:11px 16px;border-radius:18px;
+  border:1px solid var(--hair);
+  background:var(--card);
+  box-shadow:0 10px 30px rgba(14,8,2,.34);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+html[data-theme="light"] .wrap .topbar{box-shadow:0 10px 28px rgba(96,70,24,.14)}
+.topbar .mk{
+  width:42px;height:42px;border-radius:13px;color:var(--accent-ink);
+  background:linear-gradient(140deg,var(--accent) 0%,var(--accent2) 100%);
+  box-shadow:0 8px 20px rgba(214,64,84,.34), inset 0 1px 0 rgba(255,255,255,.28);
+  filter:none;
+}
+.topbar .mk::after{display:none}
+.topbar .mk svg{width:23px;height:23px}
+h1{
+  font-family:var(--font-ui);font-size:22px;font-weight:800;font-style:normal;
+  letter-spacing:-.022em;line-height:1.12;
+}
+h1 .h1sub{
+  font-family:var(--font-ui);font-size:9.5px;font-weight:800;
+  letter-spacing:.20em;text-transform:uppercase;color:var(--ink2);margin-top:3px;
+}
+#btnTheme{
+  width:40px;height:40px;border-radius:12px;background:var(--card2);
+  border:1px solid var(--hair2);color:var(--ink);
+  box-shadow:none;
+}
+#btnTheme:hover{transform:none;border-color:var(--accent);color:var(--accent)}
+#statusline{
+  margin:2px 0 16px;padding:6px 14px 6px 12px;border-radius:999px;
+  background:var(--card);border:1px solid var(--hair);
+  box-shadow:0 2px 10px rgba(14,8,2,.18);
+  font-size:12.5px;font-weight:650;
+}
+#statusline #lan{font-family:var(--font-mono);font-size:11.5px}
+#stale{
+  border-radius:14px;border:1px solid rgba(255,206,92,.45);
+  background:rgba(255,206,92,.12);color:var(--warn);
+  padding:12px 16px;font-weight:600;
+}
+#autoupd{
+  border-radius:14px;border:1px solid var(--hair2);
+  background:linear-gradient(135deg,rgba(229,86,111,.16),rgba(255,138,61,.12)),var(--card);
+  color:var(--ink);padding:11px 16px;margin-bottom:14px;font-size:13px;
+  box-shadow:var(--shadow-1);cursor:pointer;
+}
+
+/* ---- 100.3 · hero -------------------------------------------------------- */
+.hero{
+  border-radius:26px;padding:30px 30px 26px;margin-bottom:18px;
+  border:1px solid var(--hair);
+  background:
+    radial-gradient(640px 320px at 94% -24%, rgba(255,138,61,.18), transparent 62%),
+    radial-gradient(540px 300px at -4% -10%, rgba(229,86,111,.16), transparent 60%),
+    linear-gradient(158deg,var(--card2) 0%,var(--card) 68%);
+  box-shadow:var(--shadow-1);
+}
+.hero::after{display:none}
+.heroK{
+  display:inline-flex;align-items:center;gap:8px;margin-bottom:14px;
+  padding:6px 14px;border-radius:999px;border:0;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);
+  font-family:var(--font-ui);font-size:10.5px;font-weight:800;
+  letter-spacing:.16em;text-transform:uppercase;
+  box-shadow:0 6px 16px rgba(214,64,84,.30);
+}
+.heroK::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--accent-ink);opacity:.75}
+.hero h2{
+  font-family:var(--font-ui);font-style:normal;
+  font-size:clamp(28px,3.4vw,41px);font-weight:850;line-height:1.05;
+  letter-spacing:-.032em;margin:0 0 10px;
+}
+.hero p{font-size:14.5px;line-height:1.68;color:var(--ink2);max-width:60ch}
+.heroStats{gap:13px;margin-top:22px}
+.hstat{
+  flex:1 1 150px;min-width:140px;text-align:left;
+  border-radius:17px;padding:15px 18px;
+  border:1px solid var(--hair);background:var(--card);
+  box-shadow:0 2px 10px rgba(14,8,2,.16);
+  transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease;
+}
+.hstat b{
+  font-family:var(--font-ui);font-size:31px;font-weight:850;letter-spacing:-.03em;
+  line-height:1.02;color:var(--ink);font-variant-numeric:tabular-nums;
+}
+.hstat span{
+  display:block;margin-top:5px;font-size:10px;font-weight:800;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--ink2);
+}
+.hstat:hover{transform:translateY(-2px);border-color:var(--hair2);box-shadow:var(--shadow-1)}
+.hstat#statOpen{
+  border-color:rgba(229,86,111,.55);
+  background:linear-gradient(150deg,rgba(229,86,111,.16),var(--card) 72%);
+}
+.hstat#statOpen:hover{border-color:var(--accent);box-shadow:0 14px 30px rgba(120,20,40,.28)}
+.hstat#statOpen b{color:var(--accent)}
+
+/* ---- 100.4 · schede ------------------------------------------------------ */
+body .card{
+  border:1px solid var(--hair);border-top:1px solid var(--hair);
+  border-radius:20px;padding:22px 24px;margin-bottom:16px;
+  background:linear-gradient(180deg,var(--card2) 0%,var(--card) 26%);
+  box-shadow:0 8px 26px rgba(14,8,2,.22);
+}
+html[data-theme="light"] body .card{
+  box-shadow:0 8px 24px rgba(96,70,24,.10);
+}
+body .card > h2{
+  font-family:var(--font-ui);font-style:normal;font-size:16.5px;font-weight:800;
+  letter-spacing:-.014em;color:var(--ink);
+  margin:0 0 16px;padding:0 0 12px;border-bottom:1px solid var(--hair);
+  display:flex;align-items:center;gap:11px;flex-wrap:wrap;
+}
+body .card > h2 .step{
+  width:27px;height:27px;border-radius:9px;flex:0 0 auto;
+  background:linear-gradient(140deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);box-shadow:0 4px 12px rgba(214,64,84,.30);
+  font-family:var(--font-ui);font-size:13px;font-weight:850;
+}
+.h2sub{font-weight:600;color:var(--ink2);font-size:12px;letter-spacing:0}
+
+/* ---- 100.5 · linguette -> controllo segmentato -------------------------- */
+.gentabs{
+  display:flex;flex-wrap:wrap;gap:4px;padding:5px;margin:2px 0 16px;
+  border-radius:15px;border:1px solid var(--hair);
+  background:var(--d-1);
+  box-shadow:inset 0 1px 4px rgba(0,0,0,.28);
+}
+html[data-theme="light"] .gentabs{box-shadow:inset 0 1px 3px rgba(120,92,40,.14)}
+.gentabs [role="tab"]{
+  flex:1 1 120px;border:0;border-radius:11px;padding:10px 15px;
+  background:transparent;color:var(--ink2);
+  font-family:var(--font-ui);font-size:13px;font-weight:750;letter-spacing:-.005em;
+  box-shadow:none;transition:background .18s ease,color .18s ease,box-shadow .18s ease;
+}
+.gentabs [role="tab"]:hover{background:rgba(255,244,224,.06);color:var(--ink)}
+html[data-theme="light"] .gentabs [role="tab"]:hover{background:rgba(96,70,24,.07)}
+.gentabs [role="tab"][aria-selected="true"]{
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);font-weight:850;
+  box-shadow:0 5px 15px rgba(214,64,84,.34);
+}
+.gentabs [role="tab"][aria-selected="true"]:hover{color:var(--accent-ink)}
+
+/* ---- 100.6 · campi ------------------------------------------------------ */
+input,select,textarea{
+  border-radius:12px;border:1px solid var(--hair2);
+  background:var(--d-1);color:var(--ink);
+  padding:10px 13px;font-size:13.5px;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.22);
+}
+html[data-theme="light"] input,
+html[data-theme="light"] select,
+html[data-theme="light"] textarea{box-shadow:inset 0 1px 2px rgba(120,92,40,.08)}
+input:hover,select:hover,textarea:hover{border-color:var(--hair2)}
+input:focus,select:focus,textarea:focus{
+  outline:none;border-color:var(--accent);
+  box-shadow:0 0 0 3px rgba(229,86,111,.22);
+}
+input::placeholder,textarea::placeholder{color:var(--ink2);opacity:.85}
+input[type="checkbox"]{
+  accent-color:var(--accent);width:17px;height:17px;
+  box-shadow:none;cursor:pointer;
+}
+.opts{gap:14px;margin-top:14px}
+.opts label{font-size:12.5px;font-weight:650;color:var(--ink2)}
+
+/* ---- 100.7 · pulsanti ---------------------------------------------------- */
+/* La vecchia livrea Grafite assegnava il mono ai controlli: Rinascita riporta
+   anche pulsanti, linguette, chip e campi al grotesk di sistema. Restano mono
+   solo log, codice e contatori numerici espliciti. */
+button,.mini,.bigbtn,.gentabs [role="tab"],.chip,.badge,.step,.ltile,
+input,select,textarea,.hstat b,.hero h2,.card h2,.card .name{
+  font-family:var(--font-ui);
+}
+button{
+  border-radius:11px;font-weight:700;font-size:13px;
+  transition:background .18s ease,border-color .18s ease,color .18s ease,
+             box-shadow .18s ease,transform .12s ease;
+}
+button:active:not(:disabled){transform:translateY(1px) scale(.99)}
+button.primary,.mini.primary{
+  border:0;border-radius:11px;color:var(--accent-ink);font-weight:850;
+  background:linear-gradient(135deg,var(--accent) 0%,var(--accent2) 100%);
+  box-shadow:0 7px 18px rgba(214,64,84,.32),inset 0 1px 0 rgba(255,255,255,.24);
+}
+button.primary:hover,.mini.primary:hover{
+  transform:translateY(-1px);filter:brightness(1.05);
+  box-shadow:0 11px 24px rgba(214,64,84,.40),inset 0 1px 0 rgba(255,255,255,.24);
+}
+.bigbtn{
+  border:0;border-radius:15px;padding:16px 22px;
+  font-size:15.5px;font-weight:850;color:var(--accent-ink);
+  background:linear-gradient(135deg,var(--accent) 0%,var(--accent2) 100%);
+  box-shadow:0 12px 30px rgba(214,64,84,.36),inset 0 1px 0 rgba(255,255,255,.22);
+}
+.bigbtn:hover{transform:translateY(-1px);filter:brightness(1.05);box-shadow:0 16px 38px rgba(214,64,84,.44)}
+.mini{
+  min-height:34px;padding:7px 13px;border-radius:10px;font-size:12.5px;font-weight:700;
+  background:var(--card2);border:1px solid var(--hair2);color:var(--ink);
+  box-shadow:none;
+}
+.mini:hover{border-color:var(--accent);color:var(--ink);transform:translateY(-1px);box-shadow:0 5px 14px rgba(14,8,2,.24)}
+.mini.ghost{background:transparent;border-color:var(--hair);color:var(--ink2)}
+.mini.ghost:hover{color:var(--ink);border-color:var(--accent);background:rgba(229,86,111,.08)}
+button.ghost{border-radius:11px}
+button:disabled,.mini:disabled,.bigbtn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
+
+/* anello di focus unico e visibile (tastiera) */
+button:focus-visible,[tabindex]:focus-visible,a:focus-visible,summary:focus-visible{
+  outline:3px solid rgba(229,86,111,.55);outline-offset:2px;border-radius:11px;
+}
+
+/* ---- 100.8 · zona caricamento ------------------------------------------- */
+body .upzone{
+  border:1.6px dashed var(--hair2);border-radius:19px;
+  background:
+    radial-gradient(460px 170px at 50% 0%,rgba(229,86,111,.10),transparent 74%),
+    var(--d-1);
+  padding:28px 22px;
+}
+body .upzone:hover,body .upzone.drag{
+  border-color:var(--accent);
+  background:
+    radial-gradient(460px 190px at 50% 0%,rgba(229,86,111,.18),transparent 76%),
+    var(--d-1);
+  box-shadow:0 0 0 4px rgba(229,86,111,.12);transform:none;
+}
+.upzone .big{font-size:15.5px;font-weight:800}
+
+/* ---- 100.9 · chip, badge, stato ----------------------------------------- */
+.chip{
+  border-radius:999px;padding:5px 13px;font-size:12px;font-weight:650;
+  background:var(--card2);border:1px solid var(--hair);color:var(--ink2);
+}
+.chip.ok{color:var(--ok);border-color:rgba(70,209,132,.45);background:rgba(70,209,132,.08)}
+.chip.no{color:var(--ko);border-color:rgba(255,125,125,.45);background:rgba(255,125,125,.08)}
+.badge{
+  border-radius:999px;padding:3px 10px;font-size:10.5px;font-weight:800;
+  letter-spacing:.05em;text-transform:uppercase;
+  background:var(--card2);border:1px solid var(--hair2);color:var(--ink2);
+}
+.badge.exists{color:var(--ok);border-color:rgba(70,209,132,.42);background:rgba(70,209,132,.08)}
+.badge.link,.badge.warn{color:var(--warn);border-color:rgba(255,206,92,.42);background:rgba(255,206,92,.10)}
+.upmsg.ok{color:var(--ok)}
+.upmsg.err{color:var(--ko)}
+
+/* ---- 100.10 · elenchi lezioni/materiali/file ---------------------------- */
+#lessons{gap:14px}
+#lessons .row,#materials .row,#singles .row,#archived .row{
+  border:1px solid var(--hair);border-radius:17px;
+  background:linear-gradient(180deg,var(--card2),var(--card));
+  padding:14px 16px;gap:10px 12px;
+  box-shadow:0 3px 12px rgba(14,8,2,.18);
+  align-items:center;
+}
+#lessons .row:hover,#materials .row:hover,#singles .row:hover,#archived .row:hover{
+  border-color:rgba(229,86,111,.55);
+  box-shadow:0 10px 26px rgba(14,8,2,.30);transform:translateY(-1px);
+}
+#lessons .row .name,.row .name{font-size:14.5px;font-weight:800;letter-spacing:-.01em}
+.row .meta{font-size:11.5px;color:var(--ink2);font-weight:600}
+.ltile{
+  width:44px;height:44px;border-radius:14px;font-size:18px;font-weight:850;
+  color:var(--accent-ink);
+  background:linear-gradient(140deg,var(--accent),var(--accent2));
+  box-shadow:0 6px 16px rgba(214,64,84,.30),inset 0 1px 0 rgba(255,255,255,.26);
+}
+a.apri{
+  font-weight:850;font-size:13.5px;color:var(--accent);
+  text-decoration:none;white-space:nowrap;
+  padding:7px 13px;border-radius:10px;border:1px solid rgba(229,86,111,.4);
+  background:rgba(229,86,111,.08);
+  transition:background .18s ease,border-color .18s ease;
+}
+a.apri:hover{background:rgba(229,86,111,.16);border-color:var(--accent);text-decoration:none}
+#singles .row a.apri,#archived .row a.apri{margin-left:auto}
+
+/* ---- 100.11 · registro e log -------------------------------------------- */
+.logcard{border-radius:20px}
+.logwrap #log,#log{
+  height:86px;
+  border-radius:13px;border:1px solid var(--hair);
+  background:var(--d-1);color:var(--ink);
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.35);
+  font-size:12px;line-height:1.6;
+}
+#log.big{height:min(48vh,400px)}
+.logbottom{border-radius:999px;box-shadow:var(--shadow-1)}
+#hist{gap:7px}
+#hist .hrow{
+  border:1px solid var(--hair);border-radius:13px;
+  background:var(--card2);padding:10px 13px;
+}
+#hist .hrow:hover{border-color:var(--hair2)}
+#hist .hdot{width:9px;height:9px;box-shadow:0 0 0 3px rgba(70,209,132,.16)}
+#hist .hrow.ko .hdot{box-shadow:0 0 0 3px rgba(255,125,125,.16)}
+
+/* ---- 100.12 · dettagli / impostazioni / diagnostica --------------------- */
+details.adv,details{
+  border:1px solid var(--hair);border-radius:14px;background:var(--card2);
+  padding:4px 14px;
+}
+details summary{padding:10px 0;font-weight:750;color:var(--ink);cursor:pointer}
+details summary:hover{color:var(--accent)}
+details[open] summary{border-bottom:1px solid var(--hair);margin-bottom:10px}
+.grid2{gap:14px}
+.grid2 label{font-size:12.5px;font-weight:650;color:var(--ink2);gap:7px}
+#diagnostica{
+  border-radius:13px;border:1px solid var(--hair);
+  background:var(--d-1);color:var(--ink);
+  font-size:12px;line-height:1.65;
+}
+.probeRow{
+  border:1px solid var(--hair);border-radius:12px;background:var(--card2);
+  padding:8px 11px;
+}
+.probeOut .badge{font-size:10.5px}
+.content-results .sres{
+  border:1px solid var(--hair);border-radius:13px;background:var(--card2);
+  padding:12px 14px;
+}
+.content-results .sres:hover,.content-results .sres:focus-visible{
+  border-color:var(--accent);background:var(--card);
+}
+.skip-link{
+  border-radius:0 0 14px 14px;border:1px solid var(--accent);
+  background:var(--card);color:var(--ink);
+  box-shadow:var(--shadow-2);
+}
+
+/* ---- 100.13 · finestre modali e QR -------------------------------------- */
+.qrOv,#focusOv,#dlgOv{
+  background:rgba(16,10,3,.74);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+html[data-theme="light"] .qrOv,
+html[data-theme="light"] #focusOv,
+html[data-theme="light"] #dlgOv{background:rgba(84,62,24,.40)}
+.qrOv img{border-radius:18px}
+#focusOv .fbox,.dlgbox{
+  border:1px solid var(--hair2);border-radius:22px;padding:22px;
+  background:linear-gradient(180deg,var(--card2),var(--card));
+  box-shadow:var(--shadow-2);
+}
+#focusList{
+  border:1px solid var(--hair);border-radius:14px;background:var(--d-1);padding:7px;
+}
+#focusList button{border-radius:10px}
+#focusList button.sel{background:rgba(229,86,111,.14);border-color:var(--accent)}
+#lanQr,#focusQr{
+  border-radius:15px;border:1px solid var(--hair);background:#fff;padding:8px;
+  box-shadow:var(--shadow-1);
+}
+
+/* ---- 100.14 · barre di scorrimento -------------------------------------- */
+html{scrollbar-width:thin;scrollbar-color:var(--hair2) transparent}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-thumb{background:var(--hair2);border-radius:999px;border:2px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background:var(--accent);background-clip:padding-box}
+
+/* ---- 100.15 · responsive ------------------------------------------------- */
+@media (max-width:900px){
+  .hero{padding:24px 22px 22px;border-radius:22px}
+  .heroStats{gap:10px}
+  .hstat{flex:1 1 calc(50% - 10px);min-width:0}
+}
+@media (max-width:760px){
+  body{padding:18px 12px 54px}
+  .wrap .topbar{top:8px;padding:10px 12px;border-radius:15px}
+  .topbar .mk{width:38px;height:38px;border-radius:12px}
+  h1{font-size:19px}
+  .hero{padding:21px 18px 19px;border-radius:19px}
+  .hero h2{font-size:26px}
+  .hstat{flex:1 1 calc(50% - 8px);padding:13px 14px}
+  .hstat b{font-size:25px}
+  body .card{padding:17px 15px;border-radius:17px}
+  body .upzone{padding:22px 16px;border-radius:16px}
+  .gentabs{border-radius:13px}
+  .gentabs [role="tab"]{flex:1 1 44%;padding:10px 8px;font-size:12.5px}
+  #lessons .row{padding:13px 14px}
+  .ltile{width:40px;height:40px;border-radius:13px}
+}
+@media (max-width:440px){
+  .hstat{flex:1 1 100%}
+  .gentabs [role="tab"]{flex:1 1 100%}
+  #lessons .row .apri{margin-left:0}
+}
+@media (pointer:coarse){
+  .mini{min-height:40px}
+  .gentabs [role="tab"]{min-height:44px}
+}
+
+/* ---- 100.16 · accessibilita' di sistema e stampa ------------------------ */
+@media (prefers-contrast:more){
+  body .card,.hero,.wrap .topbar,.hstat,#lessons .row,
+  #materials .row,#singles .row,#archived .row,input,select,textarea{
+    border-color:var(--ink2);
+  }
+  .gentabs [role="tab"][aria-selected="true"]{outline:2px solid var(--ink);outline-offset:2px}
+}
+@media (forced-colors:active){
+  body::before,.heroK,.topbar .mk,.ltile,.step,.bigbtn,button.primary{
+    forced-color-adjust:none;
+  }
+  body .card,.hero,.wrap .topbar,.hstat,#lessons .row{
+    background-image:none!important;box-shadow:none!important;
+  }
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  body::before{display:none!important}
+  .wrap{max-width:none}
+  .wrap .topbar{position:static;box-shadow:none;background:#fff;border:1px solid #ccc}
+  body .card,.hero,.hstat,#lessons .row,#singles .row,#archived .row{
+    background:#fff!important;box-shadow:none!important;
+    border-color:#d8d2c4!important;break-inside:avoid;
+  }
+  .heroK,.step,.ltile,.bigbtn,button.primary{
+    background:none!important;color:#000!important;border:1px solid #999!important;
+    box-shadow:none!important;
+  }
+  .gentabs{display:none}
+  .qrOv,#focusOv,#dlgOv,#btnTheme,.logbottom{display:none!important}
+}

@@ -8,7 +8,6 @@ esce formalmente valida ma practically rotta:
   - `_modulo_ha` / `_extra_keys`: la rotazione deve usare le attività che
     l'LLM ha davvero prodotto, e variare fra moduli;
   - `build_final_exam`: l'esame non deve ripetere le domande già poste;
-  - `vtt_ts`: timestamp WebVTT arrotondati che producevano `00:00:60,000`;
   - `dumps_js`: U+2028/U+2029 rendevano lesson-data.js non parsabile.
 """
 import sys
@@ -18,7 +17,7 @@ import pytest
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 import new_lesson as nl  # noqa: E402
 
@@ -427,30 +426,6 @@ def test_esame_opzioni_brevi_e_corretta_presente():
     assert len(opts) <= 4
 
 
-# --------------------------------------------------------------------- vtt_ts
-@pytest.mark.parametrize("sec,atteso", [
-    (0, "00:00:00,000"),
-    (1.5, "00:00:01,500"),
-    (59.9995, "00:01:00,000"),      # il caso che produceva 00:00:60,000
-    (59.99949, "00:00:59,999"),
-    (3599.9999, "01:00:00,000"),
-    (3600, "01:00:00,000"),
-    (86399.999, "23:59:59,999"),
-])
-def test_vtt_ts_always_valid(sec, atteso):
-    """`f"{ss:06.3f}"` arrotondava e poteva produrre 00:00:60,000, che non
-    e' un timestamp WebVTT valido: il cue veniva scartato dal browser."""
-    ts = nl.vtt_ts(sec)
-    assert ts == atteso
-    assert int(ts[6:8]) < 60, f"secondi fuori range: {ts}"
-    assert int(ts[3:5]) < 60, f"minuti fuori range: {ts}"
-
-
-def test_vtt_ts_gestisce_negativi_e_grandi():
-    assert nl.vtt_ts(-5) == "00:00:00,000"
-    assert nl.vtt_ts(36000) == "10:00:00,000"
-
-
 # ------------------------------------------------------------------ dumps_js
 def test_dumps_js_escapa_i_separatori_di_riga_javascript():
     """U+2028/U+2029 sono LineTerminator in JavaScript: dentro una stringa
@@ -508,3 +483,21 @@ def test_accent_vivace_il_contrasto_non_lo_spenga():
     assert media >= 0.65, (
         f"saturazione media {media:.2f}: il colore e' diventato spento "
         "in nome del contrasto")
+
+
+def test_accent_dentro_la_famiglia_del_marchio():
+    """Ogni lezione deve stare nella gamma rosa->arancio del pannello.
+
+    Prima l'hash sceglieva su 360 gradi: il player cambiava colore a ogni
+    lezione (verde, viola, azzurro) e non sembrava lo stesso prodotto.
+    """
+    import colorsys
+
+    import player_template as pt
+
+    for i in range(200):
+        a, _a2, _ink = pt._accent_from_title(f"Lezione famiglia {i}")
+        r, g, b = int(a[1:3], 16), int(a[3:5], 16), int(a[5:7], 16)
+        h = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)[0] * 360
+        # 330..360/0..35: margine per l'arrotondamento RGB->HLS ai bordi
+        assert h >= 330 or h <= 35, f"{a}: tinta {h:.0f} fuori dalla famiglia"

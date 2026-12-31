@@ -5,10 +5,10 @@ const $ = s => document.querySelector(s);
 // mancano: senza guardie il player resta una pagina bianca con pochi tasti.
 const _btn = id => document.getElementById(id);
 if (!_btn('slide') || !_btn('dots')) {
-  document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif">'
-    + '<h2>⚠ Pagina non aggiornata</h2><p>Il browser ha caricato una vecchia '
-    + 'versione dalla cache.</p>'
-    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;cursor:pointer">'
+  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui,sans-serif;color:#f8f0df;background:#1a150d;min-height:100vh;box-sizing:border-box">'
+    + '<h2 style="font-family:Georgia,serif;border-bottom:2px solid #e5566f;padding-bottom:10px">⚠ Pagina non aggiornata</h2>'
+    + '<p>Il browser ha caricato una vecchia versione dalla cache.</p>'
+    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;font-weight:800;cursor:pointer;background:linear-gradient(135deg,#e5566f,#ff8a3d);color:#2e1206;border:0;border-radius:10px">'
     + '🔄 Ricarica la pagina</button></div>';
   throw new Error('index.html obsoleto: ricaricare la pagina');
 }
@@ -20,10 +20,10 @@ function _safe(id) {
 const data = window.LESSON_DATA || { titolo: 'Lezione', slides: [] };
 const slides = data.slides;
 if (!slides.length) {
-  document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif">'
-    + '<h2>⚠ Dati della lezione non trovati</h2><p>Il file lesson-data.js è '
-    + 'assente o non valido: rigenera la lezione.</p>'
-    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;cursor:pointer">'
+  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui,sans-serif;color:#f8f0df;background:#1a150d;min-height:100vh;box-sizing:border-box">'
+    + '<h2 style="font-family:Georgia,serif;border-bottom:2px solid #e5566f;padding-bottom:10px">⚠ Dati della lezione non trovati</h2>'
+    + '<p>Il file lesson-data.js è assente o non valido: rigenera la lezione.</p>'
+    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;font-weight:800;cursor:pointer;background:linear-gradient(135deg,#e5566f,#ff8a3d);color:#2e1206;border:0;border-radius:10px">'
     + '🔄 Ricarica la pagina</button></div>';
   throw new Error('lesson-data.js vuoto o non valido');
 }
@@ -39,11 +39,11 @@ function _fingerprint(s2) {
 const DATA_KEY = 'lesson-' + (data.titolo || 'lezione') + '-'
   + slides.length + 's-'
   + _fingerprint(slides.map(s2 => s2.narration || '').join('|'));
-const IS_LOCAL_FILE = location.protocol === 'file:';
 // nome dello studente per il report del docente (una sola volta, poi salvato)
 let studentName = '';
 try { studentName = localStorage.getItem(DATA_KEY + '-nome') || ''; } catch (e) {}
 let cur = 0, results = {};
+let SPEAK_STOP = null;   // lettura ad alta voce in corso (impostato dal blocco speakSlide)
 // streak di risposte corrette consecutive: contatore della serie in corso e
 // record personale persistito (per la lezione) in localStorage
 var STREAK = { cur: 0, best: 0 };   // var: accessibile da console/test
@@ -58,6 +58,7 @@ function saveStreak() {
 let sessStart = Date.now(), sessMs = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) sessMs += Date.now() - sessStart; else sessStart = Date.now();
+  if (document.hidden) saveProg();   // scheda coperta: salva prima che il browser possa chiuderla
   // scheda in secondo piano: aurora ferma, niente consumo a video acceso
   document.body.classList.toggle('idle', document.hidden || isIdle());
 });
@@ -87,6 +88,7 @@ function logAnswer(slideIdx, tipo, esito) {
   // attività, le slide in cui aveva sbagliato restavano fuori dal ripasso,
   // cioè il ripasso non guardava dove l'errore era avvenuto.
   if (!esito && tipiAttivita(slideIdx)) markReview(slideIdx, true);
+  saveProg();
 }
 function tipiAttivita(i) {
   return (slides[i] && slides[i].blocks || []).some(b =>
@@ -102,38 +104,6 @@ function slideHaAttivita(i) {
     ACT_TYPES.some(t => b[t]) || b.flashcards || (b.quiz && b.quiz.q));
 }
 let animDir = 'init', celebrated = false;
-// Velocità di riproduzione: LEGGIMI.md prometteva 0,8×/1×/1,25× ma il codice
-// aveva `const rate = 1` fisso e il selettore rimosso: la promessa non era
-// stata mantenuta. Serve anche come supporto BES/DSA (e in aula, per rivedere
-// un passaggio velocemente).
-// NOTA: le funzioni che toccano `audio` vengono richiamate piu' in basso,
-// DOPO `const audio = new Audio()`: dichiarate qui, il `audio.addEventListener`
-// would eseguirebbe prima dell'inizializzazione ("Cannot access 'audio' before
-// initialization") e l'intero player si fermava.
-const RATE_VALORI = [0.8, 1, 1.25, 1.5];
-let rateIdx = 1;
-try {
-  const salvata = +(localStorage.getItem(DATA_KEY + '-rate') || 1);
-  const k = RATE_VALORI.indexOf(salvata);
-  if (k >= 0) rateIdx = k;
-} catch (e) {}
-function applyRate() {
-  const r = RATE_VALORI[rateIdx];
-  const b = _safe('btnSpeed');
-  if (b) {
-    b.textContent = (r === 1 ? '1' : String(r)) + '×';
-    b.classList.toggle('on', r !== 1);
-    b.title = 'Velocita audio: ' + r + '× (clic per cambiare)';
-  }
-  try { localStorage.setItem(DATA_KEY + '-rate', String(r)); } catch (e) {}
-  if (typeof audio !== 'undefined' && audio) audio.playbackRate = r;
-}
-
-// Riproduzione continua: DISATTIVATA di proposito. Prima l'audio finito portava
-// da solo alla slide successiva, anche su quelle di solo contenuto: lo
-// studente non decideva quando ripartire e non poteva fermarsi a rileggere
-// quello che aveva appena ascoltato senza toccare lo schermo. Ora la scelta
-// e' sempre sua: si prosegue con il tasto "Avanti" o con la freccia.
 var RIPASSO = [], RIPASSO_POS = 0;   // percorso di ripasso sulle slide segnalate 🔖
 let lastSlideTime = null;            // per il tempo per slide del report docente
 const slideTimes = {};               // slide (0-based) -> ms trascorsi
@@ -164,7 +134,89 @@ try {
 })();
 function savePos() {
   try { localStorage.setItem(DATA_KEY, JSON.stringify({ slide: cur })); } catch (e) {}
+  saveProg();
 }
+
+// --- progressione completa (risposte incluse) ---------------------------
+// Prima veniva salvata solo la posizione: chi chiudeva a meta' prova e
+// riapriva ripartiva dalla slide giusta ma con TUTTE le risposte azzerate
+// ("ricomincia dall'inizio"), su telefono e su PC. Ora si persiste anche
+// registro risposte, risultati per slide, nome, tempo ed esame in corso.
+function _progFp() {
+  return _fingerprint(slides.map(function (s2) {
+    const bl = (s2.blocks || []).map(function (b) {
+      if (!b || typeof b !== 'object') return '?';
+      const txt = String(b.p || b.h1 || b.h2 || (b.quiz && b.quiz.q) || '').slice(0, 40);
+      return Object.keys(b).join(',') + ':' + txt;
+    }).join(';');
+    return (s2.title || '') + '|' + bl;
+  }).join(';;') + '|' + slides.length);
+}
+// Appunti personali per slide: restano sul dispositivo e viaggiano con la
+// progressione esportata/importata (così seguono lo studente su un altro PC).
+let NOTES = {};
+function _noteValide(n) {
+  const out = {};
+  if (!n || typeof n !== 'object' || Array.isArray(n)) return out;
+  for (const k of Object.keys(n)) {
+    const i = Number(k);
+    if (!Number.isInteger(i) || i < 0 || i >= slides.length) continue;
+    if (typeof n[k] !== 'string') continue;
+    const v = n[k].slice(0, 4000);
+    if (v.trim()) out[i] = v;
+  }
+  return out;
+}
+try { NOTES = _noteValide(JSON.parse(localStorage.getItem(DATA_KEY + '-notes') || 'null')); } catch (e) {}
+var SAVED_PROG = null;
+function progPayload() {
+  if (FOCUS_SLIDE >= 0) return null;   // il percorso focus non sporca la progressione normale
+  return {
+    v: 1, fp: _progFp(), slide: cur, log: LOG, results: results,
+    nome: studentName, mode: lessonMode, notes: NOTES,
+    exam: examOrder.length ? { order: examOrder, pos: examPos, done: examDone, endsAt: examEndsAt } : null,
+    ms: sessMs + (document.hidden ? 0 : Date.now() - sessStart)
+  };
+}
+function saveProg() {
+  try {
+    const payload = progPayload();
+    if (payload) localStorage.setItem(DATA_KEY + '-prog', JSON.stringify(payload));
+  } catch (e) {}
+}
+(function restoreProg() {
+  if (FOCUS_SLIDE >= 0) return;
+  try {
+    const p = JSON.parse(localStorage.getItem(DATA_KEY + '-prog') || 'null');
+    if (!p || p.v !== 1 || p.fp !== _progFp()) return;
+    SAVED_PROG = p;
+    if (Array.isArray(p.log)) {
+      LOG.length = 0;
+      p.log.forEach(function (e2) { if (e2 && typeof e2 === 'object') LOG.push(e2); });
+    }
+    if (p.results && typeof p.results === 'object' && !Array.isArray(p.results)) results = p.results;
+    if (p.notes !== undefined) NOTES = _noteValide(p.notes);
+    if (typeof p.nome === 'string' && p.nome) studentName = p.nome;
+    if (Number.isInteger(p.slide) && p.slide >= 0 && p.slide < slides.length) cur = p.slide;
+    if (Number.isInteger(p.ms) && p.ms > 0) sessMs = p.ms;
+  } catch (e) {}
+})();
+// Ancora #slide=N (o #sN, N in base 1) per aprire direttamente una slide
+// condivisa: "Copia link" la include. Il percorso ?attivita=N ha la priorità,
+// essendo il flusso "solo attività" riservato al docente.
+let HASH_SLIDE = -1;
+try {
+  const hm = /^#(?:slide=|s)(\d+)$/.exec(location.hash || '');
+  if (hm) {
+    const n = parseInt(hm[1], 10) - 1;
+    if (Number.isInteger(n) && n >= 0 && n < slides.length) HASH_SLIDE = n;
+  }
+} catch (e) {}
+if (HASH_SLIDE >= 0 && FOCUS_SLIDE < 0) cur = HASH_SLIDE;
+// Il telefono puo' uccidere la pagina senza preavviso (app in secondo
+// piano): pagehide/beforeunload sono l'ultima occasione per salvare.
+window.addEventListener('pagehide', saveProg);
+window.addEventListener('beforeunload', saveProg);
 const ACT_TYPES = ['quiz', 'match', 'vf', 'seq', 'compila', 'workbook',
                    'scenario', 'errore', 'classifica'];
 // Modalità "una sola attività": il docente condivide ?attivita=N e gli alunni
@@ -198,9 +250,8 @@ const LAST = slides.length - 1;
 //     irrisolvibile o fuorviante);
 //   - una sola attività per slide: le altre restano raggiungibili, non spariscono;
 //   - testo e spaziature più larghi;
-//   - via streak e contatore in testata: la competizione è ciò che lo STA
-//     (distrazione, frustrazione, ansia) sui profili BES/DSA. La CLASSIFICA
-//     di classe resta: è il canale con cui lo studente consegna il risultato.
+//   - via streak e contatore in testata: la competizione è ciò che alimenta
+//     distrazione, frustrazione e ansia sui profili BES/DSA.
 // La scelta resta sul dispositivo, quindi non va riattivata a ogni lezione.
 const BES_KEY = DATA_KEY + '-bes';
 // la lezione può dichiarare il profilo: se l'ha generata il docente in BES/DSA,
@@ -221,10 +272,8 @@ function _tagliaOpzioni(opts, maxn) {
   const tenute = giuste.slice(0, 1).concat(altre.slice(0, Math.max(0, maxn - 1)));
   return tenute;
 }
-function setBes(on) {
-  BES = !!on;
+function _paintBes() {
   document.documentElement.dataset.bes = BES ? '1' : '';
-  try { localStorage.setItem(BES_KEY, BES ? '1' : '0'); } catch (e) {}
   const b = _safe('btnBes');
   if (b) {
     b.setAttribute('aria-pressed', BES ? 'true' : 'false');
@@ -232,31 +281,35 @@ function setBes(on) {
     const t = b.querySelector('.abtx');
     if (t) t.textContent = BES ? 'BES/DSA: attiva' : 'Modalità BES/DSA';
   }
-  // la slide corrente va ridisgnata: il numero di opzioni e' diverso
+  _nascondiCompetizione();
+}
+function setBes(on) {
+  BES = !!on;
+  try { localStorage.setItem(BES_KEY, BES ? '1' : '0'); } catch (e) {}
+  // la slide corrente va ridisegnata: il numero di opzioni e' diverso
   try { render(cur); } catch (e) {}
   // nasconde DOPO il ridisegno, non prima: `render()` chiama `paintScore()`,
   // che riaccende `score` e `streak`. Nascosti prima, tornavano visibili
   // (l'ho visto nello screenshot: il contatore rimaneva in testata).
-  _nascondiCompetizione();
+  _paintBes();
   try { paintDots(); } catch (e) {}
 }
 function _nascondiCompetizione() {
   // In BES/DSA via la serie di risposte giuste ("streak") e il contatore in
   // testata: sono cio' che lo STA (frustrazione, ansia da confronto).
-  //
-  // La CLASSIFICA DI CLASSE invece RESTA: il pulsante "Invia alla classifica"
-  // si chiama `sendbtn`, nasce nel riepilogo e qui non e' mai stato toccato.
-  // Prima questa funzione provava a nascondere un `rankBtn` che nel player
-  // non esiste: un no-op che lasciava credere di nascondere la classifica.
-  // Se un domani si vorra' toglierla, il punto giusto e' qui sotto.
+  if (!BES) return;
   ['streak', 'score'].forEach(id => {
     const n = _safe(id);
-    if (n) n.hidden = BES;
+    if (n) n.hidden = true;
   });
 }
 const _besBtn = _safe('btnBes');
 if (_besBtn) _besBtn.onclick = () => setBes(!BES);
-setBes(BES);
+// Stato iniziale SENZA render: render(cur) arriva in fondo allo script, quando
+// SCORE_REV, REDUCED_MOTION e lessonMode sono gia' inizializzate. Il vecchio
+// setBes(BES) anticipato faceva fallire il primo render con ReferenceError TDZ
+// (inghiottito dai try/catch) e costringeva a un doppio disegno.
+_paintBes();
 
 // Modalità operative: studente (predefinita) ed esame.
 let lessonMode = 'student';
@@ -274,24 +327,65 @@ function setLessonMode(next) {
     if (examTimer) { clearInterval(examTimer); examTimer = null; }
   }
 }
+function _examClock(txt) {
+  const v = document.getElementById('examTimerVal');
+  if (v) { v.textContent = txt; return; }
+  const t2 = _safe('examTimer'); if (t2) t2.textContent = txt;
+}
 function fmtExam(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
 }
+function chipMsg(txt, ms) {
+  const chip = _btn('rvw');
+  if (!chip) return;
+  chip.hidden = false;
+  chip.textContent = txt;
+  clearTimeout(chip._t);
+  chip._t = setTimeout(() => { chip.hidden = true; }, ms || 2200);
+}
+function confermaEsame() {
+  const box = _btn('cfbox'), okB = _btn('cfOk'), noB = _btn('cfNo');
+  if (!box || !okB || !noB) return Promise.resolve(false);
+  const prima = document.activeElement;
+  box.hidden = false;
+  return new Promise(res => {
+    const chiudi = v => {
+      box.hidden = true;
+      okB.onclick = noB.onclick = box.onclick = box.onkeydown = null;
+      if (prima && prima.focus) prima.focus();
+      res(v);
+    };
+    okB.onclick = () => chiudi(true);
+    noB.onclick = () => chiudi(false);
+    box.onclick = e => { if (e.target === box) chiudi(false); };
+    box.onkeydown = e => {
+      if (e.key === 'Escape') { e.stopPropagation(); chiudi(false); }
+      else if (e.key === 'Tab') {
+        const f = [noB, okB];
+        if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[1].focus(); }
+        else if (!e.shiftKey && document.activeElement === f[1]) { e.preventDefault(); f[0].focus(); }
+      }
+    };
+    noB.focus();   // default sicuro: Invio non avvia l'esame per sbaglio
+  });
+}
 function startExam() {
-  if (!activeIdx.length) { alert('Questa lezione non contiene attività interattive.'); return; }
-  if (!confirm('Avviare la modalità esame? Le attività verranno mescolate e il tempo sarà di 15 minuti.')) return;
+  if (!activeIdx.length) { chipMsg('Questa lezione non contiene attività interattive.'); return; }
+  confermaEsame().then(ok => { if (ok) avviaEsame(); });
+}
+function avviaEsame() {
   setLessonMode('exam');
   results = {}; celebrated = false; examDone = false; examOrder = shuffle(activeIdx.slice());
   examPos = 0; examEndsAt = Date.now() + 15 * 60 * 1000;
   const timer = _safe('examTimer'), banner = _safe('examBanner');
-  if (timer) { timer.hidden = false; timer.textContent = '⏱ 15:00'; }
+  if (timer) { timer.hidden = false; } _examClock('15:00');
   if (banner) { banner.hidden = false; banner.textContent = 'Esame: un tentativo, ordine casuale e feedback nascosto fino alla fine.'; }
   go(examOrder[0]);
   if (examTimer) clearInterval(examTimer);
   examTimer = setInterval(() => {
     const left = examEndsAt - Date.now();
-    if (timer) timer.textContent = '⏱ ' + fmtExam(left);
+    _examClock(fmtExam(left));
     if (left <= 0 && !examDone) finishExam();
   }, 1000);
 }
@@ -300,7 +394,7 @@ function finishExam() {
   examDone = true;
   if (examTimer) { clearInterval(examTimer); examTimer = null; }
   const timer = _safe('examTimer'), banner = _safe('examBanner');
-  if (timer) timer.textContent = '⏱ 00:00';
+  _examClock('00:00');
   if (banner) { banner.hidden = false; banner.textContent = 'Esame terminato. Il punteggio è disponibile nel riepilogo.'; }
   go(LAST);
 }
@@ -312,108 +406,22 @@ function goExam(delta) {
   go(examOrder[examPos]);
 }
 
-// ---------------------------------------------- timer di classe (impostato dal docente)
-// Il docente avvia un conto alla rovescia dal pannello ("Scegli la lezione da
-// mostrare" -> Timer attivita') e lo studente lo vede in alto, durante le
-// attivita'. La scadenza che arriva dal server e' un istante ASSOLUTO: due
-// alunni che aprono la lezione in momenti diversi vedono la stessa fine.
-//
-// Non e' l'esame: non nasconde i feedback e non blocca nulla. Alla scadenza
-// l'avviso resta e il percorso continua, perche' un orologio che blocca la
-// pagina lascia gli studenti fermi davanti a uno schermo pieno di risposte.
-let classEndsAt = 0, classTimerId = null, classScaduto = false;
-function fmtCountdown(ms) {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
-}
-function paintClassTimer() {
-  const chip = _safe('classTimer'), banner = _safe('classTimerBanner');
-  if (!classEndsAt) {
-    if (chip) chip.hidden = true;
-    if (banner) banner.hidden = true;
-    return;
-  }
-  const left = classEndsAt - Date.now();
-  if (chip) {
-    chip.hidden = false;
-    chip.classList.toggle('urgent', left > 0 && left <= 60000);
-    chip.classList.toggle('scaduto', left <= 0);
-    chip.textContent = left > 0 ? '⏱ ' + fmtCountdown(left) : '⏱ Tempo scaduto';
-  }
-  if (banner) {
-    banner.hidden = false;
-    if (left > 0) {
-      banner.classList.remove('scaduto');
-      // riepilogato: la classe sa a che ora chiude, non solo quanto manca
-      const fine = new Date(classEndsAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-      banner.textContent = 'L\'attività finisce alle ' + fine + ' — mancano ' + fmtCountdown(left);
-    } else {
-      if (!classScaduto) {
-        classScaduto = true;
-        // la notifica e' per l'alunno, non un'interruzione: si avvisa una volta
-        try {
-          if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
-          const ann = _safe('slideAnnounce');
-          if (ann) ann.textContent = 'Tempo scaduto. Puoi comunque continuare il percorso.';
-        } catch (e) {}
-      }
-      banner.classList.add('scaduto');
-      banner.textContent = '⏱ Tempo scaduto: il percorso resta aperto, il docente vi darà le indicazioni.';
-    }
-  }
-  if (left <= 0 && classTimerId) { clearInterval(classTimerId); classTimerId = null; }
-}
-function setClassEndsAt(ms) {
-  const nuovo = Number(ms) > 0 ? Number(ms) : 0;
-  // il server puo' prolungare o fermare il timer mentre la pagina e' aperta:
-  // ripartire da zero evita un doppio intervallo e il messaggio "scaduto" che
-  // resterebbe appeso dopo un prolungamento
-  if (nuovo === classEndsAt) return;
-  classEndsAt = nuovo;
-  classScaduto = false;
-  if (classTimerId) { clearInterval(classTimerId); classTimerId = null; }
-  if (classEndsAt) classTimerId = setInterval(paintClassTimer, 1000);
-  paintClassTimer();
-}
-function avviaTimerClasse() {
-  // assente su un file aperto dal disco o su una lezione servita da
-  // start_lesson.py: in quel caso non c'e' pannello, quindi nessun timer, e il
-  // silenzio e' la risposta giusta
-  if (!/^https?:$/.test(location.protocol || '')) return;
-  fetch('/api/class_timer', { cache: 'no-store' })
-    .then(r => (r.ok ? r.json() : null))
-    .then(j => { if (j && j.scadenza) setClassEndsAt(j.scadenza); })
-    .catch(() => {});
-  // risincronizza: il docente puo' avviare o prolungare il timer mentre questa
-  // pagina e' gia' aperta. Il conto e' locale (non ricalcolato dal server a
-  // ogni tick), quindi 60 s bastano: con 25 tablet in classe erano ~100
-  // richieste al minuto al server Python, ora ~25.
-  setInterval(() => {
-    if (document.hidden) return;
-    fetch('/api/class_timer', { cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : null))
-      .then(j => { if (j) setClassEndsAt(j.scadenza || 0); })
-      .catch(() => {});
-  }, 60000);
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
-      fetch('/api/class_timer', { cache: 'no-store' })
-        .then(r => (r.ok ? r.json() : null))
-        .then(j => { if (j) setClassEndsAt(j.scadenza || 0); })
-        .catch(() => {});
-    }
-  });
-}
-
 // ------------------------------------------------------------ tema
 const btnTheme = _safe('btnTheme') || el('div');
 function applyTheme(tt) {
   document.documentElement.dataset.theme = tt;
   try { localStorage.setItem('lesson-theme', tt); } catch (e) {}
+  const mc = document.querySelector('meta[name="theme-color"]');
+  if (mc) mc.setAttribute('content', tt === 'light' ? '#f7f1e2' : '#1a150d');
   if (btnTheme) { const _ic = btnTheme.querySelector('.ic'); if (_ic) _ic.textContent = tt === 'dark' ? '☀️' : '🌙'; }
 }
-let startTheme = 'dark';
-try { startTheme = localStorage.getItem('lesson-theme') || 'dark'; } catch (e) {}
+// scelta salvata > tema scritto nel template (da config) > sistema.
+// Prima il default era sempre 'dark': una lezione con tema chiaro da config
+// veniva scurita dal JS al primo caricamento (e salvata dark).
+let startTheme = document.documentElement.dataset.theme || 'dark';
+try { startTheme = localStorage.getItem('lesson-theme') || startTheme; } catch (e) {}
+if (startTheme !== 'light' && startTheme !== 'dark')
+  startTheme = (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
 applyTheme(startTheme);
 if (btnTheme) btnTheme.onclick = () =>
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
@@ -451,9 +459,7 @@ function shuffle(a) {
 // Ordine delle opzioni STABILE fra le visite alla stessa slide.
 // Prima shuffle() veniva rieseguito a ogni render(): lo studente rispondeva,
 // premeva Indietro e poi Avanti, e le opzioni erano in ordine diverso —
-// rispondeva alla posizione, non al contenuto. Il guard "la risposta giusta
-// non è sempre la prima" di shuffleOpts era vanificato proprio dal re-shuffle.
-// La cache è per (slide, blocco, tipo) e si invalida solo se i dati cambiano.
+// rispondeva alla posizione, non al contenuto.
 const ORDER_CACHE = new Map();
 const ORDER_CACHE_MAX = 400;   // tetto di memoria: oltre, si scarta la voce piu' vecchia
 function stableOrder(idx, bidx, kind, n, factory) {
@@ -520,6 +526,9 @@ function paintDots() {
   [...dots.children].forEach((d, i) => {
     d.className = i === cur ? 'on' : (results[i] ? 'done' : '');
     d.tabIndex = i === cur ? 0 : -1;
+    // stato corrente anche per i lettori di schermo (non solo colore)
+    if (i === cur) d.setAttribute('aria-current', 'step');
+    else d.removeAttribute('aria-current');
     if (review.has(i)) d.classList.add('rv');
   });
   // la riga dei pallini e' UNA sola e scorrevole (su una lezione da 35 slide
@@ -736,15 +745,17 @@ function paintMap() {
     _mapStations = [];
     if (MODNAV.length && slides.length >= 6) {
       MODNAV.forEach(m => {
-        const st = el('div', 'st');
+        const st = el('button', 'st');
+        st.type = 'button';
         st.appendChild(el('div', 'stico', (slides[m.i] && slides[m.i].icon) || '📘'));
-        st.appendChild(el('div', 'stlab', 'M' + m.n + ' · ' + m.label.slice(0, 22)));
+        st.appendChild(el('div', 'stlab', 'M' + m.n + ' · ' + m.label));
         st.onclick = () => go(m.i);
         st.title = m.label;
         map.appendChild(st);
         _mapStations.push({ el: st, i: m.i });
       });
-      const stEnd = el('div', 'st');
+      const stEnd = el('button', 'st');
+      stEnd.type = 'button';
       stEnd.appendChild(el('div', 'stico', '🏁'));
       stEnd.appendChild(el('div', 'stlab', 'Fine'));
       stEnd.onclick = () => go(LAST);
@@ -755,9 +766,16 @@ function paintMap() {
   }
   if (!_mapStations || !_mapStations.length) return;
   const finito = activeIdx.length > 0 && doneCount() === activeIdx.length;
+  // stazione "corrente": l'ultimo modulo gia' iniziato (non solo la sua
+  // prima slide: col confronto esatto l'evidenziazione spariva per tutto il
+  // resto del modulo — e con essa, su mobile, l'etichetta del modulo)
+  let nowK = -1;
+  for (let k = 0; k < _mapStations.length; k++) {
+    if (_mapStations[k].i <= cur) nowK = k;
+  }
   for (let k = 0; k < _mapStations.length; k++) {
     const s = _mapStations[k];
-    s.el.classList.toggle('now', cur === s.i);
+    s.el.classList.toggle('now', k === nowK);
     s.el.classList.toggle('reached', s.i === LAST ? (cur === LAST || finito) : (cur >= s.i));
   }
 }
@@ -852,17 +870,82 @@ function badgesSummary() {
 }
 function openBadges() {
   const ov = el('div', 'bdov');
+  ov.setAttribute('role', 'dialog');
+  ov.setAttribute('aria-modal', 'true');
+  ov.setAttribute('aria-label', 'I tuoi badge');
   const box = el('div', 'bdbox');
   const got = BADGES.filter(b => badges[b.id]).length;
   box.appendChild(el('h2', null, '🏅 I tuoi badge — ' + got + '/' + BADGES.length));
   box.appendChild(badgesGrid());
   const cl = el('button', 'primary', 'Chiudi');
-  cl.onclick = () => ov.remove();
-  ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
+  const prima = document.activeElement;
+  const chiudi = () => {
+    ov.remove();
+    document.removeEventListener('keydown', suTasti, true);
+    if (prima && prima.focus) prima.focus();
+  };
+  const suTasti = e => {
+    if (e.key === 'Escape') { e.stopPropagation(); chiudi(); }
+    else if (e.key === 'Tab') {
+      const f = [...box.querySelectorAll('button:not([hidden])')].filter(x => !x.disabled);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  };
+  cl.onclick = chiudi;
+  ov.onclick = e => { if (e.target === ov) chiudi(); };
+  document.addEventListener('keydown', suTasti, true);
   box.appendChild(cl);
   ov.appendChild(box);
   document.body.appendChild(ov);
+  cl.focus();
 }
+// Il bottone "Badge" del menu esisteva nel template ma non era collegato:
+// aperto solo dal "Tutti" del riepilogo finale. Ora il menu lo apre davvero.
+const _btnBadges = _btn('btnBadges');
+if (_btnBadges) _btnBadges.onclick = () => openBadges();
+// Esporta/importa progressione: dove il browser non conserva la memoria
+// locale (anteprime allegato, webview effimere), il file scaricato e' l'unico
+// modo permanente di non perdere le risposte tra una chiusura e l'altra.
+const _btnProgExp = _safe('btnProgExport');
+if (_btnProgExp) _btnProgExp.onclick = () => {
+  const p = progPayload();
+  if (!p) { chipMsg('Esporta non disponibile in questo percorso.'); return; }
+  downloadFile('progressione.json', JSON.stringify(p), 'application/json');
+  chipMsg('Progressione esportata: conserva il file per riprendere più tardi.');
+};
+const _btnProgImp = _safe('btnProgImport');
+const _progFile = _safe('progFile');
+if (_btnProgImp && _progFile) _btnProgImp.onclick = () => _progFile.click();
+if (_progFile) _progFile.onchange = () => {
+  const f = _progFile.files && _progFile.files[0];
+  _progFile.value = '';
+  if (!f) return;
+  const lettore = new FileReader();
+  lettore.onload = () => {
+    try {
+      const p = JSON.parse(String(lettore.result || ''));
+      if (!p || p.v !== 1 || p.fp !== _progFp()
+          || !Number.isInteger(p.slide) || p.slide < 0 || p.slide >= slides.length
+          || !Array.isArray(p.log) || !p.results || typeof p.results !== 'object'
+          || Array.isArray(p.results)) {
+        chipMsg('File di progressione non valido per questa lezione.');
+        return;
+      }
+      try {
+        localStorage.setItem(DATA_KEY + '-prog', JSON.stringify(p));
+      } catch (e2) {
+        chipMsg('Impossibile salvare la progressione: spazio di archiviazione non disponibile.');
+        return;
+      }
+      chipMsg('Progressione importata: ricarico la lezione…');
+      setTimeout(() => location.reload(), 450);
+    } catch (e) { chipMsg('Impossibile leggere il file di progressione.'); }
+  };
+  lettore.readAsText(f);
+};
 
 // ------------------------------------------------------------ sfida lampo
 function challengeWidget() {
@@ -1021,11 +1104,17 @@ function downloadFile(name, content, mime) {
   const u = URL.createObjectURL(b);
   const a = document.createElement('a');
   a.href = u; a.download = name;
+  // iOS Safari: senza target il blob viene aperto NELLA stessa scheda (la
+  // lezione sparisce e sembra un errore); in una scheda nuova il file si
+  // apre/scarica e la lezione resta dov'era.
+  a.target = '_blank'; a.rel = 'noopener';
   document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(u), 800);
+  setTimeout(() => { try { URL.revokeObjectURL(u); } catch (e) {} }, 4000);
 }
 function perSlideCsv(R) {
-  return R.per_slide.map(p2 => [R.studente, p2.slide + ' (' + p2.titolo + ')', 'punti',
+  // stesse celle sanificate dell'export risposte (csvCell): nome studente e
+  // titolo slide sono testo libero e finiscono nella stessa cartella CSV
+  return R.per_slide.map(p2 => [csvCell(R.studente), csvCell(p2.slide + ' (' + p2.titolo + ')'), csvCell('punti'),
     p2.totale ? Math.round(p2.punti / p2.totale * 100) : 0, p2.tempo_s || 0].join(';'));
 }
 function exportReport(kind) {
@@ -1044,11 +1133,20 @@ function exportReport(kind) {
       + escHtml(p2.titolo) + '</td><td>' + escHtml(p2.punti) + '/' + escHtml(p2.totale)
       + '</td></tr>').join('');
     const w = window.open('', '_blank');
-    w.document.write('<html><head><title>Report - ' + escHtml(R.studente) + '</title><style>'
-      + 'body{font-family:Segoe UI,sans-serif;padding:28px;color:#111}'
-      + 'h1{font-size:20px}table{border-collapse:collapse;width:100%;margin-top:12px}'
-      + 'td,th{border:1px solid #ccc;padding:7px 10px;font-size:13px;text-align:left}'
-      + 'th{background:#f3f3f3}</style></head><body>'
+    if (!w) { chipMsg('Il browser ha bloccato la finestra di stampa: consenti i popup per questa pagina.'); return; }
+    try {
+    w.document.write('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">'
+      + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+      + '<title>Report - ' + escHtml(R.studente) + '</title><style>'
+      + 'body{font-family:"Segoe UI",system-ui,sans-serif;padding:28px;color:#17233b}'
+      + 'h1{font-family:Georgia,serif;font-size:24px;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid #e5566f}'
+      + 'table{border-collapse:collapse;width:100%;margin-top:12px}'
+      + 'td,th{border:1px solid #d7d7de;padding:7px 10px;font-size:13px;text-align:left}'
+      + 'th{background:#faf1f3;color:#7d2233;border-bottom:2px solid #e5566f}'
+      + 'tbody tr:nth-child(even){background:#fbf8f9}'
+      + '.noprint button{background:#e5566f;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:none}'
+      + '@media print{.noprint{display:none}}'
+      + '</style></head><body>'
       + '<h1>Report lezione - ' + escHtml(R.lezione) + '</h1>'
       + '<p><b>Studente:</b> ' + escHtml(R.studente) + ' - <b>Data:</b> ' + escHtml(R.data)
       + ' - <b>Tempo:</b> ' + escHtml(R.tempo_min) + ' min</p>'
@@ -1056,8 +1154,10 @@ function exportReport(kind) {
       + ' - <b>Errori:</b> ' + escHtml(R.errori)
       + ' - <b>Precisione:</b> ' + escHtml(R.precisione) + '</p>'
       + '<table><tr><th>Slide</th><th>Titolo</th><th>Punti</th></tr>' + rows + '</table>'
+      + '<p class="noprint"><button onclick="window.print()">Stampa / Salva come PDF</button></p>'
       + '<script>setTimeout(() => window.print(), 350)<\/script></body></html>');
     w.document.close();
+    } catch (e) { chipMsg('Impossibile aprire la stampa in questo browser.'); }
   }
 }
 
@@ -1076,6 +1176,51 @@ function finishPanel() {
   _finishKey = key;
   _finishCache = buildFinishPanel();
   return _finishCache;
+}
+function studyPlan() {
+  const box = el('section', 'studyplan');
+  box.id = 'studyplan';
+  box.appendChild(el('div', 'callout', '🧭 Piano di studio'));
+  const steps = [];
+  const mancanti = activeIdx.filter(i => !attempted(i));
+  if (mancanti.length) {
+    steps.push({
+      testo: 'Completa le ' + mancanti.length + ' attività ancora da svolgere per sbloccare medaglia e stelle.',
+      label: '▶ Vai alla prima mancante',
+      run: () => go(mancanti[0])
+    });
+  }
+  if (review.size > 0) {
+    steps.push({
+      testo: 'Rivedi le ' + review.size + ' slide segnalate o sbagliate: il ripasso le riunisce in un percorso.',
+      label: '🎯 Ripassa ora',
+      run: () => goRipasso()
+    });
+  }
+  const nNote = Object.keys(NOTES).filter(k => NOTES[k] && NOTES[k].trim()).length;
+  if (nNote > 0) {
+    steps.push({
+      testo: 'Hai appunti su ' + nNote + ' slide: puoi scaricarli in Markdown.',
+      label: '⬇ Scarica appunti',
+      run: () => _scaricaAppunti()
+    });
+  }
+  if (!steps.length) {
+    steps.push({ testo: 'Percorso completo e nessuna slide da rivedere: rileggi gli appunti o prova la sfida lampo.', label: null });
+  }
+  const ol = el('ol', 'studyplan-list');
+  steps.forEach(st => {
+    const li = el('li');
+    li.appendChild(el('span', null, st.testo));
+    if (st.label) {
+      const b = el('button', null, st.label);
+      b.onclick = st.run;
+      li.appendChild(b);
+    }
+    ol.appendChild(li);
+  });
+  box.appendChild(ol);
+  return box;
 }
 function buildFinishPanel() {
   const wrap = el('div', 'fin');
@@ -1139,6 +1284,8 @@ function buildFinishPanel() {
       : (pct >= 90 ? 'Percorso completo e ottimo: padroni del tema! 🎉'
                    : 'Percorso completo: hai svolto tutte le attività. '
                      + 'Riascolta i moduli e riprova per un punteggio migliore.')));
+  // Piano di studio: prossimi passi concreti dai dati reali dello studente
+  wrap.appendChild(studyPlan());
   const acts = el('div', 'actrow');
   const again = el('button', 'primary', '🔄 Rigioca il percorso');
   if (again) again.onclick = () => { if (lessonMode === 'exam') return; results = {}; celebrated = false; const sc = _btn('score'); if (sc) sc.hidden = true; go(0); };
@@ -1154,36 +1301,6 @@ function buildFinishPanel() {
     const bPr = el('button', null, '🖨 Stampa'); bPr.onclick = () => exportReport('stampa');
     exp.appendChild(bCsv); exp.appendChild(bJs); exp.appendChild(bPr);
     wrap.appendChild(exp);
-  }
-  // Invia alla classifica di classe: FUORI dal ramo `done > 0` degli export.
-  // Era dentro, quindi con zero attivita' svolte spariva proprio il bottone
-  // che chiude il percorso: lo studente non aveva piu' modo di inviare.
-  if (window.LESSON_DIR) {
-    const crow = el('div', 'exprow sendrow');
-    const cbtn = el('button', 'sendbtn', '🏆 Invia alla classifica di classe');
-    cbtn.onclick = async () => {
-      const p = buildProgress();
-      if (!p.done) { alert('Prima svolgi almeno un\'attività.'); return; }
-      cbtn.disabled = true; cbtn.textContent = '⏳ Invio…';
-      try {
-        const r = await fetch('/api/classifica', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ lesson: window.LESSON_DIR, studente: p.studente,
-                                 punti: p.punti, totale: p.totale,
-                                 completata: p.completata,
-                                 copertura: p.copertura,
-                                 errori: p.errori,
-                                 tempo_min: Math.round(p.tempo_s / 6) / 10 }) });
-        const j = await r.json().catch(() => ({}));
-        cbtn.textContent = (r.ok && j.ok) ? '✓ Inviato in classifica!'
-          : '✗ ' + (j.error || 'Invio fallito (aperto da file? usa il server)');
-      } catch (e) {
-        cbtn.textContent = '✗ Invio fallito (nessun server)';
-      }
-      cbtn.disabled = false;
-    };
-    crow.appendChild(cbtn);
-    wrap.appendChild(crow);
   }
   if (review.size > 0) {
     const rip = el('button', null, '🎯 Ripassa le slide segnalate (' + review.size + ')');
@@ -1260,15 +1377,40 @@ function render(i) {
   const s = slides[i];
   const box = $('#slide');
   box.innerHTML = '';
+  // copertina: la prima slide e' la «copertina» della lezione (titolo grande,
+  // centrato — vedi #slide.cover nel CSS), come la prima pagina di un libro.
+  box.classList.toggle('cover', i === 0);
+  // sulle pagine attivita' lo sfondo aurora si attenua: il palco e' del quiz
+  document.body.classList.toggle('actstage', activeIdx.includes(i));
+  // numero fantasma in controluce (solo desktop, vedi .slidenum nel CSS):
+  // orienta senza rubare spazio al testo.
+  const num = el('div', 'slidenum');
+  num.setAttribute('aria-hidden', 'true');
+  num.textContent = String(i + 1).padStart(2, '0') + '/' + String(slides.length).padStart(2, '0');
+  box.appendChild(num);
+  // numero fantasma del modulo corrente, in controluce (vedi .modghost):
+  // MODNAV conosce la prima slide di ogni modulo, basta l'ultima gia' vista.
+  const _mn = MODNAV.filter(m => m.i <= i).pop();
+  if (_mn) {
+    const ghost = el('div', 'modghost', String(_mn.n).padStart(2, '0'));
+    ghost.setAttribute('aria-hidden', 'true');
+    box.appendChild(ghost);
+  }
   closeCmp();
   try { window.__attivo = null; } catch (e) {}
-  // riavvia l'animazione d'ingresso nella direzione di navigazione
-  box.style.animation = 'none';
-  void box.offsetWidth;
-  box.style.animation = '';
-  box.style.animationName = animDir === 'fwd' ? 'slideInF' : animDir === 'bwd' ? 'slideInB' : 'slideIn';
-  box.style.animationDuration = '.45s';
-  box.style.animationTimingFunction = 'cubic-bezier(.2, .7, .3, 1)';
+  // riavvia l'animazione d'ingresso nella direzione di navigazione.
+  // Con prefers-reduced-motion non c'e' nulla da animare: evitiamo il reflow
+  // forzato (void offsetWidth) a ogni cambio slide.
+  if (REDUCED_MOTION) {
+    box.style.animation = 'none';
+  } else {
+    box.style.animation = 'none';
+    void box.offsetWidth;
+    box.style.animation = '';
+    box.style.animationName = animDir === 'fwd' ? 'slideInF' : animDir === 'bwd' ? 'slideInB' : 'slideIn';
+    box.style.animationDuration = '.45s';
+    box.style.animationTimingFunction = 'cubic-bezier(.2, .7, .3, 1)';
+  }
   if (s.icon) box.appendChild(el('div', 'icon', s.icon));
   if (s.banner) box.appendChild(el('div', 'banner', s.banner));
   // bidx = indice del blocco nella slide: serve a dare a ogni attività un
@@ -1310,25 +1452,34 @@ function render(i) {
     if (!REDUCED_MOTION) b.style.animationDelay = (k * 75) + 'ms';
     box.appendChild(b);
   });
+  // i feedback delle attivita' (verdetti, messaggi) sono regioni live: senza
+  // aria-live chi usa lo screen reader non sente mai l'esito della risposta
+  box.querySelectorAll('.fb, .vffb, .seqmsg, .cmpmsg, .clmsg, .wbkmsg, .erra .msg, .match .msg')
+    .forEach(n => n.setAttribute('aria-live', 'polite'));
   if (MODNAV.some(m => m.i === i)) {
     const nav = modnavBar(i);
     if (!REDUCED_MOTION) nav.style.animation = 'rise .4s both';
     box.insertBefore(nav, box.firstChild);
   }
-  if (i === LAST) box.appendChild(finishPanel());
+  // La narrazione resta come testo da leggere sotto il contenuto della slide.
+  if (s.narration) {
+    const nar = el('div', 'narrazione');
+    nar.appendChild(el('span', 'narlab', 'Spiegazione'));
+    nar.appendChild(el('p', null, s.narration));
+    box.appendChild(nar);
+  }
+  // Un guasto nel pannello risultati non deve bloccare la navigazione:
+  // pulsanti e contatore si aggiornano DOPO questo punto, quindi una
+  // eccezione qui lascerebbe Avanti/Fine morti sulla penultima slide.
+  if (i === LAST) { try { box.appendChild(finishPanel()); } catch (e) {} }
   // annuncia SOLO il titolo della slide al lettore di schermo
   const ann = _safe('slideAnnounce');
   if (ann) ann.textContent = (s.title || ('Slide ' + (i + 1))) + ' — '
     + (i + 1) + ' di ' + slides.length;
-  // quando la slide completa un'attività interattiva, riparte la lettura:
-  // la voce accompagna anche il feedback (non solo la teoria)
-  if (window.__attivo && !RIPASSO.length) {
-    try { audio.currentTime = 0; tryPlay(); } catch (e) {}
-  }
   const bPrev = _btn('btnPrev'), bNext = _btn('btnNext');
   if (bPrev) bPrev.disabled = i === 0;
   if (bNext) {
-    bNext.textContent = i === LAST ? '🏁 Fine' : 'Avanti →';
+    bNext.textContent = i === LAST ? '🏁 Vedi risultati' : 'Avanti →';
     bNext.disabled = false;
   }
   if (lessonMode === 'exam' && examOrder.length && i !== LAST) {
@@ -1337,10 +1488,12 @@ function render(i) {
   }
   const prog = _btn('prog');
   if (prog) prog.textContent = (i + 1) + ' / ' + slides.length;
+  document.title = (i + 1) + '/' + slides.length + ' · ' + (s.title || data.titolo || 'Lezione');
   const pf = _btn('pfill');
   if (pf) pf.style.transform = 'scaleX(' + ((i + 1) / slides.length) + ')';
+  const pb = _btn('pbar');
+  if (pb) pb.setAttribute('aria-valuenow', String(Math.round((i + 1) / slides.length * 100)));
   paintDots();
-  loadAudio(i, true);
   savePos();
 }
 
@@ -1354,6 +1507,21 @@ function renderBlock(b, idx, bidx) {
     w.appendChild(el('blockquote', null, b.quote));
     if (b.attr) w.appendChild(el('div', 'attr', '— ' + b.attr));
     return w;
+  }
+  if (b.img) {
+    // foto del materiale caricata dal docente: solo data-URI (niente URL
+    // esterni traccianti in lezione), didascalia come testo, mai HTML
+    const src = (b.img && b.img.src) || '';
+    if (!/^data:image\//i.test(src)) return null;
+    const fig = el('figure', 'fig');
+    const im = document.createElement('img');
+    im.src = src;
+    im.alt = b.img.cap || '';
+    im.loading = 'lazy';
+    im.decoding = 'async';
+    fig.appendChild(im);
+    if (b.img.cap) fig.appendChild(el('figcaption', null, b.img.cap));
+    return fig;
   }
   if (b.list) {
     const ul = el('ul');
@@ -1422,48 +1590,65 @@ function blockQuiz(q, idx, bidx) {
   // coincide piu' con quello di `q.opts`, quindi va ricalcolato qui. Usare
   // quello di `q.opts` evidenzierebbe un'opzione non presente a schermo.
   const giIdx = shown.findIndex(o => o && o.ok);
+  const reveal = (btn) => {
+    const k = +btn.dataset.k;
+    const opt = shown[k];              // indice relativo a `shown`, non a q.opts
+    const good = !!opt.ok;
+    w.classList.add('revealed');
+    w.querySelectorAll('.opt').forEach(b2 => b2.classList.remove('correct', 'wrong'));
+    btn.classList.add(good ? 'correct' : 'wrong');
+    btn.querySelector('.letter').textContent = good ? '✓' : '✗';
+    if (!good) {
+      const g = [...w.querySelectorAll('.opt')].find(x => +x.dataset.k === giIdx);
+      if (g) { g.classList.add('correct'); g.querySelector('.letter').textContent = '✓'; }
+    }
+    fb.innerHTML = '';
+    fb.appendChild(answerFeedback(good, q.ok, q.ko, opt.fb || ''));
+    if (!good) {
+      // LA RISPOSTA GIUSTA CON LA SUA MOTIVAZIONE. Prima si mostrava solo
+      // il feedback dell'opzione sbagliata scelta: lo studente sapeva perché
+      // la sua era errata, ma non perché quella giusta è giusta — che è
+      // l'informazione che trasforma una risposta corretta in apprendimento.
+      const fbOk = el('div', 'fb ok giusto');
+      fbOk.appendChild(el('div', 'verdict', '✓ La risposta giusta: ' + shown[giIdx].t));
+      if (shown[giIdx].fb) fbOk.appendChild(el('div', 'item', shown[giIdx].fb));
+      fb.appendChild(fbOk);
+      // scaffolding progressivo: l'aiuto cresce con gli errori
+      fb.appendChild(scaffolding(1));
+      // il pulsante torna al MODULO di questo quiz, non alla slide
+      // precedente (dall'esame finale portava al glossario)
+      const ad = el('div', 'adapt', '💡 Vuoi rivedere il passaggio? Torna al modulo, rileggi e poi riprova.');
+      const back = el('button', 'abar', '← Rileggi il modulo');
+      const dest = (typeof q.modulo_slide === 'number' && q.modulo_slide >= 0)
+        ? q.modulo_slide : Math.max(0, idx - 1);
+      back.onclick = (e) => { e.stopPropagation(); go(dest); };
+      ad.appendChild(back);
+      w.appendChild(ad);
+    }
+    results[idx] = results[idx] || {};
+    results[idx].quiz = good;
+    results[idx].quizK = k;
+    paintDots();
+  };
   w.querySelectorAll('.opt').forEach(btn => {
     btn.onclick = () => {
       if (w.classList.contains('revealed')) return;
-      const k = +btn.dataset.k;
-      const opt = shown[k];              // indice relativo a `shown`, non a q.opts
-      const good = !!opt.ok;
-      w.classList.add('revealed');
-      w.querySelectorAll('.opt').forEach(b2 => b2.classList.remove('correct', 'wrong'));
-      btn.classList.add(good ? 'correct' : 'wrong');
-      btn.querySelector('.letter').textContent = good ? '✓' : '✗';
-      if (!good) {
-        const g = [...w.querySelectorAll('.opt')].find(x => +x.dataset.k === giIdx);
-        if (g) { g.classList.add('correct'); g.querySelector('.letter').textContent = '✓'; }
-      }
-      fb.innerHTML = '';
-      fb.appendChild(answerFeedback(good, q.ok, q.ko, opt.fb || ''));
-      if (!good) {
-        // LA RISPOSTA GIUSTA CON LA SUA MOTIVAZIONE. Prima si mostrava solo
-        // il feedback dell'opzione sbagliata scelta: lo studente sapeva perché
-        // la sua era errata, ma non perché quella giusta è giusta — che è
-        // l'informazione che trasforma una risposta corretta in apprendimento.
-        const fbOk = el('div', 'fb ok giusto');
-        fbOk.appendChild(el('div', 'verdict', '✓ La risposta giusta: ' + shown[giIdx].t));
-        if (shown[giIdx].fb) fbOk.appendChild(el('div', 'item', shown[giIdx].fb));
-        fb.appendChild(fbOk);
-        // scaffolding progressivo: l'aiuto cresce con gli errori
-        fb.appendChild(scaffolding(1));
-        // il pulsante torna al MODULO di questo quiz, non alla slide
-        // precedente (dall'esame finale portava al glossario)
-        const ad = el('div', 'adapt', '💡 Vuoi rivedere il passaggio? Torna al modulo, rileggi e poi riprova.');
-        const back = el('button', 'abar', '← Rileggi il modulo');
-        const dest = (typeof q.modulo_slide === 'number' && q.modulo_slide >= 0)
-          ? q.modulo_slide : Math.max(0, idx - 1);
-        back.onclick = (e) => { e.stopPropagation(); go(dest); };
-        ad.appendChild(back);
-        w.appendChild(ad);
-      }
-      results[idx] = results[idx] || {};
-      results[idx].quiz = good;
-      paintDots();
+      reveal(btn);
     };
   });
+  // Ripresa: se la risposta era gia' stata data, ridisegna lo stato finale.
+  // Senza, il quiz si ripresentava intatto e sembrava "non salvato" pur con
+  // punteggio e registro gia' ripristinati.
+  try {
+    const rq = results[idx];
+    if (rq && rq.quiz !== undefined) {
+      const btns = [...w.querySelectorAll('.opt')];
+      let cb = btns.find(x => +x.dataset.k === rq.quizK);
+      if (!cb && rq.quiz) cb = btns.find(x => +x.dataset.k === giIdx);
+      if (cb) reveal(cb);
+      else w.classList.add('revealed');
+    }
+  } catch (e) {}
   return w;
 }
 
@@ -1482,34 +1667,53 @@ function blockScenario(s, idx, bidx) {
     btn.appendChild(el('span', null, o.t));
     btn.dataset.ok = o.ok ? '1' : '';
     btn.dataset.fb = o.fb || '';
+    btn.dataset.k = k;
     m.appendChild(btn);
   });
   const fb = el('div', 'fb');
   m.appendChild(fb);
+  const reveal = (btn) => {
+    const good = btn.dataset.ok === '1';
+    m.classList.add('revealed');
+    m.querySelectorAll('.opt').forEach(b2 => b2.classList.remove('correct', 'wrong'));
+    btn.classList.add(good ? 'correct' : 'wrong');
+    btn.querySelector('.letter').textContent = good ? '✓' : '✗';
+    if (!good) {
+      const g = [...m.querySelectorAll('.opt')].find(x => x.dataset.ok === '1');
+      if (g) { g.classList.add('correct'); g.querySelector('.letter').textContent = '✓'; }
+    }
+    fb.innerHTML = '';
+    fb.appendChild(answerFeedback(good, 'Ottima scelta.', 'Non la migliore.', btn.dataset.fb || ''));
+    if (!good) {
+      const ad = el('div', 'adapt', '💡 Suggerimento: rileggi la situazione e la conclusione qui sotto prima di continuare.');
+      m.appendChild(ad);
+    }
+    if (s.conclusione) m.appendChild(el('div', 'expl', '💡 ' + s.conclusione));
+    results[idx] = results[idx] || {};
+    results[idx].scenario = good;
+    if (btn.dataset.k !== undefined) results[idx].scenK = +btn.dataset.k;
+    paintDots();
+  };
   m.querySelectorAll('.opt').forEach(btn => {
     btn.onclick = () => {
       if (m.classList.contains('revealed')) return;
-      const good = btn.dataset.ok === '1';
-      m.classList.add('revealed');
-      m.querySelectorAll('.opt').forEach(b2 => b2.classList.remove('correct', 'wrong'));
-      btn.classList.add(good ? 'correct' : 'wrong');
-      btn.querySelector('.letter').textContent = good ? '✓' : '✗';
-      if (!good) {
-        const g = [...m.querySelectorAll('.opt')].find(x => x.dataset.ok === '1');
-        if (g) { g.classList.add('correct'); g.querySelector('.letter').textContent = '✓'; }
-      }
-      fb.innerHTML = '';
-      fb.appendChild(answerFeedback(good, 'Ottima scelta.', 'Non la migliore.', btn.dataset.fb || ''));
-      if (!good) {
-        const ad = el('div', 'adapt', '💡 Suggerimento: rileggi la situazione e la conclusione qui sotto prima di continuare.');
-        m.appendChild(ad);
-      }
-      if (s.conclusione) m.appendChild(el('div', 'expl', '💡 ' + s.conclusione));
-      results[idx] = results[idx] || {};
-      results[idx].scenario = good;
-      paintDots();
+      reveal(btn);
     };
   });
+  // Ripresa: ridisegna la scelta gia' data (vedi blockQuiz).
+  try {
+    const rs = results[idx];
+    if (rs && rs.scenario !== undefined) {
+      const btns = [...m.querySelectorAll('.opt')];
+      let cb = btns.find(x => +x.dataset.k === rs.scenK);
+      if (!cb && rs.scenario) cb = btns.find(x => x.dataset.ok === '1');
+      if (cb) reveal(cb);
+      else {
+        m.classList.add('revealed');
+        if (s.conclusione) m.appendChild(el('div', 'expl', '💡 ' + s.conclusione));
+      }
+    }
+  } catch (e) {}
   return m;
 }
 
@@ -1544,6 +1748,28 @@ function blockVf(items, idx) {
     card.appendChild(row);
     w.appendChild(card);
   });
+  // Ripresa: ridisegna le carte gia' risposte (la scelta si ricava
+  // dall'esito salvato: giusta = pulsante della verita' dell'affermazione).
+  try {
+    const rv = results[idx] && results[idx].vf;
+    if (Array.isArray(rv)) {
+      w.querySelectorAll('.vfcard').forEach((card, n) => {
+        if (rv[n] === undefined) return;
+        const item = items[n];
+        const btns = [...card.querySelectorAll('.vfbtn')];
+        if (btns.length !== 2) return;
+        const correctBtn = !!item.ok ? btns[0] : btns[1];
+        const chosen = rv[n] ? correctBtn : (correctBtn === btns[0] ? btns[1] : btns[0]);
+        const other = chosen === btns[0] ? btns[1] : btns[0];
+        card.classList.add('answered');
+        chosen.classList.add(rv[n] ? 'ok' : 'ko');
+        chosen.dataset.ok = rv[n] ? '1' : '0';
+        if (!rv[n] && other) { other.classList.add('ok'); other.dataset.ok = '1'; }
+        card.appendChild(el('div', 'vffb ' + (rv[n] ? 'ok' : 'ko'),
+          (rv[n] ? '✓ Esatto. ' : '✗ Non proprio. ') + (item.fb || '')));
+      });
+    }
+  } catch (e) {}
   return w;
 }
 
@@ -1584,6 +1810,21 @@ function blockSeq(s, idx, bidx) {
   });
   m.appendChild(pool);
   m.appendChild(line);
+  // Ripresa: sequenza gia' completata senza errori -> ridisegnala collocata.
+  // (Con errori resta rifacibile, come quando si naviga via e si torna.)
+  try {
+    if (results[idx] && results[idx].seq === true) {
+      for (let p2 = 0; p2 < s.passi.length; p2++) {
+        const c = pool.querySelector('.seqchip[data-k="' + p2 + '"]');
+        if (!c) break;
+        c.classList.add('ok');
+        c.textContent = (p2 + 1) + '. ' + c.textContent;
+        line.appendChild(c);
+      }
+      placed = s.passi.length;
+      m.appendChild(el('div', 'seqmsg', 'Sequenza perfetta! ✓'));
+    }
+  } catch (e) {}
   return m;
 }
 
@@ -1632,9 +1873,20 @@ function blockCompila(items, idx) {
         cmpMenu.appendChild(b);
       });
       const r = blank.getBoundingClientRect();
-      cmpMenu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 250)) + 'px';
-      cmpMenu.style.top = Math.min(r.bottom + 6, window.innerHeight - 220) + 'px';
       cmpMenu.classList.add('open');
+      // Posiziona il menu DOPO averlo aperto (e quindi misurato): se sotto il
+      // campo non c'e' abbastanza spazio, si apre sopra; in ogni caso resta
+      // dentro il viewport, anche su iPhone con schermo basso.
+      const menuHeight = cmpMenu.offsetHeight, menuWidth = cmpMenu.offsetWidth;
+      const gap = 6, margin = 8;
+      const below = window.innerHeight - r.bottom - gap;
+      const above = r.top - gap;
+      let top = r.bottom + gap;
+      if (menuHeight > below && above > below) top = r.top - menuHeight - gap;
+      top = Math.max(margin, Math.min(top, window.innerHeight - menuHeight - margin));
+      const left = Math.max(margin, Math.min(r.left, window.innerWidth - menuWidth - margin));
+      cmpMenu.style.left = left + 'px';
+      cmpMenu.style.top = top + 'px';
     };
     fr.appendChild(blank);
     if (parts[1]) fr.appendChild(document.createTextNode(parts.slice(1).join('___')));
@@ -1642,6 +1894,26 @@ function blockCompila(items, idx) {
   });
   const msg = el('div', 'cmpmsg', 'Clicca ogni vuoto e scegli la parola giusta.');
   w.appendChild(msg);
+  // Ripresa: ridisegna i vuoti gia' compilati col loro esito.
+  try {
+    const cv = results[idx] && results[idx].compilaVal;
+    if (Array.isArray(cv)) {
+      [...w.querySelectorAll('.cmpblank')].forEach((blank, bi) => {
+        const v = cv[bi];
+        if (!v) return;
+        blank.classList.add('done');
+        if (v.ok) { blank.textContent = v.t; blank.classList.add('ok'); }
+        else {
+          blank.textContent = blank.dataset.risposta;
+          const fb = el('div', 'cmpfb',
+            'La parola giusta è “' + blank.dataset.risposta + '”. '
+            + 'Rileggi la frase con questa parola: che cosa cambia nel significato?');
+          w.insertBefore(fb, w.children[idxOfBlank(w, blank) + 1] || null);
+        }
+      });
+      paintCompila(w, idx);
+    }
+  } catch (e) {}
   return w;
 }
 
@@ -1652,6 +1924,10 @@ function paintCompila(w, idx) {
   const okList = answered.map(b2 => b2.classList.contains('ok'));
   results[idx] = results[idx] || {};
   results[idx].compila = okList;
+  // valori per-vuoto allineati a TUTTI i vuoti: servono alla ripresa per
+  // sapere quali erano gia' compilati (okList da solo non lo dice)
+  results[idx].compilaVal = all.map(b2 => b2.classList.contains('done')
+    ? { t: b2.textContent, ok: b2.classList.contains('ok') } : null);
   if (answered.length === all.length) {
     const allOk = okList.every(x => x);
     msg.textContent = allOk ? 'Frasi tutte complete! 🎉' : 'Hai completato: ripensa quelle in rosso.';
@@ -1741,6 +2017,9 @@ function blockWorkbook(items, idx) {
       const trovate = _chiaviTrovate(testo, chiavi);
       const good = trovate === chiavi.length;
       esiti[n] = good;
+      results[idx] = results[idx] || {};
+      results[idx].wbkTxt = results[idx].wbkTxt || {};
+      results[idx].wbkTxt[n] = testo;
       ta.classList.add('done', good ? 'ok' : 'ko');
       ta.readOnly = true;              // una risposta verificata non si ricontrolla
       bVerifica.disabled = true;
@@ -1759,6 +2038,35 @@ function blockWorkbook(items, idx) {
   });
   const msg = el('div', 'wbkmsg', 'Scrivi le risposte e verifica una alla volta.');
   w.appendChild(msg);
+  // Ripresa: ridisegna le risposte gia' verificate col loro testo, cosi'
+  // lo studente ritrova cio' che aveva scritto, non campi vuoti.
+  try {
+    const wt = results[idx] && results[idx].wbkTxt;
+    if (wt && typeof wt === 'object' && Object.keys(wt).length) {
+      const righe = w.querySelectorAll('.wbkitem');
+      const esiti2 = [];
+      items.forEach((it, n) => {
+        if (wt[n] === undefined) return;
+        const riga = righe[n];
+        if (!riga) return;
+        const ta = riga.querySelector('.wbkta');
+        const btn = riga.querySelector('.wbkbtn');
+        const testo = String(wt[n]);
+        const chiavi = it.k || [];
+        const trovate = _chiaviTrovate(testo, chiavi);
+        const good = trovate === chiavi.length;
+        esiti2[n] = good;
+        if (ta) { ta.value = testo; ta.classList.add('done', good ? 'ok' : 'ko'); ta.readOnly = true; }
+        if (btn) { btn.disabled = true; btn.textContent = good ? '✓ Corretta' : '✗ Da rivedere'; }
+        riga.appendChild(el('div', 'wbkfb ' + (good ? 'ok' : 'ko'),
+          (good ? '✔ Esatto. ' : '✘ ' + (chiavi.length - trovate) + ' concett'
+            + (chiavi.length - trovate === 1 ? 'o' : 'i') + ' mancante'
+            + (chiavi.length - trovate === 1 ? 'e' : 'i') + '. ')
+          + (it.sp || ('La risposta attesa conteneva: ' + (it.r || '')))));
+      });
+      paintWorkbook(w, idx, items.length, esiti2);
+    }
+  } catch (e) {}
   return w;
 }
 
@@ -1814,6 +2122,8 @@ function blockMatch(s, idx, bidx) {
         msg.style.color = 'var(--ok)';
         results[idx] = results[idx] || {};
         results[idx].match = solved === s.pairs.length;
+        results[idx].matchPairs = results[idx].matchPairs || {};
+        results[idx].matchPairs[a] = b;
         paintDots();
       } else {
         c.classList.add('err');
@@ -1826,6 +2136,25 @@ function blockMatch(s, idx, bidx) {
       sel.classList.remove('sel'); sel = null;
     };
   });
+  // Ripresa: ridisegna gli abbinamenti gia' trovati.
+  try {
+    const mp = results[idx] && results[idx].matchPairs;
+    if (mp && typeof mp === 'object') {
+      Object.keys(mp).forEach(ka => {
+        const kb = String(mp[ka]);
+        const ca = chips.find(x => x.dataset.side === 'L' && x.dataset.k === ka);
+        const cb = chips.find(x => x.dataset.side === 'R' && x.dataset.k === kb);
+        if (ca && cb) {
+          ca.classList.add('done'); cb.classList.add('done');
+          ca.disabled = cb.disabled = true; solved++;
+        }
+      });
+      if (solved) {
+        msg.textContent = solved === s.pairs.length ? 'Tutti gli abbinamenti sono corretti! 🎉' : 'Corretto ✓';
+        msg.style.color = 'var(--ok)';
+      }
+    }
+  } catch (e) {}
   return m;
 }
 
@@ -1846,6 +2175,9 @@ function blockFlashcards(f, idx) {
   const dotsW = el('div', 'fcdots');
   f.cards.forEach((c, k) => {
     const card = el('div', 'fcard');
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.setAttribute('aria-label', 'Flashcard ' + (k + 1) + ': ' + c.t + '. Premi per girare.');
     const inner = el('div', 'fcinner');
     const front = el('div', 'fcface fcfront');
     front.appendChild(el('span', 'fclabel', 'Termine ' + (k + 1) + '/' + f.cards.length));
@@ -1875,9 +2207,16 @@ function blockFlashcards(f, idx) {
         hint.textContent = 'clicca per girare';
       }, FLASH_VISIBLE_MS);
     };
+    card.onkeydown = e => {
+      if (e.target === card && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        card.click();
+      }
+    };
     cards.push(card);
     deck.appendChild(card);
     const d = el('span'); d.dataset.k = k; dotsW.appendChild(d);
+    d.onclick = () => { if (cards[k]) cards[k].click(); };
   });
   if (dotsW.children[0]) dotsW.children[0].classList.add('on');
   m.appendChild(deck);
@@ -1956,6 +2295,7 @@ function blockClassify(c, idx) {
   const doneMsg = () => {
     results[idx] = results[idx] || {};
     results[idx].classifica = solved;
+    results[idx].classPlaced = Object.assign({}, placed);
     if (Object.keys(placed).length >= total) {
       m.appendChild(el('div', 'clmsg', solved === total ? 'Classificazione perfetta! ✓' : 'Completata: ' + solved + ' su ' + total + ' al primo collocamento. ✓'));
       zones.querySelectorAll('.clzone').forEach(z => z.classList.add('done'));
@@ -1964,6 +2304,9 @@ function blockClassify(c, idx) {
   };
   const zoneEls = catNames.map((nome, ci) => {
     const z = el('div', 'clzone');
+    z.tabIndex = 0;
+    z.setAttribute('role', 'button');
+    z.setAttribute('aria-label', 'Categoria: ' + nome);
     z.appendChild(el('div', 'clzname', nome));
     const list = el('div', 'clzlist');
     z.appendChild(list);
@@ -1972,6 +2315,11 @@ function blockClassify(c, idx) {
       if (!p || placed[ii] !== undefined) return;
       placed[ii] = ci;
       if (+p.dataset.ok === ci) solved++;
+      else {
+        // segnala lo sbaglio (bordo + scossa): il colore da solo non basta
+        p.classList.add('shake');
+        setTimeout(() => p.classList.remove('shake'), 400);
+      }
       p.classList.remove('sel');
       p.classList.add('in');
       p.draggable = false;
@@ -1979,6 +2327,9 @@ function blockClassify(c, idx) {
       doneMsg();
     };
     z.onclick = () => { if (sel >= 0) { const p2 = document.querySelector('.clpill[data-i="' + sel + '"]'); sel = -1; if (p2) drop(+p2.dataset.i); } };
+    z.onkeydown = e => {
+      if (e.target === z && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); z.click(); }
+    };
     z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('over'); });
     z.addEventListener('dragleave', () => z.classList.remove('over'));
     z.addEventListener('drop', e => {
@@ -2014,6 +2365,25 @@ function blockClassify(c, idx) {
   m.appendChild(el('div', 'clhint', '💡 Clicca la pillola e poi la categoria (o trascinala sopra).'));
   m.appendChild(pool);
   m.appendChild(zones);
+  // Ripresa: ridisegna le pillole gia' collocate, col punteggio del salvage.
+  try {
+    const cp = results[idx] && results[idx].classPlaced;
+    if (cp && typeof cp === 'object' && Object.keys(cp).length) {
+      Object.keys(cp).forEach(ii => {
+        const ci = cp[ii];
+        const p = pool.querySelector('.clpill[data-i="' + ii + '"]');
+        const list = zoneEls[ci] && zoneEls[ci].querySelector('.clzlist');
+        if (!p || !list) return;
+        placed[ii] = ci;
+        if (+p.dataset.ok === ci) solved++;
+        p.classList.remove('sel');
+        p.classList.add('in');
+        p.draggable = false;
+        list.appendChild(p);
+      });
+      doneMsg();
+    }
+  } catch (e) {}
   return m;
 }
 
@@ -2122,6 +2492,7 @@ function blockErrore(s, idx, bidx) {
         }, 900);
         if (badPhrase && wrongPicks >= 1) {
           hintBox.textContent = '\ud83d\udca1 Suggerimento: la parte sbagliata \u00e8 \u201c'
+            + badPhrase + '\u201d.';
           hintBox.hidden = false;
         }
       }
@@ -2134,145 +2505,21 @@ function blockErrore(s, idx, bidx) {
   m.appendChild(fix);
   m.appendChild(hintBox);
   m.appendChild(expl);
+  // Ripresa: errore gia' trovato e corretto -> ridisegna lo stato finale.
+  try {
+    if (results[idx] && results[idx].errore === true) {
+      br.classList.add('lock');
+      nums.forEach(n2 => { n2.classList.remove('cur'); n2.classList.add('done'); });
+      br.querySelectorAll('.w').forEach(x => { if (isBadWord(x.textContent)) x.classList.add('hit'); });
+      fix.classList.remove('show');
+      hint.textContent = '✅ Errore trovato e corretto!';
+      hint.style.color = 'var(--ok)';
+      expl.textContent = '✏️ ' + (s.spiegazione || '');
+    }
+  } catch (e) {}
   return m;
 }
 
-// ---------------------------------------------------------------- audio
-const audio = new Audio();
-audio.preload = 'auto';
-// Alla fine dell'audio NON si passa da soli alla slide successiva: l'avanti e'
-// sempre una scelta dello studente (pulsante "Avanti" o freccia destra), anche
-// sulle slide di solo contenuto. Nessun ascolto su 'ended': senza questo
-// aggancio la traccia si ferma dove finisce e ▶ la riavvia.
-// velocità: applicata qui, ora che `audio` esiste
-applyRate();
-if (_safe('btnSpeed')) _safe('btnSpeed').onclick = () => {
-  rateIdx = (rateIdx + 1) % RATE_VALORI.length;
-  applyRate();
-};
-// il glossario e' stato eliminato: la lezione non lo genera piu' e il
-// bottone nel menu sarebbe rimasto un salto a una slide inesistente.
-const preAudio = new Audio();   // usato SOLO per scaldare la cache del browser
-preAudio.preload = 'auto';
-let preloadedUrl = null;
-let dur = 0, wordTimings = [], chunks = [], raf = null;
-let audioUnlocked = false;
-let pendingAutoplay = false;
-function showAudioUnlock() { const u = _btn('audioUnlock'); if (u) u.hidden = false; }
-function hideAudioUnlock() { const u = _btn('audioUnlock'); if (u) u.hidden = true; }
-if (IS_LOCAL_FILE) showAudioUnlock();
-function tryPlay() {
-  if (!audio.src || audioMuted) return Promise.resolve();
-  return audio.play().then(() => { audioUnlocked = true; hideAudioUnlock(); pendingAutoplay = false; }).catch(err => {
-    const blocked = err && (err.name === 'NotAllowedError' || /not allowed|gesture|interaction/i.test(err.message || ''));
-    if (blocked) { pendingAutoplay = true; showAudioUnlock(); }
-    else { const aerr = _btn('audioErr'); if (aerr && audio.src) aerr.hidden = false; }
-  });
-}
-document.addEventListener('click', () => { if (pendingAutoplay && !audioUnlocked) tryPlay(); }, { capture: true });
-try { const _au = _btn('audioUnlockBtn'); if (_au) _au.onclick = () => tryPlay(); } catch (e) {}
-
-function loadAudio(i, autoplay) {
-  const s = slides[i];
-  // preload della traccia successiva: il server glielo permette (ri-validazione
-  // 304), così quando si clicca Avanti il browser riusa il file scaricato e il
-  // passaggio tra slide è senza attese.
-  const nxt = slides[i + 1];
-  if (nxt && nxt.audio && nxt.audio !== preloadedUrl) {
-    try { preAudio.src = nxt.audio; } catch (e) {}
-    preloadedUrl = nxt.audio;
-  }
-  audio.pause();
-  audio.src = s.audio || '';
-  // la velocità scelta va riapplicata a ogni slide: impostarla solo all'avvio
-  // non bastava, `loadAudio` risetta l'elemento audio a ogni cambio slide
-  audio.playbackRate = RATE_VALORI[rateIdx];
-  audio.muted = audioMuted;
-  dur = s.duration || 0;
-  wordTimings = s.words || [];
-  chunks = buildChunks(wordTimings);
-  const fill = _btn('fill'); if (fill) fill.style.width = '0%';
-  const tt = _btn('tt'); if (tt) tt.textContent = fmt(0) + ' / ' + fmt(dur);
-  const cap = _btn('cap'); if (cap) { cap.textContent = ''; cap.title = ''; }
-  const bp = _btn('btnPlay'); if (bp) bp.textContent = '▶';
-  const aerr = _btn('audioErr'); if (aerr) aerr.hidden = true;
-  if (s.audio) {
-    audio.load();
-    if (autoplay) {
-      // autoplay può essere bloccato dal browser fino alla prima interazione:
-      // mostriamo il banner "Attiva audio" invece di fallire in silenzio
-      if (audioUnlocked) { tryPlay(); }
-      else { tryPlay(); }
-    }
-  } else {
-    const aerr = _btn('audioErr');
-    if (aerr) aerr.hidden = false;    // l'audio non è mai assente, ma non è mai detto
-  }
-}
-
-// raggruppa le parole in frasi naturali (pausa lunga tra parole = confine)
-function buildChunks(wt) {
-  const out = [];
-  let curChunk = null;
-  wt.forEach((w2, i) => {
-    if (!curChunk) {
-      curChunk = { a: w2[0], b: w2[1], t: [w2[2]], wc: 1 };
-    } else if (w2[0] - curChunk.b > 0.45 || curChunk.wc >= 6) {
-      out.push(curChunk);
-      curChunk = { a: w2[0], b: w2[1], t: [w2[2]], wc: 1 };
-    } else {
-      curChunk.b = w2[1];
-      curChunk.t.push(w2[2]);
-      curChunk.wc++;
-    }
-  });
-  if (curChunk) out.push(curChunk);
-  return out;
-}
-
-function fmt(x) {
-  x = Math.max(0, x | 0);
-  return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0');
-}
-
-function setPlayIcon() {
-  const p = !!audio.src && !audio.paused && !audio.ended && audio.readyState > 0;
-  const bp = _btn('btnPlay');
-  if (bp) bp.textContent = p ? '⏸' : '▶';
-}
-const _btnPlay = _safe('btnPlay');
-if (_btnPlay) _btnPlay.onclick = () => {
-  if (!audio.src) return;
-  if (audioMuted) { applyMute(false); return; }
-  if (audio.paused) { tryPlay(); } else { audio.pause(); }
-};
-const _btnRestart = _safe('btnRestart');
-if (_btnRestart) _btnRestart.onclick = () => {
-  if (!audio.src) return;
-  if (audioMuted) applyMute(false);
-  audio.currentTime = 0;
-  tryPlay();
-};
-// ------------------------------------------------------------ audio globale ON/OFF
-// Un solo interruttore nell'header: vale per tutta la lezione (persistito).
-let audioMuted = false;
-try { audioMuted = localStorage.getItem(DATA_KEY + '-muted') === '1'; } catch (e) {}
-function applyMute(m) {
-  audioMuted = !!m;
-  try { localStorage.setItem(DATA_KEY + '-muted', audioMuted ? '1' : '0'); } catch (e) {}
-  const b = _btn('btnMute');
-  if (b) {
-    b.setAttribute('aria-pressed', audioMuted ? 'true' : 'false');
-    b.title = audioMuted ? 'Audio disattivato: riattiva la voce' : 'Disattiva la voce per tutta la lezione';
-    const ic = b.querySelector('.hbtnico');
-    if (ic) ic.textContent = audioMuted ? '🔇' : '🔊';
-  }
-  if (audioMuted) { try { audio.pause(); } catch (e) {} hideAudioUnlock(); }
-  else if (audio.src && audio.paused) { tryPlay(); }
-}
-const _btnMute = _safe('btnMute');
-if (_btnMute) _btnMute.onclick = () => applyMute(!audioMuted);
-applyMute(audioMuted);
 const _btnModeExam = _safe('btnModeExam');
 if (_btnModeExam) _btnModeExam.onclick = () => {
   if (lessonMode === 'exam') setLessonMode('student');
@@ -2282,59 +2529,14 @@ try {
   const savedMode = localStorage.getItem(DATA_KEY + '-mode');
   if (savedMode === 'exam') setLessonMode('student');
   else setLessonMode('student');
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  // Il service worker esiste solo nella cartella della lezione. In un file
+  // singolo (LESSON_DIR vuoto) non c'è: registrarlo produrrebbe un 404.
+  if (window.LESSON_DIR && 'serviceWorker' in navigator
+      && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 } catch (e) { setLessonMode('student'); }
 
-// Ultimo valore scritto: evita 3 scritture DOM a ogni frame (180/s). La
-// didascalia sta dentro #audioBar, che ha un backdrop-filter: scriverla a
-// 60 Hz forzava il re-blur del fondo anche a slide ferma.
-// I riferimenti DOM sono messi in cache e i sottotitoli si cercano con un
-// indice che avanza: `chunks.find` era O(n) a 60 Hz su una lezione lunga.
-let _lastPct = -1, _lastSec = -1, _lastCap = null;
-let _elFill = null, _elTT = null, _elCap = null, _capIdx = 0;
-function cacheAudioEls() {
-  _elFill = _btn('fill'); _elTT = _btn('tt'); _elCap = _btn('cap');
-  _capIdx = 0;
-}
-function tick() {
-  const t = audio.currentTime || 0;
-  const p = dur ? Math.min(100, t / dur * 100) : 0;
-  const sec = Math.floor(t);
-  if (p !== _lastPct) {
-    if (_elFill) _elFill.style.transform = 'scaleX(' + (p / 100) + ')';
-    _lastPct = p;
-  }
-  if (sec !== _lastSec) {
-    if (_elTT) _elTT.textContent = fmt(t) + ' / ' + fmt(dur);
-    _lastSec = sec;
-  }
-  // indice monotono sui sottotitoli: si sposta in avanti e riparte dal basso
-  if (_capIdx >= chunks.length || t < chunks[_capIdx].a) _capIdx = 0;
-  while (_capIdx < chunks.length - 1 && t >= chunks[_capIdx].b) _capIdx++;
-  const c = chunks[_capIdx];
-  const capTxt = (c && t >= c.a && t < c.b) ? c.t.join(' ') : '';
-  if (capTxt !== _lastCap) {
-    // il sottotitolo vive in UNA riga sola (con i puntini di sospensione se
-    // la frase e' lunga): il testo intero resta nel tooltip
-    if (_elCap) { _elCap.textContent = capTxt; _elCap.title = capTxt; }
-    _lastCap = capTxt;
-  }
-  raf = requestAnimationFrame(tick);
-}
-audio.onplay = () => {
-  setPlayIcon();
-  _lastPct = -1; _lastSec = -1; _lastCap = null;
-  cacheAudioEls();
-  raf = requestAnimationFrame(tick);
-};
-audio.onpause = () => { setPlayIcon(); cancelAnimationFrame(raf); };
-audio.onerror = () => {
-  const aerr = _btn('audioErr');
-  if (aerr && audio.src) aerr.hidden = false;
-  setPlayIcon();
-};
 function markReview(i, silenzioso) {
   if (review.has(i)) return;
   review.add(i); saveReview();
@@ -2355,15 +2557,8 @@ function unmarkReview(i) {
   const d = _btn('dots') && _btn('dots').children[i];
   if (d) d.classList.remove('rv');
 }
-audio.onended = () => {
-  setPlayIcon();
-};
-const _seek = _safe('seek');
-if (_seek) _seek.onclick = e => {
-  if (!dur) return;
-  const r = e.currentTarget.getBoundingClientRect();
-  audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * dur;
-};
+// La classifica di classe e il timer sincronizzato sono stati rimossi:
+// il player non fa piu' alcuna chiamata al server.
 
 // ------------------------------------------------ accessibility
 const accMenu = _safe('accMenu');
@@ -2377,19 +2572,27 @@ function applyFs(n) {
   if (btnZoom) btnZoom.textContent = ['A', 'A+', 'A++', 'A+++'][n] || 'A';
 }
 let zoomLock = false;
-if (btnZoom) btnZoom.onclick = () => {
+// Un solo punto per il ciclo di ingrandimento: lo usano il bottone A del menu
+// Attività e la scorciatoia Z (prima il titolo del bottone citava F, che apre
+// invece la ricerca).
+function cycleZoom() {
   if (zoomLock) return;
   zoomLock = true;
   applyFs((fsLvl + 1) % 4);
+  chipMsg('Testo: ' + ['normale', 'grande', 'più grande', 'massimo'][fsLvl]);
   setTimeout(() => { zoomLock = false; }, 250);
-};
+}
+if (btnZoom) btnZoom.onclick = cycleZoom;
 applyFs(fsLvl);
 function applyContrast(on) {
   if (on) document.documentElement.dataset.contrast = '1';
   else delete document.documentElement.dataset.contrast;
   try { localStorage.setItem('lesson-contrast', on ? '1' : '0'); } catch (e) {}
 }
-function toggleContrast() { applyContrast(document.documentElement.dataset.contrast !== '1'); }
+function toggleContrast() {
+  applyContrast(document.documentElement.dataset.contrast !== '1');
+  paintContrastBtn();
+}
 (function restoreContrast() {
   let c = '0';
   try { c = localStorage.getItem('lesson-contrast') || '0'; } catch (e) {}
@@ -2398,7 +2601,7 @@ function toggleContrast() { applyContrast(document.documentElement.dataset.contr
 // L'Accessibilita' e' stata spostata dal menu header (☰) a un menu
 // ATTIVITA' dedicato: nel menu header finiva in fondo alla lista, sotto
 // Stampa/Tema, e sul telefono non si vedeva. `accMenu` resta il
-// contenitore dei tre strumenti (testo, contrasto, velocita' audio).
+// contenitore degli strumenti (testo, contrasto).
 (function actMenu() {
   const b = _btn('btnAtt'), drop = _btn('actdrop');
   if (!b || !drop) return;
@@ -2421,44 +2624,330 @@ function toggleContrast() { applyContrast(document.documentElement.dataset.contr
 // L'alto contrasto era raggiungibile SOLO con Ctrl+Alt+T (una scorciatoia
 // che né studenti né docenti conoscono). Ora c'è un bottone che dice cosa fa.
 const btnContrast = _safe('btnContrast');
+// Un solo punto ridipinge l'icona/titolo del bottone contrasto. Prima `paintC`
+// girava solo all'avvio (il gancio `_apply` non esisteva da nessuna parte) e
+// dopo il clic o Ctrl+Alt+T l'icona restava ◐ col titolo "non attivo".
+function paintContrastBtn() {
+  const b = btnContrast || _safe('btnContrast');
+  if (!b) return;
+  const on = document.documentElement.dataset.contrast === '1';
+  b.textContent = on ? '◑' : '◐';
+  b.classList.toggle('on', on);
+  b.title = on ? 'Alto contrasto ATTIVO (clic per disattivare)' : 'Alto contrasto (Ctrl+Alt+T)';
+}
 if (btnContrast) {
-  btnContrast.onclick = () => {
-    applyContrast(document.documentElement.dataset.contrast !== '1');
-  };
-  const paintC = () => {
-    const on = document.documentElement.dataset.contrast === '1';
-    btnContrast.textContent = on ? '◑' : '◐';
-    btnContrast.classList.toggle('on', on);
-    btnContrast.title = on ? 'Alto contrasto ATTIVO (clic per disattivare)' : 'Alto contrasto (Ctrl+Alt+T)';
-  };
-  paintC();
-  if (btnContrast._apply) btnContrast._apply(paintC);
+  btnContrast.onclick = () => toggleContrast();
+  paintContrastBtn();
 }
 // se il sistema chiede più contrasto, applicalo senza chiedere
 try {
   if (window.matchMedia && window.matchMedia('(prefers-contrast: more)').matches
       && !localStorage.getItem('lesson-contrast')) {
     applyContrast(true);
+    paintContrastBtn();
   }
 } catch (e) {}
 
-// velocità audio, play continuo e glossario vengono applicati piu' in basso,
-// subito dopo la creazione di `audio`: vedi la sezione "audio".
+// contrasto e glossario vengono applicati piu' in basso.
 // menu header (Stampa / Tema / Badge: l'Accessibilita' ora sta nel menu
 // ATTIVITA', quindi qui basta chiudere il menu dopo ogni comando)
 (function headerMenu() {
   const btn = _btn('btnMenu'), drop = _btn('hdrop');
   if (!btn || !drop) return;
-  btn.onclick = e => { e.stopPropagation(); drop.hidden = !drop.hidden; };
+  const apri = on => {
+    drop.hidden = !on;
+    btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+  };
+  btn.setAttribute('aria-expanded', drop.hidden ? 'false' : 'true');
+  btn.onclick = e => { e.stopPropagation(); apri(drop.hidden); };
   document.addEventListener('click', e => {
-    if (!drop.hidden && !drop.contains(e.target) && e.target !== btn) drop.hidden = true;
+    if (!drop.hidden && !drop.contains(e.target) && e.target !== btn) apri(false);
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !drop.hidden) drop.hidden = true;
+    if (e.key === 'Escape' && !drop.hidden) apri(false);
   });
   drop.querySelectorAll('button').forEach(b => {
-    b.addEventListener('click', () => { drop.hidden = true; });
+    b.addEventListener('click', () => apri(false));
   });
+})();
+
+// Torna alla pagina iniziale (hub delle lezioni o pannello) quando la lezione
+// è servita via HTTP dentro una sottocartella. Nel file singolo e nello ZIP
+// (index.html nella radice) il pulsante resta nascosto.
+(function homeLink() {
+  const b = _btn('btnHome');
+  if (!b) return;
+  if (!/^https?:$/.test(location.protocol)) return;
+  if (location.pathname.split('/').filter(Boolean).length < 2) return;
+  b.hidden = false;
+  b.onclick = () => { location.href = '/'; };
+})();
+
+// Ripiego con textarea quando navigator.clipboard non c'e' o è negato.
+function _copyFallback(text, onOk) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    onOk(!!ok);
+  } catch (e) { onOk(false); }
+}
+
+// Copia il link della lezione (solo se servita via HTTP): utile per condividerla
+// con gli studenti. Ripiego con textarea se gli appunti non sono disponibili.
+(function copyLink() {
+  const b = _btn('btnCopyLink');
+  if (!b) return;
+  if (!/^https?:$/.test(location.protocol)) return;
+  b.hidden = false;
+  b.onclick = () => {
+    // il link porta esattamente alla slide che si sta mostrando
+    const link = location.href.split('#')[0] + '#slide=' + (cur + 1);
+    const fatto = () => {
+      // da localhost il link copiato funziona solo su questo PC: avvisa chi
+      // vuole condividerlo con gli studenti
+      const host = location.hostname;
+      if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') {
+        chipMsg('Link copiato: vale solo su questo PC. Per la classe usa l’indirizzo di rete del pannello.');
+      } else chipMsg('Link copiato negli appunti.');
+    };
+    const fallback = () => _copyFallback(link, ok => {
+      if (ok) fatto();
+      else chipMsg('Copia non riuscita: seleziona il link dalla barra del browser.');
+    });
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).then(fatto).catch(fallback);
+    } else fallback();
+  };
+})();
+
+// Copia il testo visibile della slide corrente: appunti, email, dispense.
+// Funziona anche dal file singolo (fallback textarea), non solo via HTTP.
+(function copySlideText() {
+  const b = _btn('btnCopySlide');
+  if (!b) return;
+  b.onclick = () => {
+    const sl = _btn('slide');
+    if (!sl) return;
+    const text = (sl.innerText || '').trim();
+    if (!text) { chipMsg('Nessun testo da copiare in questa slide.'); return; }
+    const fatto = ok => chipMsg(ok
+      ? 'Testo della slide copiato negli appunti.'
+      : 'Copia non riuscita: seleziona il testo manualmente.');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => fatto(true)).catch(() => _copyFallback(text, fatto));
+    } else _copyFallback(text, fatto);
+  };
+})();
+
+// Esporta tutti gli appunti in Markdown (slide in ordine, solo quelle con
+// testo): comodo per stampare o riprendere gli appunti su un altro dispositivo.
+function _appuntiMarkdown() {
+  const righe = ['# Appunti — ' + (data.titolo || 'Lezione'), ''];
+  for (let i = 0; i < slides.length; i++) {
+    const n = NOTES[i];
+    if (!n || !n.trim()) continue;
+    righe.push('## ' + (i + 1) + '. ' + (slides[i].title || 'Slide'), '', n.trim(), '');
+  }
+  return righe.join('\n').trim() + '\n';
+}
+function _scaricaAppunti() {
+  const md = _appuntiMarkdown();
+  if (!/^## /m.test(md)) { chipMsg('Nessun appunto da esportare.'); return; }
+  const slug = String(data.titolo || 'lezione').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  downloadFile('appunti-' + (slug || 'lezione') + '.md', md, 'text/markdown;charset=utf-8');
+  chipMsg('Appunti scaricati in formato Markdown.');
+}
+
+// Appunti personali per slide: pannello sotto la slide, salvato sul
+// dispositivo a ogni modifica e incluso nell'export della progressione.
+function _sincronizzaNota() {
+  const box = _safe('slideNote'), ta = _safe('slideNoteText'), num = _safe('slideNoteNum');
+  if (num) num.textContent = (cur + 1) + ' / ' + slides.length;
+  if (!box || !ta || box.hidden) return;
+  const v = NOTES[cur] || '';
+  if (ta.value !== v) ta.value = v;
+}
+(function slideNotes() {
+  const b = _safe('btnNote');
+  if (!b) return;
+  let box = null, ta = null, hintT = null, saveT = null;
+  b.setAttribute('aria-pressed', 'false');
+  function salvaLocal() {
+    try { localStorage.setItem(DATA_KEY + '-notes', JSON.stringify(NOTES)); } catch (e) {}
+  }
+  function costruisci() {
+    if (box) return;
+    box = document.createElement('section');
+    box.id = 'slideNote'; box.className = 'slide-note'; box.hidden = true;
+    box.setAttribute('aria-label', 'Appunti personali sulla slide');
+    const lab = document.createElement('label');
+    lab.setAttribute('for', 'slideNoteText');
+    lab.appendChild(document.createTextNode('Appunti personali · slide '));
+    const num = document.createElement('span'); num.id = 'slideNoteNum';
+    lab.appendChild(num);
+    ta = document.createElement('textarea');
+    ta.id = 'slideNoteText'; ta.maxLength = 4000;
+    ta.placeholder = 'Scrivi qui i tuoi appunti su questa slide: restano solo sul tuo dispositivo.';
+    ta.addEventListener('input', () => {
+      const v = ta.value.slice(0, 4000);
+      if (v.trim()) NOTES[cur] = v; else delete NOTES[cur];
+      salvaLocal();
+      // salvaLocal conserva subito gli appunti; la progressione intera (log,
+      // risultati, note) si riscrive a fine battitura per non serializzarla
+      // a ogni tasto premuto.
+      clearTimeout(saveT);
+      saveT = setTimeout(saveProg, 350);
+      if (hintT) {
+        hintT.textContent = 'Salvato';
+        clearTimeout(hintT._t);
+        hintT._t = setTimeout(() => { hintT.textContent = 'Salvati automaticamente sul dispositivo'; }, 1200);
+      }
+    });
+    const bar = document.createElement('div'); bar.className = 'slide-note-bar';
+    const hint = document.createElement('span'); hint.className = 'hint';
+    hint.textContent = 'Salvati automaticamente sul dispositivo'; hintT = hint;
+    const scarica = document.createElement('button');
+    scarica.type = 'button'; scarica.className = 'btn'; scarica.id = 'slideNoteExport';
+    scarica.textContent = 'Scarica appunti';
+    scarica.title = 'Scarica tutti i tuoi appunti in un file Markdown';
+    scarica.onclick = _scaricaAppunti;
+    const chiudi = document.createElement('button');
+    chiudi.type = 'button'; chiudi.className = 'btn'; chiudi.id = 'slideNoteClose';
+    chiudi.textContent = 'Chiudi';
+    chiudi.onclick = () => { box.hidden = true; b.setAttribute('aria-pressed', 'false'); };
+    bar.appendChild(hint); bar.appendChild(scarica); bar.appendChild(chiudi);
+    box.appendChild(lab); box.appendChild(ta); box.appendChild(bar);
+    const slide = _safe('slide');
+    if (slide && slide.parentNode) slide.parentNode.insertBefore(box, slide.nextSibling);
+    else document.body.appendChild(box);
+  }
+  b.onclick = () => {
+    costruisci();
+    const apri = box.hidden;
+    box.hidden = !apri;
+    b.setAttribute('aria-pressed', apri ? 'true' : 'false');
+    if (apri) { _sincronizzaNota(); try { ta.focus(); } catch (e) {} }
+  };
+})();
+
+// Lettura ad alta voce con la sintesi vocale del browser (nessuna rete, nessun
+// servizio esterno): utile per BES/DSA e per ripassare ascoltando. La voce
+// italiana viene scelta se disponibile; la lettura si ferma cambiando slide.
+(function speakSlide() {
+  const b = _safe('btnSpeak');
+  const bAll = _safe('btnListen');
+  if (!b) return;
+  const synth = window.speechSynthesis;
+  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') { b.hidden = true; return; }
+  if (bAll) bAll.hidden = false;
+  // Velocità di lettura: select nel menu, scelta ricordata sul dispositivo e
+  // applicata alle letture successive (per "Ascolta lezione" vale anche da una
+  // slide all'altra: ogni slide riparte con leggi()).
+  const selRate = _safe('speakRate'), wrapRate = _safe('speakRateWrap');
+  const RATE_KEY = 'lesson-speak-rate';
+  let speakRate = 1;
+  try {
+    const r0 = parseFloat(localStorage.getItem(RATE_KEY) || '1');
+    if (r0 >= 0.5 && r0 <= 2) speakRate = r0;
+  } catch (e) {}
+  if (wrapRate) wrapRate.hidden = false;
+  if (selRate) {
+    if (Array.prototype.some.call(selRate.options, o => o.value === String(speakRate))) {
+      selRate.value = String(speakRate);
+    }
+    selRate.addEventListener('change', () => {
+      const r = parseFloat(selRate.value || '1');
+      speakRate = (r >= 0.5 && r <= 2) ? r : 1;
+      try { localStorage.setItem(RATE_KEY, String(speakRate)); } catch (e) {}
+      chipMsg('Velocità di lettura: ' + speakRate + '×');
+    });
+  }
+  const NOMI = { btnSpeak: 'Ascolta slide', btnListen: 'Ascolta lezione' };
+  let speaking = false, active = null, seq = 0;
+  const ui = (b, on) => {
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const lbl = b.querySelector('span:last-child');
+    if (lbl) lbl.textContent = on ? 'Ferma lettura' : (NOMI[b.id] || 'Ascolta slide');
+  };
+  const stop = () => {
+    seq++;
+    try { synth.cancel(); } catch (e) {}
+    if (speaking) {
+      speaking = false;
+      if (active) ui(active, false);
+      active = null;
+    }
+  };
+  SPEAK_STOP = stop;
+  function testoSlide() {
+    const sl = _safe('slide');
+    return sl ? (sl.innerText || '').replace(/\s+/g, ' ').trim() : '';
+  }
+  function testoAvanti() {
+    let text = testoSlide();
+    // salta le slide senza testo (es. attività vuote) senza interrompere l'ascolto
+    while (!text && cur < LAST) {
+      const fermaPrima = SPEAK_STOP;
+      SPEAK_STOP = null;
+      try { go(cur + 1); } finally { SPEAK_STOP = fermaPrima; }
+      text = testoSlide();
+    }
+    return text;
+  }
+  function leggi(btn, continua) {
+    if (speaking) { stop(); chipMsg('Lettura interrotta.'); return; }
+    const text = testoAvanti();
+    if (!text) { chipMsg('Nessun testo da leggere in questa slide.'); return; }
+    try {
+      synth.cancel();
+      const my = ++seq;
+      const u = new SpeechSynthesisUtterance(text.slice(0, 6000));
+      u.lang = document.documentElement.lang || 'it';
+      u.rate = speakRate;
+      try {
+        const voci = synth.getVoices ? synth.getVoices() : [];
+        const voce = voci.find(v => /^it([-_]|$)/i.test(v.lang || '')) || null;
+        if (voce) u.voice = voce;
+      } catch (e) {}
+      u.onend = () => {
+        if (my !== seq) return;
+        speaking = false;
+        ui(btn, false);
+        active = null;
+        if (!continua) return;
+        if (cur < LAST) {
+          // passa alla slide successiva senza fermare la lettura
+          const fermaPrima = SPEAK_STOP;
+          SPEAK_STOP = null;
+          try { go(cur + 1); } finally { SPEAK_STOP = fermaPrima; }
+          leggi(btn, true);
+        } else {
+          chipMsg('Lettura della lezione terminata.');
+        }
+      };
+      u.onerror = () => {
+        if (my !== seq) return;
+        speaking = false; ui(btn, false); active = null;
+        chipMsg('Lettura non disponibile su questo dispositivo.');
+      };
+      active = btn; speaking = true; ui(btn, true);
+      synth.speak(u);
+      chipMsg(continua ? 'Lettura della lezione avviata: premi di nuovo per fermare.'
+                       : 'Lettura avviata: premi di nuovo per fermare.');
+    } catch (e) {
+      speaking = false; if (active) ui(active, false); active = null;
+      seq++;
+      chipMsg('Lettura non disponibile su questo dispositivo.');
+    }
+  }
+  b.onclick = () => leggi(b, false);
+  if (bAll) bAll.onclick = () => leggi(bAll, true);
+  window.addEventListener('pagehide', stop);
 })();
 
 // ------------------------------------------------- schermo intero
@@ -2504,16 +2993,17 @@ try {
   }
 
   function aggiorna() {
-  function aggiorna() {
     const on = attivo();
-    // il testo si aggiorna su ENTRAMBI i pulsanti (testata e menu)
+    // il testo si aggiorna su ENTRAMBI i pulsanti (testata e menu).
+    // Prima `span:not(.ic)` colpiva anche `.ico` (lo span dell'SVG) del
+    // bottone in testata: si cerca l'etichetta vera (.lbl) e solo dopo il
+    // testo semplice del menu.
     [_safe('btnFull'), _safe('btnFullTop')].forEach(n => {
       if (!n) return;
       n.setAttribute('aria-pressed', on ? 'true' : 'false');
-      const lab = n.querySelector('span:not(.ic)');
-      if (lab) lab.textContent = on ? 'Esci' : 'Schermo';
+      const lab = n.querySelector('.lbl') || n.querySelector('span:not(.ic):not(.ico)');
+      if (lab) lab.textContent = on ? 'Esci' : (n.id === 'btnFull' ? 'Schermo intero' : 'Schermo');
     });
-  }
   }
 
   // entra davvero: ritorna true se siamo a schermo intero (o la promessa va)
@@ -2597,7 +3087,9 @@ function go(i) {
   // `prev` serve per la direzione dell'animazione e per il tempo per slide
   const prev = cur;
   cur = Math.max(0, Math.min(LAST, i));
-  paintMap();
+  try { if (SPEAK_STOP) SPEAK_STOP(); } catch (e) {}   // la lettura non prosegue sulla slide nuova
+  try { _sincronizzaNota(); } catch (e) {}
+  try { paintMap(); } catch (e) {}   // la mappa non deve mai bloccare la navigazione
   // tempo passato sulla slide appena lasciata (per il report docente)
   if (lastSlideTime !== null) {
     slideTimes[prev] = (slideTimes[prev] || 0) + Date.now() - lastSlideTime;
@@ -2617,19 +3109,145 @@ function go(i) {
   savePos();
 }
 
+// ---------------------------------------------------------------- panoramica + swipe
+// Panoramica: griglia di tutte le slide (titolo, tipo, stato). In modalita'
+// FOCUS (percorso ?attivita=N) non si apre: quel percorso vieta i salti alle
+// slide esterne e la griglia sarebbe un varco. Le tessere si costruiscono a
+// ogni apertura, cosi' riflettono risultati e segnalibri correnti. I testi
+// passano da el()/textContent: i titoli vengono dal materiale, mai innerHTML.
+const OV_LABELS = {quiz: 'Quiz', match: 'Abbinamenti', vf: 'Vero / falso',
+  seq: 'Ordina la sequenza', compila: 'Compila il vuoto', workbook: 'Quaderno',
+  scenario: 'Cosa faresti?', errore: "Trova l'errore", classifica: 'Smista',
+  flashcards: 'Flashcard'};
+function _ovTipo(i) {
+  for (const b of (slides[i].blocks || []))
+    for (const k in OV_LABELS) if (b && b[k]) return OV_LABELS[k];
+  return i === 0 ? 'Copertina' : (i === LAST ? 'Conclusione' : 'Slide');
+}
+(function overview() {
+  const box = _safe('ovbox'), grid = _safe('ovgrid'), chiudi = _safe('ovClose');
+  const apriBtn = _safe('btnOverview');
+  if (!box || !grid || !apriBtn) return;
+  let primaFocus = null;
+  function chiudiOv() {
+    box.hidden = true;
+    if (primaFocus && primaFocus.focus) primaFocus.focus();
+  }
+  function apriOv() {
+    if (FOCUS) return;
+    primaFocus = document.activeElement;
+    grid.innerHTML = '';
+    slides.forEach((s, i) => {
+      const t = el('button', 'ovtile' + (i === cur ? ' on' : '')
+        + (results[i] ? ' done' : '') + (review.has(i) ? ' rv' : ''));
+      t.type = 'button';
+      t.setAttribute('aria-label', 'Vai a: ' + (s.title || ('slide ' + (i + 1))));
+      t.appendChild(el('span', 'ovn', String(i + 1).padStart(2, '0') + ' · ' + _ovTipo(i)));
+      t.appendChild(el('span', 'ovt', (s.icon ? s.icon + ' ' : '') + (s.title || ('Slide ' + (i + 1)))));
+      if (results[i]) t.appendChild(el('span', 'ovk', '✓ svolta'));
+      else if (review.has(i)) t.appendChild(el('span', 'ovk', '🔖 da rivedere'));
+      t.onclick = () => { chiudiOv(); go(i); };
+      grid.appendChild(t);
+    });
+    box.hidden = false;
+    if (chiudi) chiudi.focus();
+  }
+  apriBtn.onclick = () => { box.hidden ? apriOv() : chiudiOv(); };
+  if (chiudi) chiudi.onclick = chiudiOv;
+  box.addEventListener('click', e => { if (e.target === box) chiudiOv(); });
+  // da aperta, frecce/Home/End non devono far scorrere la lezione dietro:
+  // la panoramica si attraversa con Tab e si esce con Esc o un tap su tessera
+  document.addEventListener('keydown', e => {
+    if (box.hidden) return;
+    if (e.key === 'Escape') { e.stopPropagation(); chiudiOv(); }
+    else if (e.key === 'Tab') {
+      const f = [...box.querySelectorAll('button:not([hidden])')].filter(x => !x.disabled);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft'
+             || e.key === 'Home' || e.key === 'End') e.stopPropagation();
+  }, true);
+})();
+// Prossima attivita' non svolta: per chi proietta o ha perso il filo, salta
+// alla prima slide di attivita' senza risultato dopo quella corrente (o la
+// prima in assoluto). Se sei gia' su quella slide non fa nulla: go()
+// rigenererebbe la slide azzerando il lavoro a meta'. In esame e' disattiva.
+function vaiProssimaAttivita() {
+  if (lessonMode === 'exam') return;
+  const cand = activeIdx.filter(i => !results[i] && (!FOCUS || i >= FOCUS_STOP));
+  const dest = cand.find(i => i > cur);
+  const target = dest !== undefined ? dest : cand[0];
+  if (target === undefined) { chipMsg('🎉 tutte le attività già svolte!'); return; }
+  if (target !== cur) go(target);
+}
+const _btnNextAct = _btn('btnNextAct');
+if (_btnNextAct) _btnNextAct.onclick = vaiProssimaAttivita;
+// Concentrazione: via header/mappa/navigazione per leggere o proiettare.
+// Niente in esame (il timer deve restare visibile) ne' in BES/DSA (il menu
+// Attivita' e' lo strumento principale). Si esce con Esc o la pillola.
+function vaiConcentrazione(on) {
+  const h = document.documentElement;
+  const vuol = on === undefined ? !h.classList.contains('calm') : on;
+  if (vuol && lessonMode === 'exam') { chipMsg('In esame la barra resta visibile: mostra il timer.'); return; }
+  if (vuol && BES) { chipMsg('Concentrazione non attiva in modalità BES/DSA: il menu Attività deve restare a portata di mano.'); return; }
+  const ex = _btn('btnCalmExit');
+  h.classList.toggle('calm', vuol);
+  if (ex) { ex.hidden = !vuol; if (vuol) ex.focus(); }
+}
+const _btnCalm = _btn('btnCalm');
+if (_btnCalm) _btnCalm.onclick = () => vaiConcentrazione(true);
+const _btnCalmExit = _btn('btnCalmExit');
+if (_btnCalmExit) _btnCalmExit.onclick = () => vaiConcentrazione(false);
+// Swipe orizzontale sullo stage: avanti/indietro col dito, come le frecce.
+// Non scatta su pulsanti, campi ne' controlli trascinabili (classifica,
+// sequenza, flashcard, parole di "trova l'errore"): li' il gesto serve a loro.
+(function swipeNav() {
+  const stage = _btn('stage');
+  if (!stage) return;
+  let x0 = 0, y0 = 0, t0 = 0, attivo = false;
+  const vietato = n => !!(n && n.closest && n.closest(
+    'button, input, textarea, select, a, [draggable="true"], .clpill, .seqchip, .fcard, .cmpmenu, .wbkta, .erra .w, #ovbox'));
+  stage.addEventListener('touchstart', e => {
+    attivo = e.touches.length === 1 && !vietato(e.target);
+    if (!attivo) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+  }, { passive: true });
+  stage.addEventListener('touchend', e => {
+    if (!attivo) return;
+    attivo = false;
+    const ov = _btn('ovbox');
+    if (ov && !ov.hidden) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - x0, dy = t.clientY - y0;
+    if (Date.now() - t0 > 450 || Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    if (dx < 0) { vaiAvanti(); }
+    else if (!FOCUS || cur > FOCUS_STOP) go(cur - 1);
+  }, { passive: true });
+})();
+
 // ---------------------------------------------------------------- ricerca
 const sbox = _safe('sbox');
 const _btnSearch = _safe('btnSearch');
+// chiudiSearch: un solo punto di chiusura (bottone, click fuori, Esc,
+// risultato scelto) che rimette il focus sulla lente: senza, Esc toglieva
+// il focus al campo nascosto e la tastiera restava "persa" nel body.
+function chiudiSearch() {
+  if (!sbox || !sbox.classList.contains('open')) return;
+  sbox.classList.remove('open');
+  const r = _btn('sres'); if (r) r.innerHTML = '';
+  if (_btnSearch) _btnSearch.focus();
+}
 if (sbox && _btnSearch) _btnSearch.onclick = () => {
-  sbox.classList.toggle('open');
-  if (sbox.classList.contains('open')) $('#sinput').focus();
-  else $('#sres').innerHTML = '';
+  if (sbox.classList.contains('open')) { chiudiSearch(); return; }
+  sbox.classList.add('open');
+  $('#sinput').focus();
 };
 document.addEventListener('click', e => {
-  if (sbox && sbox.classList.contains('open') && !sbox.contains(e.target) && e.target !== _btn('btnSearch')) {
-    sbox.classList.remove('open');
-    $('#sres').innerHTML = '';
-  }
+  if (sbox && sbox.classList.contains('open') && !sbox.contains(e.target) && e.target !== _btn('btnSearch')) chiudiSearch();
 });
 // Indice di ricerca costruito UNA volta: prima, a ogni keystroke si
 // ricostruiva l'elenco dei testi di tutte le slide e si riapplicava
@@ -2654,6 +3272,13 @@ $('#sinput').addEventListener('input', e => {
   const raw = e.target.value;
   _searchDeb = setTimeout(() => runSearch(raw.trim().toLowerCase()), 140);
 });
+// Invio = vai al primo risultato: la ricerca si usa da tastiera (F, digiti,
+// Invio) senza dover tabbare sui risultati
+$('#sinput').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const f = document.querySelector('#sres button');
+  if (f) { e.preventDefault(); f.click(); }
+});
 function runSearch(q) {
   const res = $('#sres') || sbox;   // se manca #sres (cache), degrada su sbox
   res.innerHTML = '';
@@ -2663,8 +3288,8 @@ function runSearch(q) {
     const e = SEARCH_IDX[k];
     if (e.hay.includes(q)) {
       hits++;
-      const btn = el('button', null, e.icon + ' ' + e.title);
-      btn.onclick = () => { go(e.i); sbox.classList.remove('open'); res.innerHTML = ''; };
+      const btn = el('button', null, String(e.i + 1).padStart(2, '0') + ' · ' + e.icon + ' ' + e.title);
+      btn.onclick = () => { go(e.i); res.innerHTML = ''; chiudiSearch(); };
       res.appendChild(btn);
     }
   }
@@ -2701,19 +3326,41 @@ function printLesson() {
       else if (b.glossario) body += '<p><b>Glossario:</b></p>' + (b.glossario.groups || []).map(gr =>
         '<p><i>' + esc(gr.modulo || 'Modulo') + '</i></p><ul>'
         + ((gr.terms || []).map(t2 => '<li><b>' + esc(t2.t) + '</b>: ' + esc(t2.d) + '</li>').join('')) + '</ul>').join('');
+      else if (b.match) body += '<p><b>Abbinamenti:</b></p><ul>' + (b.match.pairs || []).map(pr =>
+        '<li><b>' + esc(pr.term || '') + '</b> — ' + esc(pr.def || '') + '</li>').join('') + '</ul>';
+      else if (b.scenario) body += '<p><b>Cosa faresti?</b> ' + esc(b.scenario.situazione || '') + '</p><ul>'
+        + (b.scenario.opts || []).map(o => '<li>' + esc(o.t || '')
+          + (o.ok ? ' <i>(risposta corretta)</i>' : '')
+          + (o.fb ? ' — <i>' + esc(o.fb) + '</i>' : '') + '</li>').join('') + '</ul>';
+      else if (b.errore) body += '<p><b>Trova l\'errore:</b> ' + esc(b.errore.brano || '') + '</p>'
+        + '<p><i>Correzione: ' + esc(b.errore.correzione || '') + '</i></p>';
+      else if (b.workbook) body += '<p><b>Quaderno:</b></p><ul>' + (b.workbook || []).map(w =>
+        '<li>' + esc(w.q || '') + ' <i>(parole chiave: ' + esc(w.k || '') + ')</i></li>').join('') + '</ul>';
+      else if (b.img && /^data:image\//i.test(b.img.src || ''))
+        body += '<p><img alt="" loading="lazy" decoding="async" style="max-width:100%" src="' + esc(b.img.src) + '"></p>';
     });
+    if (s.narration) body += '<p><i>Spiegazione:</i> ' + esc(s.narration) + '</p>';
     body += '</div>';
   });
   const w = window.open('', '_blank');
-  const escTitle = escHtml(document.title);
-  w.document.write('<html><head><title>' + escTitle + ' — versione stampabile</title><style>'
-    + 'body{font-family:Segoe UI,sans-serif;padding:30px;color:#111;max-width:820px;margin:auto}'
-    + 'h1{font-size:22px}h2{font-size:17px;margin:18px 0 6px;border-bottom:2px solid #3a55a0;padding-bottom:4px}'
-    + 'h3{font-size:15px}h4{font-size:14px}.sl{page-break-inside:avoid;margin-bottom:10px}'
-    + '.call{font-size:12px;color:#3a55a0;font-weight:700;text-transform:uppercase;letter-spacing:.05em}'
-    + 'blockquote{border-left:3px solid #999;margin:8px 0;padding:4px 12px;color:#333;font-style:italic}'
-    + 'td,th,li,p{font-size:13px;line-height:1.5}@media print{.noprint{display:none}}'
-    + '</style></head><body><h1>' + document.title + '</h1>' + body
+  if (!w) { chipMsg('Il browser ha bloccato la finestra di stampa: consenti i popup per questa pagina.'); return; }
+  // il titolo della LEZIONE, non quello della scheda: render() lo cambia in
+  // "N/M · titolo slide", quindi la versione stampabile usciva col titolo sbagliato
+  const escTitle = escHtml(data.titolo || document.title);
+  w.document.write('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<title>' + escTitle + ' — versione stampabile</title><style>'
+    + 'body{font-family:"Segoe UI",system-ui,sans-serif;padding:34px 30px;color:#17233b;max-width:820px;margin:auto;line-height:1.55}'
+    + 'h1,h2,h3,h4{font-family:Georgia,"Times New Roman",serif;font-weight:700}'
+    + 'h1{font-size:28px;letter-spacing:0;border-bottom:2px solid #e5566f;padding-bottom:10px}'
+    + 'h2{font-size:18px;margin:22px 0 6px;border-left:3px solid #e5566f;padding-left:10px}'
+    + 'h3{font-size:16px}h4{font-size:15px}.sl{page-break-inside:avoid;margin-bottom:12px}'
+    + '.call{display:inline-block;font-size:11px;color:#c22e4a;font-weight:700;text-transform:uppercase;letter-spacing:.08em;border:1px solid #f3b8c4;background:#fdf0f3;border-radius:4px;padding:3px 9px;margin-bottom:6px}'
+    + 'blockquote{border-left:3px solid #e5566f;margin:8px 0;padding:6px 14px;color:#3c4a66;font-style:italic;background:#fdf6f2}'
+    + 'td,th,li,p{font-size:13.5px;line-height:1.55}img{max-width:100%;border-radius:6px}'
+    + '.noprint button{background:#e5566f;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:none}'
+    + '@media print{.noprint{display:none}body{padding:0}}'
+    + '</style></head><body><h1>' + escTitle + '</h1>' + body
     + '<p class="noprint"><button onclick="window.print()">Stampa / Salva come PDF</button></p>'
     + '<script>setTimeout(function(){window.print()},400)<\/script></body></html>');
   w.document.close();
@@ -2723,7 +3370,82 @@ if (_bPrnt) _bPrnt.onclick = printLesson;
 const _bPrev = _safe('btnPrev');
 if (_bPrev) _bPrev.onclick = () => (lessonMode === 'exam' ? goExam(-1) : go(cur - 1));
 const _bNext = _safe('btnNext');
-if (_bNext) _bNext.onclick = () => { if (lessonMode === 'exam' && !examDone) { if (cur === LAST) finishExam(); else goExam(1); } else if (cur < LAST) go(cur + 1); else { const f = document.querySelector('#slide .fin') || document.querySelector('.fin'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+// Vero se `el` si vede già dentro `box` (o nella finestra, se box manca).
+function _inVista(el, box) {
+  if (!el || !el.getBoundingClientRect) return false;
+  const r = el.getBoundingClientRect();
+  const b = box && box.getBoundingClientRect ? box.getBoundingClientRect() : null;
+  const alto = b ? Math.max(b.top, 0) : 0;
+  const basso = b ? Math.min(b.bottom, window.innerHeight || b.bottom)
+    : (window.innerHeight || document.documentElement.clientHeight || 0);
+  return r.top >= alto - 2 && r.top <= basso - 40;
+}
+// Alla fine del percorso il pulsante "Vedi risultati" deve portare al
+// riepilogo. Su iPhone si scorre la PAGINA (il layer mobile 48 toglie lo
+// scorrimento interno di #stage, che Safari iOS si fermava prima del
+// riepilogo); sul desktop resta #stage. Si sceglie il contenitore che scorre
+// davvero e sul tattile si salta subito, perché Safari iOS ignora o ferma a
+// metà lo scorrimento fluido su un contenitore annidato.
+function vaiAlRiepilogo() {
+  const stage = _btn('stage');
+  const box = _btn('slide');
+  let fin = document.querySelector('#slide .fin') || document.querySelector('.fin');
+  if (!fin && box && cur === LAST) {
+    try { fin = finishPanel(); if (fin) box.appendChild(fin); } catch (e) {}
+  }
+  if (!fin) return;
+  const usaStage = !!(stage && stage.scrollHeight > stage.clientHeight + 4);
+  const scroller = document.scrollingElement || document.documentElement;
+  const top = usaStage
+    ? Math.max(0, stage.scrollTop + fin.getBoundingClientRect().top
+        - stage.getBoundingClientRect().top - 10)
+    : Math.max(0, (window.pageYOffset || scroller.scrollTop || 0)
+        + fin.getBoundingClientRect().top - 10);
+  const tattile = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  let smooth = false;
+  if (!tattile && !REDUCED_MOTION && 'scrollBehavior' in document.documentElement.style) {
+    try {
+      if (usaStage && typeof stage.scrollTo === 'function') {
+        stage.scrollTo({ top: top, behavior: REDUCED_MOTION ? 'auto' : 'smooth' });
+        smooth = true;
+      } else if (!usaStage && typeof window.scrollTo === 'function') {
+        window.scrollTo({ top: top, behavior: 'smooth' });
+        smooth = true;
+      }
+    } catch (e) { smooth = false; }
+  }
+  if (!smooth) {
+    if (usaStage) stage.scrollTop = top;
+    else window.scrollTo(0, top);
+  }
+  // Rete di sicurezza: se dopo mezzo secondo il riepilogo non si vede ancora
+  // (e l'utente non ha toccato nulla), salto diretto con scrollIntoView,
+  // senza scorrimento fluido (quello sì parte su iOS).
+  let toccato = false;
+  const segna = () => { toccato = true; };
+  document.addEventListener('touchstart', segna, { passive: true, once: true });
+  document.addEventListener('wheel', segna, { passive: true, once: true });
+  setTimeout(() => {
+    if (toccato || _inVista(fin, usaStage ? stage : null)) return;
+    try {
+      // scrollIntoView eredita scroll-behavior:smooth dal CSS: forziamo un
+      // salto netto, affidabile anche sotto tempo virtuale di Chrome/iOS.
+      const _sb = document.documentElement.style.scrollBehavior;
+      document.documentElement.style.scrollBehavior = 'auto';
+      fin.scrollIntoView();
+      document.documentElement.style.scrollBehavior = _sb;
+    } catch (e) {
+      if (usaStage) stage.scrollTop = top;
+      else window.scrollTo(0, top);
+    }
+  }, 500);
+}
+function vaiAvanti() {
+  if (lessonMode === 'exam' && !examDone) { if (cur === LAST) finishExam(); else goExam(1); }
+  else if (cur < LAST) go(cur + 1);
+  else vaiAlRiepilogo();
+}
+if (_bNext) _bNext.onclick = vaiAvanti;
 document.addEventListener('keydown', e => {
   const tag = (e.target && e.target.tagName) || '';
   const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -2731,6 +3453,7 @@ document.addEventListener('keydown', e => {
     // In focus resta solo il percorso dell'attività: niente scorciatoie di
     // ricerca/esame; la navigazione resta limitata alle slide condivise.
     if (e.key === 'Escape') {
+      if (document.documentElement.classList.contains('calm')) vaiConcentrazione(false);
       const kb = _btn('kbd'); if (kb) kb.classList.remove('open');
       const nb = _btn('nmbox'); if (nb) nb.hidden = true;
     }
@@ -2740,10 +3463,14 @@ document.addEventListener('keydown', e => {
     else if (e.key === 'ArrowLeft' && !inField && cur > FOCUS_STOP) {
       go(cur - 1); e.preventDefault();
     }
-    else if (e.key === ' ') {
-      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      e.preventDefault();
-      if (audio.src) { if (audio.paused) { tryPlay(); } else { audio.pause(); } }
+    else if ((e.key === 'z' || e.key === 'Z') && !inField
+             && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // gli strumenti di accessibilità restano attivi anche nel percorso
+      // focus: prima Z e alto contrasto erano ignorati qui
+      e.preventDefault(); cycleZoom();
+    }
+    else if (e.ctrlKey && e.altKey && (e.key === 't' || e.key === 'T')) {
+      e.preventDefault(); toggleContrast();
     }
     return;
   }
@@ -2763,6 +3490,11 @@ document.addEventListener('keydown', e => {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     const bs = _btnSearch;
     if (bs && bs.onclick) bs.onclick();
+  }
+  else if ((e.key === 'z' || e.key === 'Z') && !inField && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    // Z: stesso ciclo del bottone A (normale → grande → più grande → massimo)
+    e.preventDefault();
+    cycleZoom();
   }
   else if (e.key === 's' || e.key === 'S') {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -2794,6 +3526,16 @@ document.addEventListener('keydown', e => {
   else if ((e.ctrlKey && e.altKey && (e.key === 't' || e.key === 'T'))) {
     e.preventDefault(); toggleContrast();
   }
+  else if ((e.key === 'o' || e.key === 'O') && !inField) {
+    const bo = _btn('btnOverview');
+    if (bo) bo.click();
+  }
+  else if ((e.key === 'n' || e.key === 'N') && !inField) {
+    vaiProssimaAttivita();
+  }
+  else if ((e.key === 'c' || e.key === 'C') && !inField) {
+    vaiConcentrazione();
+  }
   else if (e.key === 'u' || e.key === 'U') {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     e.preventDefault();
@@ -2801,23 +3543,56 @@ document.addEventListener('keydown', e => {
     if (box) { box.hidden = !box.hidden; const inp = _btn('nminput'); if (inp && !box.hidden) inp.focus(); }
   }
   else if (e.key === 'Escape') {
+    if (document.documentElement.classList.contains('calm')) vaiConcentrazione(false);
     const kb = _btn('kbd'); if (kb) kb.classList.remove('open');
-    if (sbox) { sbox.classList.remove('open'); const r = _btn('sres'); if (r) r.innerHTML = ''; }
+    const ovb = _btn('ovbox'); if (ovb) ovb.hidden = true;
+    chiudiSearch();
     const nb = _btn('nmbox'); if (nb) nb.hidden = true;
   }
-  else if (e.key === 'r' || e.key === 'R') {
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (audio.src) { audio.currentTime = 0; tryPlay(); }
-  }
-  else if (e.key === ' ') {
-    if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    e.preventDefault();
-    if (audio.src) { if (audio.paused) { tryPlay(); } else { audio.pause(); } }
-  }
 });
+
+// --- ripristino esame in corso + sonda storage -------------------------
+// Se lo studente chiude durante l'esame e riapre, l'esame salvato riprende
+// (stesso ordine, stesso cronometro): senza, sembrava "ricomincia da zero".
+try {
+  const ex = SAVED_PROG && SAVED_PROG.exam;
+  if (!FOCUS && ex && Array.isArray(ex.order) && ex.order.length
+      && ex.order.every(function (i) { return Number.isInteger(i) && i >= 0 && i < slides.length; })) {
+    examOrder = ex.order.slice();
+    examPos = Number.isInteger(ex.pos) ? Math.max(0, Math.min(examOrder.length - 1, ex.pos)) : 0;
+    setLessonMode('exam');
+    const banner = _safe('examBanner');
+    if (ex.done || !(Number.isInteger(ex.endsAt) && ex.endsAt > Date.now())) {
+      examDone = true;
+      if (banner) { banner.hidden = false; banner.textContent = 'Esame terminato. Il punteggio è disponibile nel riepilogo.'; }
+    } else {
+      examEndsAt = ex.endsAt;
+      const timer = _safe('examTimer');
+      if (timer) timer.hidden = false;
+      if (banner) { banner.hidden = false; banner.textContent = 'Esame: un tentativo, ordine casuale e feedback nascosto fino alla fine.'; }
+      _examClock(fmtExam(examEndsAt - Date.now()));
+      if (examTimer) clearInterval(examTimer);
+      examTimer = setInterval(function () {
+        const left = examEndsAt - Date.now();
+        _examClock(fmtExam(left));
+        if (left <= 0 && !examDone) finishExam();
+      }, 1000);
+    }
+  }
+} catch (e) {}
+// Sonda: se il browser rifiuta del tutto lo storage (contesti bloccati),
+// avvisiamo una volta sola invece di far perdere le risposte in silenzio.
+try {
+  localStorage.setItem('lesson-probe', '1');
+  localStorage.removeItem('lesson-probe');
+} catch (e) {
+  setTimeout(function () {
+    try { chipMsg('Nota: questo browser non salva i progressi. Per conservare le risposte, apri la lezione in Safari o Chrome.', 6000); } catch (e2) {}
+  }, 1500);
+}
 if (FOCUS) {
   // Percorso "solo attività": si parte dalla slide dell'attività e si può
-  // proseguire (Avanti/Indietro, audio, quiz) senza mai risalire prima di
+  // proseguire (Avanti/Indietro, quiz) senza mai risalire prima di
   // quella slide né saltare altrove. Il riepilogo finale resta visibile.
   document.documentElement.dataset.focus = '1';
   try {
@@ -2847,17 +3622,16 @@ if (FOCUS) {
   // Ripresa a metà percorso: avviso chiaro e revocabile, così la prima
   // pagina resta sempre raggiungibile con un clic (e non sembra "sparita").
   const rip = document.createElement('div');
-  rip.style.cssText = 'position:fixed;bottom:74px;left:50%;transform:translateX(-50%);'
-    + 'z-index:60;background:#1d2b45;color:#eaf1ff;border:1px solid #3a4c6b;'
-    + 'border-radius:10px;padding:10px 14px;font-size:14px;display:flex;gap:10px;'
-    + 'align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.35)';
+  rip.className = 'resume-bar';
+  rip.setAttribute('role', 'status');
   const lbl = document.createElement('span');
   lbl.textContent = '⏵ Ripresa dalla slide ' + (cur + 1) + ' di ' + slides.length;
   const daCapo = document.createElement('button');
-  daCapo.className = 'primary';
+  daCapo.className = 'btn primary';
   daCapo.textContent = '⏮ Ricomincia dall\'inizio';
   daCapo.onclick = () => { go(0); rip.remove(); };
   const chiudi = document.createElement('button');
+  chiudi.className = 'btn';
   chiudi.textContent = '✕';
   chiudi.setAttribute('aria-label', 'Chiudi avviso di ripresa');
   chiudi.onclick = () => rip.remove();
@@ -2868,10 +3642,6 @@ if (FOCUS) {
     render(cur);   // percorso normale, prima slide
   }
   paintMap();    // mappa del percorso alla prima apertura
-
-  // timer di classe: parte per ultima, dopo il disegno della slide, cosi' non
-  // compete con il rendering iniziale
-  avviaTimerClasse();
 
 // ------------------------------------------------------------ superficie di test
 // Esposta VOLUTAMENTE, come già fatto per LOG e review. Serve ai test per
@@ -2891,6 +3661,5 @@ window.LESSON_API = {
   shuffleOpts: shuffleOpts, renderBlock: renderBlock,
   paintScore: paintScore, paintDots: paintDots, go: go,
   buildExport: buildExport, buildProgress: buildProgress,
-  audio: audio, slideHaAttivita: slideHaAttivita,
-  setClassEndsAt: setClassEndsAt, paintClassTimer: paintClassTimer
+  slideHaAttivita: slideHaAttivita,
 };

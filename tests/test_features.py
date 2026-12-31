@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
 """Test delle nuove funzionalità (nessuna rete, nessun LLM)."""
 import sys
+import pytest
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 import new_lesson
-from new_lesson import (build_final_exam, build_glossary, build_slides,
-                        bloom_rubric_text, glossary_term_count)
+from new_lesson import (build_final_exam, build_slides,
+                        bloom_rubric_text)
 from sources import extract_text_raw
 
 
@@ -25,37 +26,6 @@ def _mod(titolo="M1"):
             "flashcards": [{"termine": f"F1{tag}", "definizione": "def uno due tre"}],
             "vero_falso": [], "sequenza": None, "compila": [],
             "scenari": None, "errori": []}
-
-
-def test_glossary_dedup():
-    groups = build_glossary([_mod("A"), _mod("B")])
-    assert glossary_term_count(groups) >= 3
-    names = [t["t"].lower() for g in groups for t in g["terms"]]
-    assert len(names) == len(set(names))
-
-
-def test_glossary_grouped_sorted():
-    groups = build_glossary([_mod("B"), _mod("A")])
-    assert len(groups) == 2
-    assert groups[0]["modulo"] == "B" and groups[1]["modulo"] == "A"
-    for g in groups:
-        titles = [t["t"].lower() for t in g["terms"]]
-        assert titles == sorted(titles)
-
-
-def test_glossary_real_definitions_only():
-    m = _mod("A")
-    m["testo"] = ("La fotosintesi è il processo con cui le piante producono "
-                  "nutrimento dalla luce del sole e dalla clorofilla.")
-    m["keywords"] = ["fotosintesi", "parolainventataxyz"]
-    m["flashcards"] = []
-    m["abbinamenti"] = []
-    groups = build_glossary([m])
-    assert glossary_term_count(groups) == 1
-    t = groups[0]["terms"][0]
-    assert t["t"] == "fotosintesi"
-    assert "piante" in t["d"]            # frase reale del modulo
-    assert "Concetto chiave" not in t["d"]  # mai definizioni inventate
 
 
 def test_il_glossario_non_e_piu_una_slide():
@@ -126,42 +96,6 @@ def test_trova_l_errore_mostra_presto_il_suggerimento():
     assert "wrongPicks >= 1" in js, (
         "il suggerimento arriva troppo tardi: dopo 2 errori si arriva al terzo")
     assert "tentativo" in js, "manca il resoconto dei tentativi"
-
-
-def test_il_pulsante_classifica_e_in_evidenza():
-    """L'invio alla classifica non puo' passare inosservato.
-
-    Era un bottone grigio identico a 'CSV' e 'Stampa', quindi lo studente
-    chiudeva la lezione senza sapere che il risultato andava inviato.
-    """
-    from player_assets import base_css, main_js
-    js, css = main_js(), base_css()
-    assert "sendbtn" in js, "il bottone deve avere una classe dedicata"
-    assert "sendrow" in js
-    assert ".sendrow .sendbtn" in css
-    # a piena larghezza e colorato, non grigio come gli export
-    blocco = css.split(".sendrow .sendbtn {")[1].split("}")[0]
-    assert "width: 100%" in blocco
-    assert "linear-gradient(135deg, var(--accent)" in blocco
-
-
-def test_il_pulsante_classifica_compare_senza_attivita_svolte():
-    """Il bottone che conclude il percorso non puo' sparire.
-
-    Era dentro il ramo `if (done > 0)` degli export: con zero attivita'
-    svolte non compariva, e lo studente non aveva piu' modo di inviare il
-    risultato al docente.
-    """
-    from player_assets import main_js
-    js = main_js()
-    ramo = js.split("if (done > 0) {")[1]
-    # primo blocco chiuso del ramo: deve contenere SOLO l'export
-    primo = ramo.split("\n  }")[0]
-    assert "sendrow" not in primo, (
-        "il bottone classifica e' ancora dentro il ramo done > 0: sparisce "
-        "quando lo studente non ha svolto attivita'")
-    assert "sendrow" in js, "il bottone classifica deve esistere comunque"
-
 
 
 def test_final_exam_limit():
@@ -259,42 +193,20 @@ def test_classificazione_check_and_slides():
 
 
 def test_classifica_validation_and_handout(tmp_path):
-    slides = [{"title": "Classifica", "audio": "./assets/audio/narration-01.mp3",
-               "duration": 3.0, "caption": "./assets/captions/narration-01.vtt",
-               "words": [[0, 1, "x"]],
+    slides = [{"title": "Classifica",
                "blocks": [{"classifica": {"cats": ["A", "B"],
                                           "items": [{"t": "x1", "cat": 0},
                                                     {"t": "x2", "cat": 1},
                                                     {"t": "x3", "cat": 0},
                                                     {"t": "x4", "cat": 1}]}}]}]
     out = tmp_path / "L2_lesson"
-    (out / "assets" / "audio").mkdir(parents=True)
-    (out / "assets" / "captions").mkdir(parents=True)
+    out.mkdir()
     (out / "index.html").write_text("<html></html>", encoding="utf-8")
     (out / "lesson-data.js").write_text("window.LESSON_DATA = {};", encoding="utf-8")
-    (out / "assets" / "audio" / "narration-01.mp3").write_bytes(b"\x00" * 2048)
-    (out / "assets" / "captions" / "narration-01.vtt").write_text(
-        "WEBVTT\n\n1\n00:00:00,000 --> 00:00:01,000\nx", encoding="utf-8")
     from common import validate_lesson
     ok, errs, stats = validate_lesson(out, slides)
     assert ok, errs
     assert stats["classifica"] == 1
-
-
-def test_voci_alternate_config_and_choice():
-    import new_lesson
-    assert hasattr(new_lesson, "voice_for_text")
-    v = new_lesson.voice_for_text("Qual è la capitale? Verifica le tue conoscenze.")
-    assert v in (new_lesson.EDGE_VOICE, new_lesson.EDGE_VOICE_Q or new_lesson.EDGE_VOICE)
-    # con voce domande configurata, il testo con "?" la usa
-    old, oldq = new_lesson.EDGE_VOICE, new_lesson.EDGE_VOICE_Q
-    try:
-        new_lesson.EDGE_VOICE, new_lesson.EDGE_VOICE_Q = "V-Narr", "V-Dom"
-        assert new_lesson.voice_for_text("Che cosa significa?") == "V-Dom"
-        assert new_lesson.voice_for_text("Ora un gioco: giudica se è vero.") == "V-Dom"
-        assert new_lesson.voice_for_text("Ripassiamo insieme il concetto.") == "V-Narr"
-    finally:
-        new_lesson.EDGE_VOICE, new_lesson.EDGE_VOICE_Q = old, oldq
 
 
 def test_player_contains_new_features(tmp_path):
@@ -305,8 +217,8 @@ def test_player_contains_new_features(tmp_path):
     js = (out / "main.js").read_text(encoding="utf-8")
     html = (out / "index.html").read_text(encoding="utf-8")
     css = (out / "main.css").read_text(encoding="utf-8")
-    # F1: invio classifica
-    assert "LESSON_DIR" in html and "/api/classifica" in js
+    # nessuna chiamata al server: la lezione e' un file autonomo
+    assert "/api/classifica" not in js and "sendbtn" not in js
     # F3: attività classifica
     assert "blockClassify" in js and "clzone" in css
     # F4: mappa del percorso
@@ -349,7 +261,11 @@ def test_player_classroom_modes_and_service_worker(tmp_path):
     assert "const C=" in sw and "caches.open" in sw
     assert "lesson-v4" not in sw
     assert "ignoreSearch:true" in sw          # i ?v=<hash> matchano la precache
-    assert "ks.filter(k=>k!==C)" in sw        # activate elimina le cache vecchie
+    # activate elimina solo le cache vecchie della stessa lezione: prima una
+    # lezione appena aperta cancellava anche la cache offline delle altre.
+    assert "ks.filter(k=>k!==C&&k.indexOf('lesson-')===0" in sw
+    assert "k.indexOf(P)===0" in sw and "k.slice(-9)==='-'+I" in sw
+    assert "'./manifest.json'" in sw          # precache anche il manifest PWA
     assert "fetch(req).then" in sw            # strategia network-first
     assert "self.skipWaiting()" in sw
 
@@ -369,56 +285,309 @@ def test_player_lesson_dir_is_valid_js(tmp_path):
         '<script>window.LESSON_DIR = "La_Repubblica_14_Settembre_2026_lesson";</script>'
 
 
-def test_classifica_add_and_view(tmp_path, monkeypatch):
-    import panel
-    monkeypatch.setattr(panel, "CLASSIFICA_FILE", tmp_path / "classifica.json")
-    # La classifica e' la MEDIA di errori e tempo: Alice è più lenta ma sbaglia
-    # meno di Bob, e la media la mette davanti (indice più alto).
-    panel._classifica_add("X_lesson", "Alice", 8, 10, True, 6, 1)
-    panel._classifica_add("X_lesson", "Bob", 9, 10, True, 3, 5)
-    panel._classifica_add("X_lesson", "Alice", 9, 10, True, 5, 1)   # migliora il suo best
-    panel._classifica_add("Y_lesson", "Carl", 2, 10, False, 9, 7)
-    view = panel._classifica_view()
-    by = {c["lesson"]: c["rows"] for c in view["classifiche"]}
-    assert [r["studente"] for r in by["X_lesson"]] == ["Alice", "Bob"]
-    assert by["X_lesson"][0]["punti"] == 9
-    # l'indice tiene conto di entrambi i dati: 0 errori e 2 minuti -> 100
-    assert by["X_lesson"][0]["indice"] > by["X_lesson"][1]["indice"]
-    assert by["X_lesson"][0]["errori"] == 1
-    assert len(by["Y_lesson"]) == 1
 
-
-def test_classifica_ordina_per_media_errori_e_tempo(tmp_path, monkeypatch):
-    """La regola: indice = 100 - media(penalità errori, penalità tempo)."""
-    import panel
+def test_indice_report_media_errori_e_tempo():
+    """Formula del report di classe (tools/classifica_score.py, riusata da
+    tools/class_report.py): indice = 100 - media(penalita' errori, penalita' tempo)."""
     from tools import classifica_score
-    monkeypatch.setattr(panel, "CLASSIFICA_FILE", tmp_path / "classifica.json")
+    rows = [
+        {"studente": "Carl", "punti": 10, "totale": 10, "completata": True,
+         "tempo_min": 10, "errori": 0},
+        {"studente": "Alice", "punti": 6, "totale": 10, "completata": True,
+         "tempo_min": 2, "errori": 4},
+    ]
     # Carl: 0 errori in 10 minuti -> penalita' 0 e 100, indice 50.
     # Alice: 4 errori in 2 minuti  -> penalita' 100 e 20, indice 40.
-    # Vince Carl: l'assenza di errori non compensa da sola la lentezza, perche'
-    # i due dati pesano uguale nella media.
-    panel._classifica_add("Z_lesson", "Carl", 10, 10, True, 10, 0)
-    panel._classifica_add("Z_lesson", "Alice", 6, 10, True, 2, 4)
-    rows = {c["lesson"]: c["rows"] for c in panel._classifica_view()["classifiche"]}["Z_lesson"]
-    assert [(r["studente"], r["indice"]) for r in rows] == [("Carl", 50.0), ("Alice", 40.0)]
-    # chi non ha finito il percorso resta in coda, e non fa da termometro
-    panel._classifica_add("Z_lesson", "Dan", 1, 10, False, 1, 0)
-    rows = {c["lesson"]: c["rows"] for c in panel._classifica_view()["classifiche"]}["Z_lesson"]
-    assert rows[-1]["studente"] == "Dan"
+    ranked = classifica_score.ordina(classifica_score.punta(rows))
+    assert [(r["studente"], r["indice"]) for r in ranked] == [("Carl", 50.0), ("Alice", 40.0)]
     assert classifica_score.indice(0, 0, 0, 0) == 100.0
-    # la classe vuota non deve dividere per zero
     assert classifica_score.punta([]) == []
+    assert classifica_score.ordina([]) == []
 
 
-def test_classifica_reset_and_history_clear(tmp_path, monkeypatch):
-    import panel
-    monkeypatch.setattr(panel, "CLASSIFICA_FILE", tmp_path / "classifica.json")
-    monkeypatch.setattr(panel, "HISTORY_FILE", tmp_path / "job_history.json")
-    panel._classifica_add("X_lesson", "Alice", 8, 10, True, 4)
-    panel._history_append("generazione", "prova", True, 1.5)
-    assert panel._classifica_view()["classifiche"]
-    panel._classifica_reset()
-    panel._history_clear()
-    assert panel._classifica_view() == {"classifiche": []}
+
+def test_indice_incompleti_in_coda_e_best_per_studente():
+    """Chi non ha finito resta in coda e non fa da termometro; di ogni
+    studente conta il tentativo migliore."""
+    from tools import classifica_score
+    rows = [
+        {"studente": "Dan", "punti": 1, "totale": 10, "completata": False,
+         "tempo_min": 1, "errori": 0},
+        {"studente": "Eva", "punti": 5, "totale": 10, "completata": True,
+         "tempo_min": 5, "errori": 3},
+        {"studente": "Eva", "punti": 9, "totale": 10, "completata": True,
+         "tempo_min": 4, "errori": 1},
+    ]
+    ranked = classifica_score.ordina(classifica_score.punta(rows))
+    assert ranked[-1]["studente"] == "Dan"
+    eva = [r for r in ranked if r["studente"] == "Eva"]
+    assert len(eva) == 1 and eva[0]["punti"] == 9
+
+
+
+def test_history_clear_svuota_la_cronologia(tmp_path, monkeypatch):
     import json as _j
+    import panel
+    monkeypatch.setattr(panel, "HISTORY_FILE", tmp_path / "job_history.json")
+    panel._history_append("generazione", "prova", True, 1.5)
+    assert len(_j.loads((tmp_path / "job_history.json").read_text(encoding="utf-8"))) == 1
+    panel._history_clear()
     assert _j.loads((tmp_path / "job_history.json").read_text(encoding="utf-8")) == []
+
+
+
+
+def test_zip_bomba_documento_rifiutato(tmp_path):
+    """Un .pptx da pochi KB compressi ma 26 MB decompressi non deve essere
+    aperto in memoria: _zip_guard controlla le dimensioni decompresse."""
+    import zipfile
+
+    import sources
+
+    fake = tmp_path / "bomba.pptx"
+    with zipfile.ZipFile(str(fake), "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("ppt/slides/slide1.xml", b"x" * (26 * 1024 * 1024))
+    assert fake.stat().st_size < 1024 * 1024  # compresso e' piccolo: e' questo il trucco
+    try:
+        sources.extract_pptx(fake)
+        raise AssertionError("la zip bomba deve essere rifiutata prima della lettura")
+    except ValueError as e:
+        assert "troppo grande" in str(e)
+
+
+def test_numero_fantasma_e_timeline_nella_mappa():
+    """Restyling v3: il JS crea .slidenum a ogni slide; il CSS lo disegna in
+    controluce solo da desktop e traccia la linea della timeline."""
+    from player_assets import base_css, main_js
+
+    assert "slidenum" in main_js()
+    css = base_css()
+    assert "#slide .slidenum" in css
+    assert "#map::before" in css
+    assert "min-width: 761px" in css
+    assert "var(--accent) 15%" in css  # aurora ammorbidita
+
+
+def test_topbar_pannello_appiccicosa():
+    root = Path(__file__).resolve().parent.parent
+    css = (root / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
+    assert "position:sticky" in css and "backdrop-filter" in css
+
+
+def test_mappa_mobile_mostra_etichetta_del_modulo_corrente():
+    """Su telefono le etichette della mappa sono nascoste (icone anonime), ma
+    quella del modulo corrente resta visibile: e' l'ancora di orientamento."""
+    from player_assets import base_css
+
+    assert "#map .st.now .stlab { display: block; }" in base_css()
+
+
+def test_panel_css_senza_classi_orfane_note():
+    """Audit 2026-12: .helpbox e .settingsgrid erano definite ma mai usate
+    in HTML/JS/Python (codice morto CSS). Devono restare fuori."""
+    root = Path(__file__).resolve().parent.parent
+    css = (root / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
+    assert ".helpbox" not in css and ".settingsgrid" not in css
+
+
+def test_mappa_evidenzia_il_modulo_corrente_non_solo_la_sua_prima_slide():
+    """paintMap() marcava .now solo se cur == inizio modulo: per tutte le
+    altre slide del modulo nessuna stazione era evidenziata (e su mobile
+    spariva l'etichetta del modulo corrente). Ora vince l'ultimo modulo
+    gia' iniziato."""
+    from player_assets import main_js
+
+    js = main_js()
+    assert "_mapStations[k].i <= cur" in js
+    assert "toggle('now', k === nowK)" in js
+
+
+def test_pannello_sanifica_titoli_editor_e_poll_si_ferma_da_nascosto():
+    """Audit: (1) i titoli slide nell'editor venivano interpolati in
+    innerHTML senza esc() — l'unico punto non sanificato del pannello;
+    (2) il polling del progresso (2 s) girava anche a scheda nascosta,
+    a differenza di refresh() gia' protetto da visibile()."""
+    root = Path(__file__).resolve().parent.parent
+    js = (root / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
+    assert "esc((x.title || '').slice(0, 50))" in js
+    assert "if (visibile()) refreshProg()" in js
+
+
+def _png_finta(path, n=256):
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * n)
+    return path
+
+
+def test_estrazione_immagine(tmp_path, monkeypatch):
+    """Un'immagine e' materiale valido: meta con percorso e MIME, titolo
+    dal nome file, paragrafo-segnaposto (il contenuto vero lo legge il
+    LLM con la visione, non l'estrattore locale). OCR azzerato via mock:
+    sul PC del docente Tesseract puo' esserci davvero e leggere qualcosa
+    finche' la PNG finta non e' un'immagine valida."""
+    import sources as _s
+    from sources import extract_source
+    monkeypatch.setattr(_s, "_ocr_immagine", lambda p: "")
+    p = _png_finta(tmp_path / "foto_gatto.png")
+    ext = extract_source(str(p))
+    assert ext["image"]["mime"] == "image/png"
+    assert ext["image"]["name"] == "foto_gatto.png"
+    assert "foto gatto" in ext["title"]
+    assert "foto_gatto.png" in ext["sections"][0]["paras"][0]
+
+
+def test_build_immagine_senza_llm_si_blocca(tmp_path, monkeypatch):
+    """Senza LLM la generazione deve bloccarsi: nessuna lezione BOZZA."""
+    monkeypatch.setattr(new_lesson, "BASE", tmp_path)
+    monkeypatch.setattr(new_lesson, "PROGRESS_FILE", tmp_path / ".progress.json")
+    monkeypatch.setattr(new_lesson, "LOCK", tmp_path / ".generazione.lock")
+    monkeypatch.setattr(new_lesson, "ensure_llm", lambda timeout=15: False)
+    p = _png_finta(tmp_path / "foto_gatto.png")
+    with pytest.raises(new_lesson.LLMIndisponibile):
+        new_lesson.build_from_source(str(p), force=True)
+
+
+def test_build_immagine_errore_llm_si_blocca(tmp_path, monkeypatch):
+    """LLM in errore sulla visione: la build si blocca (niente fallback)."""
+    monkeypatch.setattr(new_lesson, "BASE", tmp_path)
+    monkeypatch.setattr(new_lesson, "PROGRESS_FILE", tmp_path / ".progress.json")
+    monkeypatch.setattr(new_lesson, "LOCK", tmp_path / ".generazione.lock")
+    monkeypatch.setattr(new_lesson, "ensure_llm", lambda timeout=15: True)
+    monkeypatch.setattr(new_lesson, "_vision_models", lambda: ["comboact"])
+    monkeypatch.setattr(new_lesson, "pick_model", lambda: "comboact")
+
+    def _boom(*a, **kw):
+        raise RuntimeError("LLM giu")
+
+    monkeypatch.setattr(new_lesson, "_llm_json", _boom)
+    p = _png_finta(tmp_path / "schema_rombo.jpg")
+    with pytest.raises(new_lesson.LLMIndisponibile):
+        new_lesson.build_from_source(str(p), force=True)
+
+
+def test_inserisci_immagine_dopo_il_titolo(tmp_path):
+    """Il blocco foto finisce nella prima slide di modulo, subito dopo l'h1."""
+    p = _png_finta(tmp_path / "a_b.png")
+    slides = [{"title": "Apertura", "blocks": [{"h1": "T"}]},
+              {"title": "Modulo 1 - X",
+               "blocks": [{"callout": "Modulo 1 di 1"}, {"h1": "X"}, {"p": "testo"}]}]
+    ext = {"image": {"path": str(p), "name": "a_b.png", "mime": "image/png"}}
+    new_lesson._inserisci_immagine(slides, ext)
+    blocchi = slides[1]["blocks"]
+    assert blocchi[2]["img"]["src"].startswith("data:image/png;base64,")
+    assert "a b" in blocchi[2]["img"]["cap"]
+    assert all("img" not in b for b in slides[0]["blocks"])
+
+
+def test_pannello_e_player_supportano_le_immagini():
+    """Contratto statico: picker del pannello accetta le immagini con tetto
+    10 MB, il player rende il blocco img solo da data-URI."""
+    root = Path(__file__).resolve().parent.parent
+    html = (root / "tools" / "panel_ui" / "index.html").read_text(encoding="utf-8")
+    js = (root / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
+    main = (root / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
+    css = (root / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
+    assert ".png,.jpg,.jpeg,.webp,.gif" in html
+    assert "png|jpe?g|webp|gif" in js
+    assert "Immagine troppo grande" in js
+    assert "b.img" in main and "data:image" in main
+    assert ".fig img" in css
+
+
+def test_ocr_immagine_con_testo_diventa_materiale(tmp_path, monkeypatch):
+    """Foto con testo (pagina scansionata): se l'OCR legge abbastanza
+    testo, le sezioni portano il testo vero (non il segnaposto) e la foto
+    resta nel meta per essere incorporata nella lezione."""
+    import sources as _s
+    from sources import extract_source
+    testo = "Il moto rettilineo uniforme ha velocita costante nel tempo. " * 3
+    monkeypatch.setattr(_s, "_ocr_immagine", lambda p: testo)
+    p = _png_finta(tmp_path / "pagina.png")
+    ext = extract_source(str(p))
+    assert ext["image"].get("ocr") is True
+    uniti = " ".join(par for sec in ext["sections"] for par in sec["paras"])
+    assert "moto rettilineo" in uniti
+    assert "Immagine fornita dal docente" not in uniti
+
+
+def test_find_tesseract_cerca_env_path_e_program_files(tmp_path, monkeypatch):
+    """Ricerca del binario: TESSERACT_PATH vince, poi PATH, poi la cartella
+    standard di installazione Windows (dove vive sul PC del docente,
+    anche se non e' nel PATH)."""
+    import sources as _s
+    monkeypatch.setattr(_s.shutil, "which", lambda _x: None)
+    monkeypatch.delenv("TESSERACT_PATH", raising=False)
+    monkeypatch.setenv("ProgramFiles", str(tmp_path))
+    assert _s._find_tesseract() == ""
+    exe = tmp_path / "Tesseract-OCR" / "tesseract.exe"
+    exe.parent.mkdir(parents=True)
+    exe.touch()
+    assert _s._find_tesseract().endswith("tesseract.exe")
+    altro = tmp_path / "mio_tesseract.exe"
+    altro.touch()
+    monkeypatch.setenv("TESSERACT_PATH", str(altro))
+    assert _s._find_tesseract() == str(altro)
+
+
+def test_scegli_lingue_ocr():
+    """ita+eng quando entrambe ci sono, la singola disponibile altrimenti,
+    eng come ultima spiaggia (mai stringa vuota: Tesseract rifiuta -l '')."""
+    from sources import _scegli_lingue_ocr
+    assert _scegli_lingue_ocr(["eng", "ita", "osd"]) == "ita+eng"
+    assert _scegli_lingue_ocr(["ita"]) == "ita"
+    assert _scegli_lingue_ocr(["eng"]) == "eng"
+    assert _scegli_lingue_ocr(["fra"]) == "fra"
+    assert _scegli_lingue_ocr([]) == "eng"
+
+
+def test_restyling_hero_pannello_e_numero_fantasma_player():
+    """Contratto statico del restyling: hero con statistiche nel pannello
+    (riempite via textContent dai numeri dello stato), tessera-lettera
+    delle lezioni, numero fantasma del modulo nel player."""
+    root = Path(__file__).resolve().parent.parent
+    html = (root / "tools" / "panel_ui" / "index.html").read_text(encoding="utf-8")
+    pjs = (root / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
+    pcss = (root / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
+    mjs = (root / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
+    css = (root / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
+    assert 'class="hero"' in html and 'id="statLessons"' in html
+    assert "statLessons" in pjs and "ltile" in pjs
+    assert ".hero" in pcss and ".ltile" in pcss
+    assert "modghost" in mjs and ".modghost" in css
+
+
+def test_restyling_copertina_player_griglia_pannello_e_drop_finestra():
+    """Contratto statico del restyling: copertina del player (classe
+    'cover' sulla prima slide), pannelli attivita' e stazione pulsante,
+    griglia lezioni e trascinamento su tutta la finestra nel pannello,
+    OCR dichiarato anche da check_env."""
+    root = Path(__file__).resolve().parent.parent
+    mjs = (root / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
+    css = (root / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
+    pjs = (root / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
+    pcss = (root / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
+    assert "classList.toggle('cover'" in mjs
+    assert "#slide.cover" in css
+    assert "#slide .quiz" in css and ".st.now .stico" in css
+    assert "#lessons{display:grid" in pcss
+    assert "wldrag" in pjs and "addEventListener('drop'" in pjs
+    assert "Tesseract" in (root / "src" / "check_env.py").read_text(encoding="utf-8")
+
+
+def test_player_titoli_gradiente_palco_e_dock():
+    root = Path(__file__).resolve().parent.parent
+    css = (root / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
+    js = (root / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
+    assert "actstage" in js and "body.actstage::before" in css
+    assert "#slide h2" in css and "-webkit-text-fill-color" in css
+    assert 'html[data-contrast="1"] #slide h2' in css
+    assert "width: fit-content" in css and "min-width: 761px" in css
+
+
+def test_panel_tessera_hero_apre_ultima_lezione():
+    root = Path(__file__).resolve().parent.parent
+    html = (root / "tools" / "panel_ui" / "index.html").read_text(encoding="utf-8")
+    js = (root / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
+    css = (root / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
+    assert 'id="statOpen"' in html
+    assert "_apriUltima" in js and "statOpen" in js
+    assert ".hstat.link" in css

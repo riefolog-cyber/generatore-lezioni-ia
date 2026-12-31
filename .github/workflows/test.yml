@@ -1,24 +1,44 @@
 name: test
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          # allineato alla versione di sviluppo (3.12): su 3.11 la suite passava
-          # e il progetto girava su 3.12, quindi i due ambienti divergevano
-          python-version: "3.12"
-      - run: pip install -r requirements.txt -r requirements-extra.txt -r requirements-dev.txt
+          # allineato alla versione di sviluppo (3.15): suite verde anche su
+          # 3.13; su 3.11 la suite passava ma il progetto girava su 3.12
+          python-version: "3.15"
+      - run: pip install -r config/requirements.txt -r config/requirements-extra.txt -r config/requirements-dev.txt
       - run: python -m pytest tests/ -q
-      - run: python check_env.py
+      - name: Layout radice (no file stato/log sparsi)
+        shell: pwsh
+        run: |
+          $stray = Get-ChildItem -Force -File | Where-Object {
+            $_.Name -notin @('AVVIA.bat', 'config.json', '.9router.log') -and
+            $_.Extension -in @('.py', '.log', '.zip', '.lock', '.err', '.json', '.md', '.txt')
+          }
+          if ($stray) { throw "File non organizzati nella radice: $($stray.Name -join ', ')" }
+      - run: python src/check_env.py --allow-no-llm
+      - name: Test panel LLM (no probe)
+        env:
+          MINDSMITH_LLM_NO_PROBE: "1"
+        run: python -m pytest tests/test_llm_probe.py tests/test_panel_llm_endpoints.py -q
       - name: lint (pyflakes)
         # Non e' un vezzo estetico: pyflakes trova i nomi indefiniti che
         # crashano solo a runtime. Ne ha gia' scovati quattro (normalize_profilo
         # in preview, build_from_source in avvia.py, os in export_zip.py, e un
         # .format() con graffe non raddoppiate che moriva con KeyError).
-        run: python -m pyflakes new_lesson.py panel.py app.py avvia.py check_env.py start_lesson.py rigenera_player.py tools tests
+        run: python -m pyflakes src tools tests
+      - name: lint (ruff, policy F)
+        # Stessa policy di pyflakes (ruff.toml: select=F) per avere un solo segnale.
+        run: python -m ruff check --config config/ruff.toml .
+      - name: type-check graduale (mypy)
+        run: python -m mypy --config-file config/mypy.ini .
 
   browser:
     # I test di rendering (il foglio di stile che il browser applica davvero,
@@ -27,12 +47,13 @@ jobs:
     # bianca" tornerebbe in circolo senza che nessuno se ne accorga.
     # windows-latest ha Edge preinstallato.
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
-      - run: pip install -r requirements.txt -r requirements-extra.txt -r requirements-dev.txt
+          python-version: "3.15"
+      - run: pip install -r config/requirements.txt -r config/requirements-extra.txt -r config/requirements-dev.txt
       - name: browser presente
         run: |
           $paths = @(
@@ -44,7 +65,8 @@ jobs:
           $found = $paths | Where-Object { Test-Path $_ }
           if (-not $found) { throw "Nessun Chrome/Edge: i test di rendering non girerebbero" }
           Write-Host "Browser: $found"
-      - name: test di rendering
+      - name: test di rendering e E2E browser
         env:
           CI_BROWSER_REQUIRED: "1"
-        run: python -m pytest tests/test_player_css.py tests/test_grading.py -q
+          MINDSMITH_LLM_NO_PROBE: "1"
+        run: python -m pytest tests/test_player_css.py tests/test_grading.py tests/test_browser_e2e.py tests/test_ui_a11y_smoke.py tests/test_panel_llm_ui_e2e.py tests/test_panel_llm_ui_flow_e2e.py tests/test_panel_llm_badges_e2e.py tests/test_panel_llm_clear_history_e2e.py tests/test_panel_diag_rapida_e2e.py tests/test_panel_diag_last_e2e.py tests/test_panel_copy_summary_e2e.py -q

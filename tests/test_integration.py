@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Test integrazione senza rete/LLM: fallback -> slide -> validazione + VTT.
+"""Test integrazione: struttura valida -> slide -> validazione (LLM obbligatorio).
 
 Esegui:  python -m pytest tests/ -q
 """
@@ -8,10 +8,10 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 import new_lesson
-from new_lesson import _flatten, build_slides, fallback_structure, write_vtt
+from new_lesson import _flatten, build_slides
 from common import validate_lesson
 
 
@@ -22,27 +22,38 @@ def _ext_fake():
     ]}
 
 
-def test_pipeline_fallback_slides(tmp_path):
-    ext = _ext_fake()
-    struct = fallback_structure(ext)
-    assert len(struct["moduli"]) == 2
-    slides = build_slides(struct, draft=True)
+def test_pipeline_struttura_valida_a_slides(tmp_path):
+    """Senza fallback: una struttura completa (come prodotta da LLM) deve
+    generare slide valide."""
+    struct = {"titolo": "Lezione prova", "sottotitolo": "Sottotitolo",
+              "intro": "Intro", "outro": "Outro", "citazione": "Cit.",
+              "moduli": [
+                  {"titolo": "M1", "testo": "Testo uno.", "punti": ["p1"],
+                   "keywords": ["k"], "narrazione": "N",
+                   "quiz_narrazione": "Qn",
+                   "quiz": {"domanda": "D?", "ok": "ok", "ko": "ko",
+                            "opzioni": [{"testo": "A", "corretta": True},
+                                        {"testo": "B", "corretta": False}]},
+                   "abbinamenti": [], "vero_falso": [], "sequenza": None,
+                   "compila": [], "scenari": None, "errori": [],
+                   "classificazione": None, "flashcards": [], "workbook": []},
+                  {"titolo": "M2", "testo": "Testo due.", "punti": ["p2"],
+                   "keywords": ["k2"], "narrazione": "N2",
+                   "quiz_narrazione": "Qn2",
+                   "quiz": {"domanda": "D2?", "ok": "ok", "ko": "ko",
+                            "opzioni": [{"testo": "A", "corretta": True},
+                                        {"testo": "B", "corretta": False}]},
+                   "abbinamenti": [], "vero_falso": [], "sequenza": None,
+                   "compila": [], "scenari": None, "errori": [],
+                   "classificazione": None, "flashcards": [], "workbook": []},
+              ]}
+    slides = build_slides(struct)
     assert slides[0]["title"] == "Apertura"
     assert slides[-1]["title"] == "Conclusione"
-    # Simula audio/VTT senza TTS reale
     out = tmp_path / "Lezione_lesson"
-    (out / "assets" / "audio").mkdir(parents=True)
-    (out / "assets" / "captions").mkdir(parents=True)
+    out.mkdir()
     (out / "index.html").write_text("x", encoding="utf-8")
     (out / "lesson-data.js").write_text("x", encoding="utf-8")
-    for i, s in enumerate(slides):
-        mp3 = out / "assets" / "audio" / f"narration-{i + 1:02d}.mp3"
-        mp3.write_bytes(b"\x00" * 2048)
-        s["audio"] = f"./assets/audio/narration-{i + 1:02d}.mp3"
-        s["duration"] = 3.0
-        s["caption"] = f"./assets/captions/narration-{i + 1:02d}.vtt"
-        s["words"] = [[0.0, 1.5, "ciao"], [1.5, 3.0, "mondo"]]
-    write_vtt(out, slides)
     ok, errs, stats = validate_lesson(out, slides)
     assert ok, errs
     assert stats["slide"] == len(slides)
@@ -55,20 +66,16 @@ def test_flatten_testa_coda():
     assert len(t) <= 1200
 
 
-def test_validate_catch_timing_sforato(tmp_path):
+def test_validate_segnala_quiz_senza_risposta(tmp_path):
     out = tmp_path / "L_lesson"
-    (out / "assets" / "audio").mkdir(parents=True)
-    (out / "assets" / "captions").mkdir(parents=True)
+    out.mkdir()
     (out / "index.html").write_text("x", encoding="utf-8")
     (out / "lesson-data.js").write_text("x", encoding="utf-8")
-    (out / "assets" / "audio" / "narration-01.mp3").write_bytes(b"\x00" * 2048)
-    (out / "assets" / "captions" / "narration-01.vtt").write_text("WEBVTT", encoding="utf-8")
-    slides = [{"title": "S", "blocks": [], "audio": "./assets/audio/narration-01.mp3",
-               "duration": 2.0, "caption": "./assets/captions/narration-01.vtt",
-               "words": [[0.0, 99.0, "troppo-lungo"]]}]
+    slides = [{"title": "S", "blocks": [{"quiz": {"q": "Domanda?",
+               "opts": [{"t": "A", "ok": False}, {"t": "B", "ok": False}]}}]}]
     ok, errs, _ = validate_lesson(out, slides)
     assert not ok
-    assert any("timing" in e for e in errs)
+    assert any("senza risposta corretta" in e for e in errs)
 
 
 def test_profilo_moduli_e_istruzioni():

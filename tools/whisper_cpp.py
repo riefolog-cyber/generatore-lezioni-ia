@@ -19,6 +19,7 @@ faster-whisper non e installato. Su x64 resta preferito faster-whisper.
 Dipendenze: solo stdlib. Serve `ffmpeg` per convertire l'audio in WAV 16 kHz
 monofono, che e il formato atteso da whisper.cpp.
 """
+import hashlib
 import json
 import os
 import re
@@ -32,7 +33,11 @@ from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 _ROOT = _HERE.parent
-CACHE_DIR = _ROOT / ".whisper_cache"
+try:  # importato come tools.whisper_cpp
+    from .whisper_paths import whisper_cache_dir
+except ImportError:  # tools/ e' in sys.path
+    from whisper_paths import whisper_cache_dir  # type: ignore[no-redef]
+CACHE_DIR = whisper_cache_dir()
 BIN_DIR = CACHE_DIR / "whisper-cpp"
 MODEL_DIR = CACHE_DIR / "ggml"
 
@@ -42,6 +47,14 @@ _EXE_NAMES = ("whisper-cli.exe", "whisper.exe", "main.exe")
 # Modelli GGML (stessi pesi di Whisper, formato whisper.cpp).
 _MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-{name}.bin"
 _MODEL_ALIASES = {"tiny": "tiny", "base": "base", "small": "small"}
+# SHA-256 ufficiale dei tre modelli (LFS oid dall'API Hugging Face, 14/12/2026):
+# un download manomesso o una risposta corrotta vengono rifiutati prima di
+# finire nella cache, anche se arrivano da un canale HTTPS alterato.
+_MODEL_SHA256 = {
+    "tiny": "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+    "base": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+    "small": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+}
 
 # timestamp che whisper.cpp stampa su stderr durante la decodifica
 _TS_RE = re.compile(r"\[(\d+):(\d\d):(\d\d)\.(\d+)\s*-->")
@@ -49,6 +62,10 @@ _TS_RE = re.compile(r"\[(\d+):(\d\d):(\d\d)\.(\d+)\s*-->")
 # tetti di sicurezza: nessun subprocess può bloccare il job per sempre
 _FFMPEG_TIMEOUT = 600   # secondi per la conversione in wav 16 kHz
 _RUN_TIMEOUT = 7200     # secondi per l'intera trascrizione
+# Tetto al download del modello: ggml-small pesa ~488 MB; senza tetto una risposta
+# anomala (o un redirect verso un file enorme) riempirebbe il disco a tratti
+# da 1 MB senza mai fermarsi: il controllo ">1 MB" esisteva solo a fine copia.
+_MODEL_MAX_BYTES = 1_000_000_000
 
 
 def _log(msg):
@@ -79,6 +96,11 @@ def find_binary():
     return None
 
 
+# Un solo download alla volta: due richieste concorrenti (o GUI + pannello)
+# scrivevano lo stesso .part e potevano corrompere il modello.
+_MODEL_LOCK = threading.Lock()
+
+
 def model_path(name: str) -> Path:
     """Percorso del modello GGML, scaricandolo al primo uso se manca."""
     key = _MODEL_ALIASES.get(str(name).lower())
@@ -86,23 +108,55 @@ def model_path(name: str) -> Path:
         raise ValueError(f"modello Whisper non valido: {name} (attesi: tiny, base, small)")
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     target = MODEL_DIR / f"ggml-{key}.bin"
-    if target.is_file() and target.stat().st_size > 0:
+    with _MODEL_LOCK:
+        if target.is_file() and target.stat().st_size > 0:
+            return target
+        _scarica_modello(key, target)
         return target
+
+
+def _scarica_modello(key, target):
+    """Scarica e verifica il modello in un temporaneo univoco, poi pubblica."""
     url = _MODEL_URL.format(name=key)
     _log(f"scarico il modello ggml-{key}.bin (solo al primo uso)...")
-    tmp = target.with_suffix(".part")
+    digest = hashlib.sha256()
+    tmp = None
     try:
-        with urllib.request.urlopen(url, timeout=180) as resp, tmp.open("wb") as fh:
-            shutil.copyfileobj(resp, fh)
+        # copia a pezzi con tetto: copyfileobj copiava senza limite e il
+        # controllo di dimensione arrivava solo a download finito
+        scaricati = 0
+        with urllib.request.urlopen(url, timeout=180) as resp:
+            fd, tmp_name = tempfile.mkstemp(
+                dir=str(MODEL_DIR), prefix=f".ggml-{key}-", suffix=".part")
+            tmp = Path(tmp_name)
+            with os.fdopen(fd, "wb") as fh:
+                while True:
+                    pezzo = resp.read(1024 * 1024)
+                    if not pezzo:
+                        break
+                    scaricati += len(pezzo)
+                    if scaricati > _MODEL_MAX_BYTES:
+                        raise RuntimeError(
+                            f"download oltre il tetto di {_MODEL_MAX_BYTES // 1_000_000} MB")
+                    fh.write(pezzo)
+                    digest.update(pezzo)
     except Exception as exc:  # rete assente: si riprovera' alla prossima run
-        tmp.unlink(missing_ok=True)
+        if tmp is not None:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
         raise RuntimeError(f"impossibile scaricare il modello Whisper da {url}: {exc}") from exc
     if tmp.stat().st_size < 1_000_000:  # una pagina di errore non e un modello
         tmp.unlink(missing_ok=True)
         raise RuntimeError(f"download del modello incompleto ({url})")
+    atteso = _MODEL_SHA256.get(key)
+    if atteso and digest.hexdigest() != atteso:
+        tmp.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"modello Whisper non valido: SHA-256 diverso da quello atteso ({atteso[:12]}…)")
     tmp.replace(target)
     _log(f"modello salvato in {target.name}")
-    return target
 
 
 def _to_wav16k(src: Path, workdir: Path) -> Path:
@@ -149,7 +203,9 @@ class WhisperCppModel:
         if not self._exe:
             raise RuntimeError(
                 "whisper.cpp non trovato. Scarica la build per questa CPU e "
-                "estraila in .whisper_cache\\whisper-cpp\\ tenendo l'eseguibile "
+                "estraila in %LOCALAPPDATA%\\GeneratoreLezioni\\whisper_cache"
+                "\\whisper-cpp\\ (o nella cartella MINDSMITH_WHISPER_CACHE) "
+                "tenendo l'eseguibile "
                 "INSIEME alle sue DLL (whisper.dll, ggml*.dll, libomp140.*.dll): "
                 "Windows ARM64 -> whisper-bin-win-cpu-arm64.zip "
                 "(l'estratto contiene una cartella Release: copia tutto il "
@@ -244,6 +300,12 @@ class WhisperCppModel:
             raise
         finally:
             watchdog.cancel()
+            close = getattr(getattr(proc, "stderr", None), "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    pass
         if self._cancelled():
             raise ValueError("Trascrizione annullata dall'utente.")
         if proc.returncode != 0:
@@ -264,5 +326,9 @@ class WhisperCppModel:
         except Exception:
             try:
                 proc.kill()
+            except Exception:
+                pass
+            try:
+                proc.wait(timeout=5)
             except Exception:
                 pass

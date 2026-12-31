@@ -19,7 +19,7 @@ import export_zip
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 import new_lesson  # noqa: E402
 from common import DEFAULT_CONFIG, load_config  # noqa: E402
@@ -86,13 +86,14 @@ def test_ensure_llm_va_in_grande_senza_infinite_attese(monkeypatch):
     assert new_lesson.ensure_llm(timeout=6) is False
 
 
-def test_start_9router_usa_la_cli_trovata_senza_shell(monkeypatch):
+def test_start_9router_usa_la_cli_trovata_senza_shell(monkeypatch, tmp_path):
     """La CLI va lanciata con shell=False.
 
     Su Windows con shell=True la lista finisce in `cmd.exe /c` e il percorso
     deriva da %APPDATA%: un valore con `&` o `^` diventerebbe esecuzione di
     comandi arbitrari. Il percorso passato come lista è la difesa.
     """
+    monkeypatch.setattr(new_lesson, "BASE", tmp_path)
     catturati = {}
 
     class _Proc:
@@ -115,6 +116,62 @@ def test_start_9router_segnala_se_non_trova_la_cli(monkeypatch, capsys):
     monkeypatch.setattr(new_lesson, "_find_9router_cli", lambda: None)
     assert new_lesson.start_9router() is False
     assert "9router" in capsys.readouterr().out
+
+
+def test_find_node_anche_fuori_dal_path(monkeypatch, tmp_path):
+    r"""Regressione: su questa macchina `node` non e' nel PATH, quindi
+    _find_9router_cli restituiva ["node", cli.js] alla cieca e Popen moriva
+    con WinError 2: l'avvio automatico di 9router non partiva mai. Ora
+    _find_node() cerca anche l'installazione standard e il Node impacchettato
+    nelle app in %LOCALAPPDATA%\Programs."""
+    monkeypatch.setattr(new_lesson.shutil, "which", lambda _x: None)
+    pf = tmp_path / "Program Files"
+    node_std = pf / "nodejs" / "node.exe"
+    node_std.parent.mkdir(parents=True)
+    node_std.touch()
+    monkeypatch.setenv("ProgramFiles", str(pf))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "vuoto"))
+    assert new_lesson._find_node() == str(node_std)
+
+    # Via la standard: deve trovare il Node impacchettato in un'app desktop.
+    node_std.unlink()
+    app_node = (tmp_path / "vuoto" / "Programs" / "qualche-app" / "resources"
+                / "node" / "node.exe")
+    app_node.parent.mkdir(parents=True)
+    app_node.touch()
+    assert new_lesson._find_node() == str(app_node)
+
+
+def test_find_9router_cli_usa_il_node_trovato(monkeypatch, tmp_path):
+    """Con cli.js presente e Node fuori dal PATH, il comando deve usare il
+    percorso assoluto di node.exe — altrimenti Popen fallisce (WinError 2)."""
+    monkeypatch.setattr(new_lesson.shutil, "which", lambda _x: None)
+    pf = tmp_path / "Program Files"
+    node_exe = pf / "nodejs" / "node.exe"
+    node_exe.parent.mkdir(parents=True)
+    node_exe.touch()
+    monkeypatch.setenv("ProgramFiles", str(pf))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "vuoto"))
+    appdata = tmp_path / "Roaming"
+    cli = appdata / "npm" / "node_modules" / "9router" / "cli.js"
+    cli.parent.mkdir(parents=True)
+    cli.touch()
+    monkeypatch.setenv("APPDATA", str(appdata))
+    assert new_lesson._find_9router_cli() == [str(node_exe), str(cli)]
+
+
+def test_find_9router_cli_senza_node_non_inventa_comandi(monkeypatch, tmp_path):
+    """cli.js presente ma nessun Node da nessuna parte: None, non ["node", ...].
+    start_9router stampa allora l'avviso chiaro invece di un WinError 2."""
+    monkeypatch.setattr(new_lesson.shutil, "which", lambda _x: None)
+    monkeypatch.setenv("ProgramFiles", str(tmp_path / "pf-vuoto"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "la-vuoto"))
+    appdata = tmp_path / "Roaming"
+    cli = appdata / "npm" / "node_modules" / "9router" / "cli.js"
+    cli.parent.mkdir(parents=True)
+    cli.touch()
+    monkeypatch.setenv("APPDATA", str(appdata))
+    assert new_lesson._find_9router_cli() is None
 
 
 # ------------------------------------------------------------------ cache LLM
@@ -167,13 +224,22 @@ def test_anteprima_non_salta_su_normalize_profilo(monkeypatch, tmp_path):
     preview_from_source() usava `normalize_profilo` col nome semplice, ma quella
     funzione vive in tools/common.py e NON e' fra gli import in testa al modulo:
     l'anteprima moriva subito con "name 'normalize_profilo' is not defined".
-    Non lo prendeva nessun test perche' la funzione viene esercitata solo a
-    runtime. Qui si chiama davvero, con l'LLM sostituito.
+    Qui si chiama davvero, con LLM mockato (il gate LLM e' obbligatorio).
     """
     src = tmp_path / "materiale.txt"
     src.write_text("Il cervello governa il corpo. La memoria conserva. "
                    "Le sinapsi trasmettono. I neuroni comunicano.", encoding="utf-8")
-    monkeypatch.setattr(new_lesson, "ensure_llm", lambda timeout=0: False)
+    monkeypatch.setattr(new_lesson, "ensure_llm", lambda timeout=0: True)
+    struct_ok = {"titolo": "T", "sottotitolo": "S", "intro": "I", "outro": "O",
+                 "citazione": "C",
+                 "moduli": [{"titolo": f"M{i+1}", "testo": "Testo", "punti": ["p"],
+                             "keywords": ["k"], "narrazione": "N",
+                             "quiz_narrazione": "Qn", "quiz": None,
+                             "abbinamenti": [], "vero_falso": [], "sequenza": None,
+                             "compila": [], "scenari": None, "errori": [],
+                             "classificazione": None, "flashcards": [], "workbook": []}
+                            for i in range(4)]}
+    monkeypatch.setattr(new_lesson, "llm_structure", lambda ext, **kw: (struct_ok, "llm"))
     out = new_lesson.preview_from_source(str(src), out_name=str(tmp_path / "ant.json"))
     assert out and out.exists(), "l'anteprima non ha prodotto nessun file"
     struct = json.loads(out.read_text(encoding="utf-8"))
@@ -254,9 +320,39 @@ def test_il_reconfigure_e_a_livello_di_modulo(modulo):
         "main(): i chiamanti che importano la libreria altrimenti restano su cp1252")
 
 def test_config_json_e_json_valido():
-    cfg = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
-    assert cfg["llm_url"].rstrip("/").endswith("/v1")
-    assert cfg["llm_model"] == "comboact"
-    # comboact in catena non deve generare duplicati: llm_structure() deduplica,
-    # ma la config resta leggibile
-    assert isinstance(cfg["llm_modelli_fallback"], list)
+    # config.json e' un file LOCALE (non tracciato da git: puo' contenere
+    # chiave LLM e PIN), quindi su un clone fresco — come in CI — non esiste
+    # e il programma usa i default. Il template versionato e'
+    # config.example.json: si valida sempre quello, e il config locale se c'e'.
+    for nome in ("config.example.json", "config.json"):
+        p = BASE / nome
+        if not p.exists():
+            continue
+        cfg = json.loads(p.read_text(encoding="utf-8"))
+        assert cfg["llm_url"].rstrip("/").endswith("/v1")
+        assert cfg["llm_model"] == "comboact"
+        # comboact in catena non deve generare duplicati: llm_structure() deduplica,
+        # ma la config resta leggibile
+        assert isinstance(cfg["llm_modelli_fallback"], list)
+
+
+def test_start_9router_sganciato_dalla_console_e_log_su_file(monkeypatch, tmp_path):
+    """Regressione \"9router non si avvia\": senza DETACHED_PROCESS il router
+    condivide la console del pannello e muore chiudendo AVVIA.bat; con output
+    su DEVNULL la causa spariva. Ora: sganciato + log su .9router.log."""
+    catturato = {}
+
+    class _FintoPopen:
+        def __init__(self, cmd, **kw):
+            catturato.update(cmd=cmd, **kw)
+
+    monkeypatch.setattr(new_lesson, "BASE", tmp_path)
+    monkeypatch.setattr(new_lesson, "_find_9router_cli", lambda: ["node", "cli.js"])
+    monkeypatch.setattr(new_lesson.subprocess, "Popen", _FintoPopen)
+    assert new_lesson.start_9router() is True
+    assert catturato["shell"] is False
+    assert catturato["stdin"] == new_lesson.subprocess.DEVNULL
+    assert catturato["stdout"] != new_lesson.subprocess.DEVNULL
+    if hasattr(new_lesson.subprocess, "DETACHED_PROCESS"):
+        assert catturato["creationflags"] & new_lesson.subprocess.DETACHED_PROCESS
+    assert (tmp_path / "logs" / ".9router.log").exists()

@@ -1,9 +1,39 @@
 # normalizza gli a-capo: LF nei sorgenti, fine riga coerente su ogni sistema
 * text=auto
+
+# Sorgenti e config
 *.py text eol=lf
-*.bat text eol=crlf
-*.md text eol=lf
-*.json text eol=lf
 *.js text eol=lf
 *.css text eol=lf
 *.html text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.ini text eol=lf
+*.svg text eol=lf
+
+# Script Windows
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binari
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.mp3 binary
+*.wav binary
+*.m4a binary
+*.mp4 binary
+*.zip binary
+*.pdf binary
+*.docx binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.db binary

@@ -59,29 +59,47 @@ def host_allowed(host_header, allowed, port=None):
     return ("[%s]" % host) in allowed
 
 
-def same_origin_post(headers, allowed):
+def same_origin_post(headers, allowed, port=None):
     """True se una POST può provenire dalla nostra stessa interfaccia.
 
     I browser moderni mandano sempre `Origin` (POST) o `Sec-Fetch-Site`. Se
     sono presenti devono essere coerenti con l'origine del pannello; se sono
     assenti si tratta di un client non-browser (curl, script, app.py), che non
     è un vettore CSRF e viene lasciato passare.
+
+    `port` (facoltativa): se data, l'origine (o il referer) devono dichiarare
+    la STESSA porta effettiva del pannello (porta assente = 80/443 dello
+    schema). Prima si confrontava solo l'host: una pagina servita da un'altra
+    porta di localhost (stessa macchina, origine diversa: http://localhost:9999)
+    passava il controllo anti-CSRF.
     """
+    def _host_ok(netloc, scheme=""):
+        host, hport = split_host_port(netloc)
+        if not host:
+            return True
+        if not (host in allowed or ("[%s]" % host) in allowed):
+            return False
+        if port is not None:
+            eff = hport or ("443" if scheme == "https" else "80")
+            if eff != str(port):
+                return False
+        return True
+
     try:
         site = (headers.get("Sec-Fetch-Site") or "").strip().lower()
         if site and site not in ("same-origin", "none", "same-site"):
             return False
         origin = (headers.get("Origin") or "").strip()
         if origin and origin != "null":
-            ohost, _ = split_host_port(urllib.parse.urlparse(origin).netloc)
-            if ohost and not (ohost in allowed or ("[%s]" % ohost) in allowed):
+            u = urllib.parse.urlparse(origin)
+            if u.scheme not in ("http", "https") or not _host_ok(u.netloc, u.scheme):
                 return False
         elif origin == "null":
             return False
         referer = (headers.get("Referer") or "").strip()
         if not origin and referer and site:
-            rhost, _ = split_host_port(urllib.parse.urlparse(referer).netloc)
-            if rhost and not (rhost in allowed or ("[%s]" % rhost) in allowed):
+            u = urllib.parse.urlparse(referer)
+            if u.netloc and not _host_ok(u.netloc, u.scheme):
                 return False
     except Exception:
         return False

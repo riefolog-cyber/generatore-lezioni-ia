@@ -8,21 +8,15 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 import new_lesson  # noqa: E402
 from new_lesson import (_accetta_moduli, _check_struct, _norm_opts,  # noqa: E402
-                        _regole_adattive, _tts_text, _weighted_words,
-                        build_slides, fallback_structure, parse_json,
+                        _regole_adattive,
+                        build_slides, parse_json,
                         profilo_moduli, sanitize_stem)
 from sources import (SUPPORTED_EXT, is_url, is_youtube,  # noqa: E402
                      extract_source, parse_html)
-
-
-# ---------------------------------------------------------------- _tts_text
-def test_tts_abbreviazioni():
-    t = _tts_text("Vedi es. l'art. 5, pag. 3.")
-    assert "esempio" in t and "articolo" in t and "pagina" in t
 
 
 # ------------------------------------------------------- _accetta_moduli (profilo)
@@ -63,16 +57,6 @@ def test_player_chiave_ripresa_con_impronta():
     assert "_fingerprint" in src
     assert "slides.length + 's-'" in src
 
-
-
-def test_tts_simboli():
-    t = _tts_text("Sconto del 20% e prezzo €5 → ok")
-    assert "percento" in t and "euro" in t and "porta a" in t
-
-
-def test_tts_niente_spazi_doppi():
-    t = _tts_text("Ciao  mondo  ,   fine")
-    assert "  " not in t
 
 
 # ---------------------------------------------------------------- parse_json
@@ -116,6 +100,12 @@ def test_extract_api_body_vuoto_solleva():
 def test_risposta_testo_usa_reasoning_se_content_e_vuoto():
     out = {"choices": [{"message": {"content": "", "reasoning": '{"moduli":[{"titolo":"A"}]}'}}]}
     assert new_lesson._risposta_testo(out).startswith('{"moduli"')
+
+
+def test_risposta_testo_usa_reasoning_content_openai_compat():
+    # comboact/nemotron espone il pensiero come reasoning_content (non reasoning)
+    out = {"choices": [{"message": {"content": "", "reasoning_content": "Sto pensando..."}}]}
+    assert "pensando" in new_lesson._risposta_testo(out)
 
 
 def test_ripara_json_troncato_tiene_i_moduli_completi():
@@ -221,24 +211,11 @@ def test_regole_adattive_materiale_lungo():
     assert nmin >= 4 and nmax >= 5
 
 
-# ---------------------------------------------------------------- _weighted_words
-def test_weighted_words_coprono_la_durata():
-    words = _weighted_words("una frase di prova", 4.0)
-    assert words and len(words) == 4
-    assert abs(words[-1][1] - 4.0) < 0.01
-    assert all(a <= b for a, b, _ in words)
-
-
-# ---------------------------------------------------------------- fallback_structure
-def test_fallback_structure_moduli_da_sezioni():
-    ext = {"title": "Titolo", "sections": [
-        {"heading": "Sezione 1", "paras": ["Testo uno.", "Testo due."]},
-        {"heading": "Sezione 2", "paras": ["Testo tre."]},
-    ]}
-    struct = fallback_structure(ext)
-    assert struct["titolo"] == "Titolo"
-    assert len(struct["moduli"]) == 2
-    assert struct["moduli"][0]["quiz"] is None
+# ---------------------------------------------------------------- no fallback BOZZA
+def test_fallback_structure_rimosso():
+    """Il progetto non genera piu' lezioni BOZZA/fallback: serve un LLM."""
+    import new_lesson
+    assert not hasattr(new_lesson, "fallback_structure")
 
 
 # ---------------------------------------------------------------- build_slides
@@ -289,7 +266,14 @@ def test_llm_cache_put_get_roundtrip():
 
 
 # ---------------------------------------------------------------- export_single
-def test_export_single_incorpora_css_js_audio():
+def test_export_single_incorpora_css_js_senza_audio():
+    """CSS, JS e dati stanno dentro il file unico; gli mp3 NO.
+
+    Il player è di testo (nessun motore audio: la voce è stata rimossa):
+    incorporare le vecchie tracce narration-XX.mp3 come data URI gonfiava il
+    file unico di ~2,5 MB senza che nulla le suonasse. L'export toglie i campi
+    audio (audio/words/caption) dai dati inline.
+    """
     import tempfile
     from export_single import export_single
     with tempfile.TemporaryDirectory() as td:
@@ -306,17 +290,23 @@ def test_export_single_incorpora_css_js_audio():
         (d / "assets" / "audio" / "narration-01.mp3").write_bytes(b"\x00\x01\x02")
         (d / "lesson-data.js").write_text(
             'window.LESSON_DATA={"titolo":"T","slides":'
-            '[{"audio":"./assets/audio/narration-01.mp3"}]};',
+            '[{"audio":"./assets/audio/narration-01.mp3",'
+            '"words":["a",0,1],"caption":"./assets/captions/narration-01.vtt",'
+            '"title":"Apertura"}]};',
             encoding="utf-8")
         out = export_single(d, out_path=root / "Lezione_Prova_singola.html")
         html = out.read_text(encoding="utf-8")
         assert out.exists()
-        # audio incorporato come data URI, niente riferimenti esterni rimasti
-        assert "data:audio/mpeg;base64" in html
+        # niente audio incorporato, niente riferimenti esterni rimasti
+        assert "data:audio/mpeg;base64" not in html
         assert 'href="main.css' not in html
         assert 'src="main.js' not in html
         assert 'src="lesson-data.js' not in html
         assert 'assets/audio/narration-01.mp3' not in html
+        # i dati restano (con il titolo), solo senza i campi morti dell'audio
+        assert "window.LESSON_DATA" in html
+        assert '"title": "Apertura"' in html or '"title":"Apertura"' in html
+        assert '"audio"' not in html.split("window.LESSON_DATA", 1)[1][:400]
 
 
 # ---------------------------------------------------------------- sources
@@ -359,7 +349,7 @@ if __name__ == "__main__":
     # esecuzione senza pytest: python tests/test_core.py
     import traceback
     try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except Exception:
         pass
     failed = 0

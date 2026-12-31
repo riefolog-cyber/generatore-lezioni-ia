@@ -6,9 +6,9 @@ Scrive solo chiavi note e valide, in modo atomico. Non espone mai
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
-import re
 import tempfile
 import threading
 from pathlib import Path
@@ -21,16 +21,42 @@ _UPDATE_LOCK = threading.Lock()
 PUBLIC_FIELDS = {
     "porta": ("number", 1024, 65535, 8341),
     "max_upload_mb": ("number", 1, 200, 100),
-    "cache_max_mb": ("number", 50, 2000, 300),
+    # cache_max_mb (cache delle voci TTS) e' morta insieme alla voce: la
+    # lezione e' di testo e non esiste piu' alcun file audio da mettere in
+    # cache. Toglierla evita un'impostazione che non fa piu' nulla.
     "whisper_model": ("choice", ("tiny", "base", "small"), None, "base"),
     "pin_docente": ("text", 0, 12, ""),
     "lan_ip_fisso": ("text", 0, 15, ""),
     "theme": ("choice", ("dark", "light"), None, "dark"),
+    "llm_model": ("text", 0, 120, "comboact"),
+    "llm_verify_ttl": ("number", 30, 3600, 300),
+    "llm_probe_timeout": ("number", 3, 30, 12),
+    "llm_history_max_kb": ("number", 32, 2048, 256),
+    "llm_audit_max_kb": ("number", 32, 2048, 256),
+    "diag_check_timeout": ("number", 5, 60, 20),
+    "llm_probe_budget_s": ("number", 10, 120, 45),
+    "trash_keep_batches": ("number", 1, 20, 2),
+    "trash_keep_days": ("number", 1, 365, 30),
+    "trash_auto_prune": ("bool", None, None, True),
+    "trash_warn_batches": ("number", 1, 500, 10),
+    "trash_warn_mb": ("number", 10, 10240, 200),
 }
 
 
 def _validate(name, value):
     kind, lo, hi, default = PUBLIC_FIELDS[name]
+    if kind == "bool":
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)) and value in (0, 1):
+            return bool(value)
+        if isinstance(value, str):
+            v = value.strip().lower()
+            if v in {"1", "true", "yes", "on"}:
+                return True
+            if v in {"0", "false", "no", "off", ""}:
+                return False
+        raise ValueError(f"Valore non valido per {name}.")
     if kind == "number":
         try:
             clean = int(value)
@@ -45,8 +71,11 @@ def _validate(name, value):
             raise ValueError(f"Valore non valido per {name}.")
         return clean
     clean = str(value or "")[:hi]
-    if name == "lan_ip_fisso" and clean and not re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", clean):
-        raise ValueError("Indirizzo IP non valido.")
+    if name == "lan_ip_fisso" and clean:
+        try:
+            ipaddress.IPv4Address(clean)
+        except ValueError:
+            raise ValueError("Indirizzo IP non valido.")
     if name == "pin_docente" and clean and not clean.isdigit():
         raise ValueError("Il PIN deve contenere solo numeri.")
     return clean
@@ -101,6 +130,8 @@ def update_public(values, path=None):
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(current, f, ensure_ascii=False, indent=2)
                 f.write("\n")
+                f.flush()
+                os.fsync(f.fileno())
             os.replace(tmp, path)
         finally:
             try:

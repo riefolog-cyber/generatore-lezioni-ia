@@ -8,6 +8,7 @@ Supporta solo quello che serve al pannello (URL brevi LAN):
 
 Byte-mode, EC level L, auto-versione 1..10 (URL LAN < 200 byte).
 """
+from functools import lru_cache
 import struct
 import zlib
 
@@ -261,6 +262,7 @@ def qr_svg(text, scale=4, border=2, dark="#111", light="#fff"):
             % (n * scale, n * scale, n, n, n, n, light, dark, "".join(parts)))
 
 
+@lru_cache(maxsize=16)
 def qr_png_bytes(text, scale=5, border=4):
     size, at = qr_matrix(text)
     n = size + border * 2

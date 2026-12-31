@@ -13,7 +13,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
-sys.path.insert(0, str(BASE))
+sys.path.insert(0, str(BASE / "src"))
 
 
 def lan_ips():
@@ -29,11 +29,12 @@ def lan_ips():
         pass
     # 2) IP di uscita verso internet (fallisce senza internet: ok, si ignora)
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.settimeout(1.5)
-        s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
-        s.close()
+        # `with`: se connect() fallisce il socket veniva lasciato aperto fino
+        # alla GC (stesso difetto gia' corretto in panel._local_ips).
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.settimeout(1.5)
+            s.connect(("8.8.8.8", 80))
+            ip = s.getsockname()[0]
         if not ip.startswith("127."):
             ips.add(ip)
     except Exception:
@@ -48,8 +49,10 @@ def configured_ip():
         fisso = str(load_config().get("lan_ip_fisso") or "").strip()
     except Exception:
         fisso = ""
-    import re
-    if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", fisso or ""):
+    try:
+        import ipaddress
+        ipaddress.IPv4Address(fisso)
+    except Exception:
         fisso = ""
     return fisso, lan_ips()
 
@@ -82,27 +85,30 @@ def diagnose(port=None):
     port = int(port or cfg.get("porta", 8341))
     fisso, ips = configured_ip()
     primario = fisso or (ips[0] if ips else "")
+    # disco e porta si calcolano UNA volta: disk_free_mb() e port_free()
+    # venivano chiamati due volte a testa per riempire le chiavi alias.
+    disco = disk_free_mb()
+    libera = port_free(port)
     out = {
         "port": port, "porta": port,
-        "port_free": port_free(port), "porta_libera": port_free(port),
+        "port_free": libera, "porta_libera": libera,
         "lan_ip_fisso": fisso, "lan_ips": ips, "lan_ip": primario,
         "ip": primario, "url_locale": f"http://localhost:{port}/",
         "url_lan": f"http://{primario}:{port}/" if primario else None,
         "same_configured_ip": bool(fisso and fisso in ips),
         "stesso_ip_configurato": bool(fisso and fisso in ips),
         "wifi_ok": bool(primario), "firewall_ok": None,
-        "disk_free_gb": round(disk_free_mb()["liberi_mb"] / 1024, 1),
-        "disco": disk_free_mb(),
+        "disk_free_gb": round(disco["liberi_mb"] / 1024, 1),
+        "disco": disco,
         "warnings": ([] if primario else ["Nessun indirizzo LAN rilevato: controlla Wi-Fi o configura lan_ip_fisso in config.json."]),
         "lezioni": len([p for p in BASE.glob("*_lesson")
                         if p.is_dir() and (p / "index.html").exists()]),
         "deps": {},
         "ok": bool(primario),
     }
-    for mod in ("docx", "edge_tts", "pypdf", "youtube_transcript_api"):
+    for mod in ("docx", "pypdf", "youtube_transcript_api"):
         # find_spec e non __import__: verificare la presenza di una libreria non
-        # deve eseguirla. edge_tts da sola costava ~1,1 s a import e la
-        # diagnostica viene aperta proprio quando qualcosa non va.
+        # deve eseguirla, e la diagnostica viene aperta quando qualcosa non va.
         try:
             out["deps"][mod] = importlib.util.find_spec(mod) is not None
         except (ImportError, ValueError):
@@ -114,7 +120,7 @@ def diagnose(port=None):
 if __name__ == "__main__":
     import json
     try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except Exception:
         pass
     print(json.dumps(diagnose(), indent=2, ensure_ascii=False))

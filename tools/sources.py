@@ -19,33 +19,43 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import threading
 import time
 import urllib.parse
 import urllib.request
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
+
+try:  # importato come tools.sources (test, pannello)
+    from .whisper_paths import whisper_cache_dir
+except ImportError:  # tools/ e' in sys.path: import di primo livello
+    from whisper_paths import whisper_cache_dir  # type: ignore[no-redef]
 
 # Whisper viene caricato solo al primo audio trascritto e riusato per gli altri.
 _WHISPER_MODEL = None
 _WHISPER_BACKEND = None
 # Cache dei modelli caricati. E' una dict mutata da piu' thread: vedi
 # new_lesson._LLM_MORTE per il motivo del lock.
-_WHISPER_MODELS = {}
+_WHISPER_MODELS: dict = {}
 _WHISPER_MODELS_LOCK = threading.Lock()
-_WHISPER_CACHE_DIR = Path(__file__).resolve().parent.parent / ".whisper_cache"
+_WHISPER_CACHE_DIR = whisper_cache_dir()
 _TRANSCRIBE_CANCEL = threading.Event()
 _TRANSCRIBE_PROGRESS = None
+_TRANSCRIBE_PROGRESS_LOCK = threading.Lock()
 
 # Messaggio unico quando nessun backend di trascrizione e disponibile: su x64 si
 # risolve con faster-whisper, su ARM serve whisper.cpp (vedi tools/whisper_cpp.py).
 _NESSUNA_TRASCRIZIONE = (
-    "Trascrizione audio non disponibile.\n"
-    "  x64:  pip install faster-whisper\n"
-    "  ARM:  scarica whisper-bin-win-cpu-arm64.zip ed estraila in "
-    ".whisper_cache\\whisper-cpp\\ (copia TUTTA la cartella Release: "
+    "Trascrizione audio non disponibile: serve Whisper (motore locale).\n"
+    "  x64:  pip install faster-whisper (su Python 3.15 non e' ancora "
+    "installabile: usa whisper.cpp come su ARM)\n"
+    "  ARM:  scarica whisper-bin-win-cpu-arm64.zip ed estraila nella cartella "
+    "%LOCALAPPDATA%\\GeneratoreLezioni\\whisper_cache\\whisper-cpp\\ "
+    "(oppure MINDSMITH_WHISPER_CACHE): copia TUTTA la cartella Release: "
     "l'eseguibile va tenuto insieme alle sue DLL)"
 )
 
@@ -58,7 +68,8 @@ def begin_transcription():
 
 def set_transcription_progress(callback):
     global _TRANSCRIBE_PROGRESS
-    _TRANSCRIBE_PROGRESS = callback
+    with _TRANSCRIBE_PROGRESS_LOCK:
+        _TRANSCRIBE_PROGRESS = callback
 
 
 def cancel_transcription():
@@ -68,7 +79,12 @@ def cancel_transcription():
 
 def is_transcription_cancelled():
     return _TRANSCRIBE_CANCEL.is_set()
-SUPPORTED_EXT = {".docx", ".pdf", ".txt", ".md", ".html", ".htm", ".pptx", ".epub", ".mp3", ".m4a", ".wav"}
+
+
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+IMAGE_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+              ".webp": "image/webp", ".gif": "image/gif"}
+SUPPORTED_EXT = {".docx", ".pdf", ".txt", ".md", ".html", ".htm", ".pptx", ".epub", ".mp3", ".m4a", ".wav"} | IMAGE_EXT
 
 _UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                      "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"}
@@ -105,7 +121,10 @@ def _check_public_url(url):
             ip = ipaddress.ip_address(info[4][0])
         except ValueError:
             raise ValueError(f"Indirizzo non valido: {info[4][0]}")
-        if (ip.is_private or ip.is_loopback or ip.is_link_local
+        # is_global copre anche i casi che l'elenco esplicito perdeva
+        # (shared 100.64/10, site-local IPv6, riservati nuovi): un indirizzo
+        # raggiungibile solo dentro la rete locale non deve mai essere letto.
+        if (not ip.is_global or ip.is_private or ip.is_loopback or ip.is_link_local
                 or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
             raise ValueError(f"Indirizzo non pubblico ({ip}): download rifiutato")
     return url
@@ -247,25 +266,6 @@ def _ripara_testo(text):
     return text.strip("\n")
 
 
-def _pulisci_estratto(ext):
-    """Applica la pulizia a titolo, intestazioni e paragrafi di una fonte."""
-    if not isinstance(ext, dict):
-        return ext
-    titolo = _ripara_testo(ext.get("title") or "")
-    ext["title"] = titolo or ext.get("title")
-    sezioni = []
-    for s in ext.get("sections") or []:
-        if not isinstance(s, dict):
-            continue
-        if s.get("heading"):
-            s["heading"] = _ripara_testo(str(s["heading"])) or None
-        s["paras"] = [p for p in (_ripara_testo(str(p)) for p in (s.get("paras") or [])) if p]
-        if s["paras"] or s.get("heading"):
-            sezioni.append(s)
-    ext["sections"] = sezioni
-    return ext
-
-
 def _whisper_model_name():
     try:
         from common import load_config
@@ -294,14 +294,14 @@ def _load_whisper_model(name, duration=0.0):
             cpu_threads=max(1, min(8, os.cpu_count() or 1)))
         with _WHISPER_MODELS_LOCK:
             _WHISPER_MODELS[name] = (model, "faster-whisper")
-        _WHISPER_MODEL, _WHISPER_BACKEND = model, "faster-whisper"
+            _WHISPER_MODEL, _WHISPER_BACKEND = model, "faster-whisper"
         return model
     if importlib.util.find_spec("whisper") is not None:
         import whisper
         model = whisper.load_model(name)
         with _WHISPER_MODELS_LOCK:
             _WHISPER_MODELS[name] = (model, "whisper")
-        _WHISPER_MODEL, _WHISPER_BACKEND = model, "whisper"
+            _WHISPER_MODEL, _WHISPER_BACKEND = model, "whisper"
         return model
     # Windows ARM: whisper.cpp, binario nativo (NEON, build anche per Adreno).
     try:
@@ -315,7 +315,7 @@ def _load_whisper_model(name, duration=0.0):
         cancel=_TRANSCRIBE_CANCEL, duration=duration)
     with _WHISPER_MODELS_LOCK:
         _WHISPER_MODELS[name] = (model, "whisper-cpp")
-    _WHISPER_MODEL, _WHISPER_BACKEND = model, "whisper-cpp"
+        _WHISPER_MODEL, _WHISPER_BACKEND = model, "whisper-cpp"
     return model
 
 
@@ -391,11 +391,42 @@ def _clean_xml_text(value):
     return re.sub(r"\s+", " ", value or "").strip()
 
 
+_ZIP_MAX_ENTRY = 25 * 1024 * 1024    # decompresso: oltre, non e' un documento
+_ZIP_MAX_TOTAL = 150 * 1024 * 1024
+
+
+def _zip_guard(path):
+    """Rifiuta ZIP 'bomba': entry decompressa enorme o totale sproporzionato.
+
+    I formati docx/pptx/epub sono ZIP e l'upload e' limitato sul file
+    COMPRESSO: poche decine di KB di zeri comprimono in un file da 100 MB
+    che, aperto in memoria (python-docx, XML), esaurisce la RAM del pannello.
+    `ZipInfo.file_size` e' la dimensione DECOMPRESSA dichiarata: si controlla
+    prima di leggere qualsiasi entry.
+    """
+    import zipfile
+    try:
+        with zipfile.ZipFile(str(path)) as zf:
+            totale = 0
+            for info in zf.infolist():
+                if info.file_size > _ZIP_MAX_ENTRY:
+                    raise ValueError(
+                        f"Documento troppo grande da aprire: "
+                        f"{info.filename} supera {_ZIP_MAX_ENTRY // (1024 * 1024)} MB.")
+                totale += info.file_size
+                if totale > _ZIP_MAX_TOTAL:
+                    raise ValueError("Documento troppo grande da aprire (contenuto oltre "
+                                     f"{_ZIP_MAX_TOTAL // (1024 * 1024)} MB).")
+    except zipfile.BadZipFile:
+        raise  # lo gestisce il chiamante come "non e' un documento valido"
+
+
 def extract_pptx(path):
     """Estrae il testo delle slide usando solo zipfile/XML standard."""
     import xml.etree.ElementTree as ET
     import zipfile
     sections, title = [], None
+    _zip_guard(path)
     with zipfile.ZipFile(str(path)) as zf:
         names = sorted((n for n in zf.namelist()
                         if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
@@ -419,6 +450,7 @@ def extract_epub(path):
     import xml.etree.ElementTree as ET
     import zipfile
     sections, title = [], None
+    _zip_guard(path)
     with zipfile.ZipFile(str(path)) as zf:
         names = [n for n in zf.namelist()
                  if n.lower().endswith((".xhtml", ".html", ".htm"))]
@@ -506,6 +538,7 @@ def extract_audio(path):
 def extract_docx(path):
     """Estrae titolo + sezioni (heading -> paragrafi) da un .docx (python-docx)."""
     from docx import Document
+    _zip_guard(path)
     d = Document(str(path))
     title, sections, cur = None, [], None
 
@@ -557,7 +590,7 @@ def extract_pdf(path):
         from pypdf import PdfReader
     except Exception:
         raise ValueError("Leggere i PDF richiede pypdf: "
-                         "pip install -r requirements-extra.txt")
+                         "pip install -r config/requirements-extra.txt")
     reader = PdfReader(str(path))
     pages = []
     # tetto alle pagine: un PDF da 1000 pagine teneva in memoria l'elenco
@@ -610,8 +643,8 @@ class _HtmlExtractor(HTMLParser):
         self.title = None
         self.cur_head = None
         self.paras = []
-        self.sections = []
         self._buf = []
+        self._head_buf = ""
         self._skip = 0
 
     def handle_starttag(self, tag, attrs):
@@ -642,7 +675,6 @@ class _HtmlExtractor(HTMLParser):
         if self.cur_head == "__TITLE__":
             self.title = (self.title or "") + data
         elif self.cur_head:
-            self._head_buf = getattr(self, "_head_buf", "")
             self._head_buf += data
         elif data.strip():
             self._buf.append(data)
@@ -651,7 +683,7 @@ class _HtmlExtractor(HTMLParser):
         txt = re.sub(r"\s+", " ", " ".join(self._buf)).strip()
         self._buf = []
         if self.cur_head and self.cur_head != "__TITLE__":
-            head = re.sub(r"\s+", " ", getattr(self, "_head_buf", "")).strip()
+            head = re.sub(r"\s+", " ", self._head_buf).strip()
             self._head_buf = ""
             if head:
                 self.paras.append({"heading": head, "paras": []})
@@ -713,9 +745,9 @@ def _youtube_meta(url):
         html = raw.decode("utf-8", errors="replace")
         title = re.search(r"<title>([^<]+)</title>", html)
         desc = re.search(r'<meta\s+name="description"\s+content="([^"]+)"', html)
-        return {"title": (title.group(1).replace(" - YouTube", "").strip()
+        return {"title": (unescape(title.group(1)).replace(" - YouTube", "").strip()
                           if title else None),
-                "description": desc.group(1) if desc else ""}
+                "description": unescape(desc.group(1)) if desc else ""}
     except Exception:
         return {"title": None, "description": ""}
 
@@ -795,6 +827,93 @@ def extract_text_raw(text, title=None):
     return _split_into_sections(text, title=title or "Materiale incollato")
 
 
+def _find_tesseract():
+    """Binario Tesseract per l'OCR delle immagini: variabile d'ambiente
+    TESSERACT_PATH, poi PATH, poi la posizione standard dell'installer
+    Windows. Stringa vuota = OCR non disponibile (e l'immagine resta
+    comunque valida per visione LLM ed embedding)."""
+    cand = (os.environ.get("TESSERACT_PATH") or "").strip()
+    if cand and Path(cand).is_file():
+        return cand
+    trov = shutil.which("tesseract")
+    if trov:
+        return trov
+    pf = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tesseract-OCR" / "tesseract.exe"
+    return str(pf) if pf.is_file() else ""
+
+
+def _scegli_lingue_ocr(disponibili):
+    """Italiano+inglese se ci sono entrambi (le scansioni scolastiche sono
+    quasi sempre in italiano, ma nomi propri e termini tecnici sono inglesi),
+    altrimenti la prima disponibile, infine 'eng' come ripiego."""
+    if "ita" in disponibili and "eng" in disponibili:
+        return "ita+eng"
+    if "ita" in disponibili:
+        return "ita"
+    if "eng" in disponibili:
+        return "eng"
+    return disponibili[0] if disponibili else "eng"
+
+
+_OCR_LINGUE = None
+_OCR_LINGUE_LOCK = threading.Lock()
+
+
+def _ocr_lingue(exe):
+    global _OCR_LINGUE
+    with _OCR_LINGUE_LOCK:
+        if _OCR_LINGUE is None:
+            try:
+                out = subprocess.run([exe, "--list-langs"], capture_output=True,
+                                     text=True, timeout=20)
+                disp = [ln.strip() for ln in out.stdout.splitlines()[1:] if ln.strip()]
+            except Exception:
+                disp = []
+            _OCR_LINGUE = _scegli_lingue_ocr(disp)
+        return _OCR_LINGUE
+
+
+def _ocr_immagine(p):
+    """Testo letto da una foto con Tesseract (pagina scansionata, foto di
+    lavagna/slide). Stringa vuota se Tesseract non c'e' o non legge nulla:
+    mai un'eccezione, perche' l'immagine resta materiale valido lo stesso
+    (visione LLM + foto incorporata). PSM 6 = blocco di testo uniforme,
+    il piu' adatto a pagine e documenti fotografati."""
+    exe = _find_tesseract()
+    if not exe:
+        return ""
+    try:
+        out = subprocess.run([exe, str(p), "stdout", "-l", _ocr_lingue(exe), "--psm", "6"],
+                             capture_output=True, text=True, encoding="utf-8",
+                             errors="ignore", timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    righe = [ln.strip() for ln in (out.stdout or "").splitlines() if ln.strip()]
+    return "\n".join(righe).strip()
+
+
+def extract_image(p):
+    """Immagine come materiale. Se la foto contiene testo leggibile
+    (pagina scansionata, foto della lavagna) e Tesseract e' installato, il
+    testo letto con OCR diventa materiale testuale vero; in ogni caso la
+    foto viene incorporata nella lezione e, con 9router attivo, il LLM la
+    guarda anche con la visione (vedi new_lesson._parti_contenuto_immagine).
+    Il meta `image` porta percorso e tipo MIME al generatore."""
+    titolo = p.stem.replace("_", " ").replace("-", " ").strip() or "Immagine"
+    titolo = titolo[:80]
+    meta = {"path": str(p), "name": p.name,
+            "mime": IMAGE_MIME.get(p.suffix.lower(), "image/png")}
+    testo = _ocr_immagine(p)
+    if len(testo) >= 40:
+        est = _split_into_sections(testo, title=titolo)
+        est["image"] = {**meta, "ocr": True}
+        return est
+    return {"title": titolo,
+            "sections": [{"heading": None,
+                          "paras": [f"Immagine fornita dal docente: {p.name}"]}],
+            "image": meta}
+
+
 # ------------------------------------------------------------------ dispatch
 def extract_source(source):
     """Punto d'ingresso unico: accetta un percorso file oppure un URL."""
@@ -816,8 +935,11 @@ def extract_source(source):
         return extract_audio(p)
     if ext == ".pdf":
         return extract_pdf(p)
+    if ext in IMAGE_EXT:
+        return extract_image(p)
     if ext in SUPPORTED_EXT:
         return extract_text(p)
     raise ValueError(f"Formato non supportato ({ext or 'nessuna estensione'}): "
-                     "usa .docx, .pdf, .pptx, .epub, .txt, .md, .html, .mp3, .m4a, .wav "
+                     "usa .docx, .pdf, .pptx, .epub, .txt, .md, .html, .mp3, .m4a, .wav, "
+                     "immagini .png/.jpg/.webp/.gif "
                      "oppure un URL di sito/YouTube.")

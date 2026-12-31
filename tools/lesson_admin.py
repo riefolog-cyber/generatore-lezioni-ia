@@ -9,7 +9,6 @@ import html
 import json
 
 from common import write_text_atomic
-import os
 import re
 import shutil
 from pathlib import Path
@@ -36,7 +35,14 @@ def _safe_lesson(base, name, parent):
 
 def safe_lesson(base, name):
     """Restituisce una lezione attiva dopo tutti i controlli di sicurezza."""
-    return _safe_lesson(Path(base), name, Path(base))
+    base = Path(base)
+    try:
+        return _safe_lesson(base, name, base)
+    except ValueError:
+        lez = base / "lezioni"
+        if lez.is_dir():
+            return _safe_lesson(lez, name, lez)
+        raise
 
 
 def safe_archived(base, name):
@@ -92,7 +98,9 @@ def lesson_info(base, name):
 
 
 def _update_lesson_dir(lesson, old_name, new_name):
-    """Aggiorna il nome usato dal player per inviare la classifica."""
+    """Aggiorna window.LESSON_DIR nell'index: e' il nome cartella che il
+    player usa per registrare il service worker (e che lo spegne nei file
+    singoli esportati)."""
     index = lesson / "index.html"
     if not index.exists():
         return
@@ -101,9 +109,8 @@ def _update_lesson_dir(lesson, old_name, new_name):
     new = f'window.LESSON_DIR = "{new_name}";'
     if old not in text:
         return
-    tmp = index.with_suffix(".html.tmp")
-    tmp.write_text(text.replace(old, new, 1), encoding="utf-8")
-    os.replace(tmp, index)
+    # stesso helper atomico usato per lesson-data.js: niente file temporaneo fisso
+    write_text_atomic(index, text.replace(old, new, 1))
 
 
 def _retitle_lesson(lesson, new_title):
