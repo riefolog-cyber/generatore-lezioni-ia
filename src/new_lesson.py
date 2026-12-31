@@ -46,6 +46,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -724,19 +725,33 @@ def _sse_answer(body):
         for ch in obj.get("choices") or []:
             delta = ch.get("delta") or {}
             msg = ch.get("message") or {}
-            for campo, dest in (("content", contenuto), ("reasoning", ragionamento)):
-                for testo in (delta.get(campo), msg.get(campo)):
-                    if isinstance(testo, str) and testo:
-                        dest.append(testo)
+            # content: accumula delta.content (e fallback message.content)
+            for testo in (delta.get("content"), msg.get("content")):
+                if isinstance(testo, str) and testo:
+                    contenuto.append(testo)
+            # reasoning: accumula delta.reasoning_content/reasoning/thinking
+            # (alcuni router usano reasoning_content, altri reasoning)
+            preso = False
+            for src in (delta, msg):
+                for campo in ("reasoning_content", "reasoning", "thinking"):
+                    val = src.get(campo)
+                    if isinstance(val, str) and val:
+                        ragionamento.append(val)
+                        preso = True
+                        break
+                if preso:
+                    break
             if ch.get("finish_reason"):
                 finish = ch["finish_reason"]
         if obj.get("usage"):
             uso = obj["usage"]
+    rag = "".join(ragionamento)
     return {"id": "sse", "usage": uso or {},
             "choices": [{"index": 0, "finish_reason": finish,
                          "message": {"role": "assistant",
                                      "content": "".join(contenuto),
-                                     "reasoning": "".join(ragionamento)}}]}
+                                     "reasoning": rag,
+                                     "reasoning_content": rag}}]}
 
 
 def _extract_api_body(body):
@@ -863,16 +878,25 @@ def _ripara_json(txt):
     return obj
 
 
-# Parametri LLM tarati sulle rotte gratuite del router: una richiesta enorme
-# (prompt lungo + tetto output alto) viene rifiutata con 503/429 e la fase LLM
-# finisce in timeout. Sovrascrivibili da config.json.
-LLM_REQUEST_TIMEOUT = int(CONFIG.get("llm_timeout", 120))    # secondi per singola richiesta
-LLM_TOTAL_DEADLINE = int(CONFIG.get("llm_deadline", 240))    # secondi totali per la fase LLM
-LLM_MAX_TOKENS = int(CONFIG.get("llm_max_tokens", 8000))     # tetto output per richiesta
-LLM_PARALLEL = max(1, int(CONFIG.get("llm_parallel", 4)))    # attività generate in parallelo
+# Parametri LLM tarati sulle rotte gratuite del router (9router/comboact).
+# Timeout lungo (180-300s) per generazioni lente; max_tokens generoso per
+# sezione; concorrenza bassa (2-3) con coda per evitare 429/risposte vuote.
+# Sovrascrivibili da config.json.
+LLM_REQUEST_TIMEOUT = max(60, min(int(CONFIG.get("llm_timeout", 240)), 300))  # s per richiesta
+LLM_TOTAL_DEADLINE = max(120, int(CONFIG.get("llm_deadline", 600)))           # s totali per fase
+LLM_MAX_TOKENS = max(2000, min(int(CONFIG.get("llm_max_tokens", 8000)), 16000))  # tetto output
+LLM_PARALLEL = max(1, min(int(CONFIG.get("llm_parallel", 2)), 3))  # max 2-3 richieste concorrenti
+# guardrail: prompt totale sotto ~16-20k token (stima conservativa ~3.5 char/token)
+LLM_MAX_PROMPT_CHARS = max(8000, int(CONFIG.get("llm_max_prompt_chars", 56000)))
 # "due_fasi" = scheletro + attività modulo per modulo (regge i tetti di token
 # delle rotte gratuite); "unica" = una sola richiesta con il pacchetto completo.
 LLM_MODO = str(CONFIG.get("llm_modo", "due_fasi")).lower()
+# A/B test: disattiva Token Saver (Caveman/Ponytail/REA) lato router per le
+# richieste dell'app, perché può comprimere/alterare istruzioni e favorire
+# risposte vuote o troppo corte. Default: disattivato (piu' fedele al prompt).
+LLM_DISABLE_TOKEN_SAVER = bool(CONFIG.get("llm_disable_token_saver", True))
+# Semaforo globale: limita davvero le richieste LLM concorrenti (coda).
+_LLM_SEMA = threading.BoundedSemaphore(LLM_PARALLEL)
 
 # Rotte risultate non disponibili (cooldown/quota) durante la build corrente:
 # ritentarle a ogni modulo costa minuti di attesa senza possibilità di riuscita.
@@ -885,19 +909,87 @@ _LLM_MORTE_LOCK = threading.Lock()
 
 def _llm_headers():
     h = {"Content-Type": "application/json"}
-    if LLM_API_KEY:
-        h["Authorization"] = f"Bearer {LLM_API_KEY}"
+    # invia comunque la chiave (9router locale puo' ignorarla, ma l'app la manda sempre)
+    h["Authorization"] = f"Bearer {LLM_API_KEY or 'nokey'}"
+    # A/B test: disattiva Token Saver (Caveman/Ponytail/REA) per evitare che
+    # comprima/alteri le istruzioni dell'app producendo risposte vuote o corte.
+    if LLM_DISABLE_TOKEN_SAVER:
+        h["X-Token-Saver"] = "off"
+        h["X-9Router-Token-Saver"] = "off"
     return h
 
 
+def _llm_log(model_req, out, t0, err=None, status=None):
+    """Log diagnostico per ogni chiamata LLM (richiesto per debug router/modelli)."""
+    ms = int((time.time() - t0) * 1000)
+    model_out = None
+    finish = None
+    clen = 0
+    if isinstance(out, dict):
+        model_out = out.get("model")
+        try:
+            ch = (out.get("choices") or [{}])[0] or {}
+            finish = ch.get("finish_reason")
+            msg = ch.get("message") or {}
+            parts = [msg.get("content"), msg.get("reasoning"), msg.get("reasoning_content"), msg.get("thinking")]
+            clen = sum(len(p) for p in parts if isinstance(p, str))
+        except Exception:
+            pass
+    ts = time.strftime("%Y-%m-%dT%H:%M:%S")
+    if status is None and err is not None:
+        status = getattr(err, "code", None) or type(err).__name__
+    if status is None:
+        status = "ok"
+    print(f"  [llm] ts={ts} req={model_req} got={model_out} ms={ms} finish={finish} len={clen} code={status}", flush=True)
+
+
 def _llm_richiesta(payload, timeout=None):
-    """POST a /chat/completions con lettura della risposta (JSON o streaming)."""
-    req = urllib.request.Request(
-        f"{LLM_URL}/chat/completions",
-        data=json.dumps(payload).encode("utf-8"),
-        headers=_llm_headers())
-    with urllib.request.urlopen(req, timeout=timeout or LLM_REQUEST_TIMEOUT) as r:
-        return _extract_api_body(r.read().decode("utf-8", "replace"))
+    """POST a /chat/completions con lettura risposta (JSON o streaming SSE).
+
+    - stream=true: accumula delta.content + delta.reasoning_content.
+    - concorrenza limitata a LLM_PARALLEL (coda/semaforo globale).
+    - timeout client lungo (default LLM_REQUEST_TIMEOUT, 180-300s).
+    - logga timestamp, modello richiesto/restituito, latenza, finish_reason,
+      lunghezza contenuto e codice errore.
+    """
+    payload = dict(payload)
+    payload.setdefault("stream", True)
+    # A/B Token Saver: chiedi anche lato payload di non comprimere le istruzioni.
+    if LLM_DISABLE_TOKEN_SAVER:
+        payload.setdefault("token_saver", False)
+    model_req = payload.get("model")
+    t0 = time.time()
+    out = None
+    err = None
+    status = None
+    _LLM_SEMA.acquire()
+    try:
+        req = urllib.request.Request(
+            f"{LLM_URL}/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers=_llm_headers())
+        try:
+            with urllib.request.urlopen(req, timeout=timeout or LLM_REQUEST_TIMEOUT) as r:
+                raw = r.read().decode("utf-8", "replace")
+                status = getattr(r, "status", 200)
+            out = _extract_api_body(raw)
+            return out
+        except urllib.error.HTTPError as e:
+            err = e
+            status = e.code
+            # leggi body per diagnosi (puo' contenere messaggio utile)
+            try:
+                body = e.read().decode("utf-8", "replace")[:300]
+            except Exception:
+                body = ""
+            raise RuntimeError(f"HTTP {e.code}: {body or e.reason}") from e
+        except Exception as e:
+            err = e
+            raise
+        finally:
+            _llm_log(model_req, out, t0, err=err, status=status)
+    finally:
+        _LLM_SEMA.release()
 
 
 def _rotta_morta(msg):
@@ -1033,15 +1125,43 @@ MATERIALE DI RIFERIMENTO (solo per il lessico: non aggiungere contenuti nuovi):
 {contesto}"""
 
 
+def _backoff_sleep(attempt, base=1.5, cap=30):
+    # backoff esponenziale con jitter (429/502/vuoto/length)
+    delay = min(cap, base * (2 ** max(0, attempt - 1)))
+    delay = delay + random.uniform(0, min(1.5, delay / 2))
+    time.sleep(delay)
+
+
+def _prompt_piu_corto(prompt, fattore=0.75):
+    """Riduce il prompt per retry su finish_reason=length: taglia la parte
+    centrale (di solito materiale) mantenendo inizio e fine (istruzioni/schema)."""
+    if len(prompt) <= 6000:
+        return prompt
+    keep = int(len(prompt) * fattore)
+    head = int(keep * 0.65)
+    tail = keep - head
+    return (prompt[:head]
+            + "\n\n[...materiale compresso per retry: rispondi in modo piu' compatto...]\n\n"
+            + prompt[-tail:])
+
+
 def _llm_json(prompt, models, max_tokens=None, timeout=None):
     """Chiama i modelli in catena finché una risposta è un JSON valido.
 
-    Salta le rotte già risultate non disponibili (cooldown del router: minuti)
-    e, dopo un errore di rete/HTTP, non ritenta la stessa rotta senza
-    response_format: raddoppierebbe l'attesa senza cambiare l'esito."""
+    - retry su 429/502/contenuto vuoto/timeout con backoff esponenziale+jitter
+    - finish_reason=length: ritenta con prompt piu' corto o max_tokens maggiore,
+      poi fallback a riparazione JSON come ultima risorsa
+    - response_format JSON con fallback senza response_format e parsing/riparazione
+    - coda di concorrenza gestita in _llm_richiesta (semaforo)
+    """
     ultimo = None
     t0 = time.time()
     attempt = 0
+    cur_prompt = prompt
+    cur_max = max_tokens or LLM_MAX_TOKENS
+    # guardrail: mantieni prompt totale sotto ~16-20k token
+    if len(cur_prompt) > LLM_MAX_PROMPT_CHARS:
+        cur_prompt = _prompt_piu_corto(cur_prompt, fattore=LLM_MAX_PROMPT_CHARS / max(1, len(cur_prompt)))
     while time.time() - t0 < LLM_TOTAL_DEADLINE:
         attempt += 1
         for model in models:
@@ -1051,10 +1171,11 @@ def _llm_json(prompt, models, max_tokens=None, timeout=None):
                 break
             print(f"  LLM tentativo {attempt}: modello {model}…", flush=True)
             payload = {"model": model, "temperature": 0.3,
-                       "max_tokens": max_tokens or LLM_MAX_TOKENS,
+                       "max_tokens": cur_max,
                        "messages": [{"role": "system", "content": "Rispondi SOLO con JSON valido."},
-                                    {"role": "user", "content": prompt}]}
-            for use_rf in ((True, False) if attempt == 1 else (False,)):
+                                    {"role": "user", "content": cur_prompt}]}
+            # JSON mode prima, poi fallback senza (piu' compatibile)
+            for use_rf in (True, False):
                 p = dict(payload)
                 if use_rf:
                     p["response_format"] = {"type": "json_object"}
@@ -1063,14 +1184,28 @@ def _llm_json(prompt, models, max_tokens=None, timeout=None):
                 try:
                     out = _llm_richiesta(p, timeout=timeout)
                     content = _risposta_testo(out)
+                    fin, tok = _dettagli_risposta(out)
                     if not content.strip():
                         raise ValueError("risposta senza contenuto (content e reasoning vuoti)")
+                    # finish_reason=length: risposta troncata -> ritenta con prompt
+                    # piu' corto o max_tokens maggiore; ripara solo come ultima risorsa.
+                    if fin == "length":
+                        # primo tentativo di recupero: ripara se sembra completo abbastanza
+                        # ma marca come retryable per avere una risposta integra.
+                        ultimo = ValueError(f"risposta troncata (finish_reason=length, tok={tok})")
+                        print(f"  risposta troncata (length, tok={tok}): ritento con prompt piu' corto/max_tokens maggiore", flush=True)
+                        # aumenta max_tokens una volta, poi accorcia prompt
+                        if cur_max < 12000:
+                            cur_max = min(12000, cur_max + 2000)
+                        else:
+                            cur_prompt = _prompt_piu_corto(cur_prompt)
+                        break  # riprova (altro ciclo/model)
                     try:
                         return parse_json(content), model
                     except ValueError:
-                        # tetto di token raggiunto: si recupera il recuperabile
+                        # JSON non valido ma risposta completa: prova riparazione
                         obj = _ripara_json(content)
-                        print("  JSON troncato: riparato e accettato", flush=True)
+                        print("  JSON non valido/troncato: riparato e accettato", flush=True)
                         return obj, model
                 except Exception as e:  # noqa: BLE001
                     ultimo = e
@@ -1079,14 +1214,21 @@ def _llm_json(prompt, models, max_tokens=None, timeout=None):
                     if tok:
                         extra += f", tok={tok}"
                     print(f"  scarto {model} in {time.time() - t_req:.0f}s{extra}: "
-                          f"{str(e)[:110]}", flush=True)
-                    if not isinstance(e, ValueError) and _rotta_morta(str(e)):
+                          f"{str(e)[:160]}", flush=True)
+                    msg = str(e)
+                    # 429/502/contenuto vuoto/timeout: backoff e riprova
+                    retryable_status = any(k in msg.lower() for k in ("429", "502", "503", "504", "rate limit", "empty", "contenuto vuot", "timeout", "timed out"))
+                    if not isinstance(e, ValueError) and _rotta_morta(msg) and not retryable_status:
                         with _LLM_MORTE_LOCK:
                             _LLM_MORTE.add(model)
                         print(f"  rotta {model} non disponibile: la salto nei tentativi successivi",
                               flush=True)
                         break
-                    if _errore_trasporto(str(e)) or not _is_retryable(str(e)):
+                    if retryable_status:
+                        _backoff_sleep(attempt)
+                        # su 429 resta sullo stesso modello (puo' riprendersi) ma lascia spazio agli altri
+                        continue
+                    if _errore_trasporto(msg) or not _is_retryable(msg):
                         break
         if _LLM_MORTE and len(_LLM_MORTE) >= len(models):
             # fallback automatico: riseleziona un modello attivo e riprova
@@ -1107,7 +1249,7 @@ def _llm_json(prompt, models, max_tokens=None, timeout=None):
             raise RuntimeError("tutte le rotte LLM non disponibili o in cooldown "
                                f"({', '.join(sorted(_LLM_MORTE))}): {ultimo}")
         if time.time() - t0 < LLM_TOTAL_DEADLINE:
-            _jitter_sleep(min(2 * attempt, 10))
+            _backoff_sleep(attempt)
     raise RuntimeError(f"LLM non disponibile entro {LLM_TOTAL_DEADLINE}s: {ultimo}")
 
 
