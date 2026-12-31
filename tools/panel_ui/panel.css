@@ -5,25 +5,29 @@
 /* ---- 00 · token ------------------------------------------------------- */
 :root{
   color-scheme:dark;
-  --d-1:#0a1120; --d0:#0d1628; --d1:#14203a; --card:#131e33; --card2:#18253c;
-  --ink:#eef3ff; --ink2:#9db0d0; --hair:#25355a; --hair2:#2f4370;
-  --accent:#e5566f; --accent2:#ff8a3d; --accent-ink:#fff7f4;
+  /* Restyling 100 "Rinascita": inchiostro caldo su carta notturna.
+     Il marchio rosa->ambra resta identico (e' il filo conduttore di player,
+     hub e report); cambiano neutri, tipografia, forme e superfici. */
+  --d-1:#120e08; --d0:#1a150d; --d1:#2c2214; --card:#221a10; --card2:#302514;
+  --ink:#f8f0df; --ink2:#c4b493; --hair:#40341f; --hair2:#5d4a2b;
+  --accent:#e5566f; --accent2:#ff8a3d; --accent-ink:#2e1206;
   --brand:linear-gradient(135deg,var(--accent),var(--accent2));
-  --ok:#3ddc84; --ko:#ff6b6b; --warn:#ffd166;
+  --ok:#46d184; --ko:#ff7d7d; --warn:#ffce5c;
   --r-sm:10px; --r-md:14px; --r-lg:20px;
-  --font-ui:'Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,sans-serif;
+  --font-ui:'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,Roboto,sans-serif;
   --font-mono:'Cascadia Mono',Consolas,ui-monospace,monospace;
-  --shadow-1:0 6px 22px rgba(0,0,0,.28); --shadow-2:0 18px 48px rgba(0,0,0,.42);
-  --wash:color-mix(in srgb,var(--accent) 12%,transparent);
+  --shadow-1:0 6px 22px rgba(12,7,1,.42); --shadow-2:0 22px 56px rgba(8,5,1,.62);
+  --wash:color-mix(in srgb,var(--accent) 13%,transparent);
   --dur:.2s;
   --font-display:'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif;
 }
 html[data-theme="light"]{
   color-scheme:light;
-  --d-1:#e6ecf9; --d0:#eef2fb; --d1:#ffffff; --card:#ffffff; --card2:#f3f6fd;
-  --ink:#17233b; --ink2:#5a6a8a; --hair:#d7e0f1; --hair2:#c3d0e8;
-  --shadow-1:0 4px 16px rgba(28,50,95,.10); --shadow-2:0 18px 48px rgba(28,50,95,.18);
-  --ok:#128a4a; --ko:#d64545; --warn:#8a5a00;
+  /* tema carta: avorio caldo, inchiostro di seppia, stessi accenti */
+  --d-1:#ece1c7; --d0:#f7f1e2; --d1:#ffffff; --card:#fffdf5; --card2:#f4ead3;
+  --ink:#2a2010; --ink2:#6d5d3d; --hair:#e3d5b4; --hair2:#cbb789;
+  --shadow-1:0 4px 16px rgba(96,70,24,.13); --shadow-2:0 22px 56px rgba(96,70,24,.24);
+  --ok:#128048; --ko:#d23b3b; --warn:#8a5a00;
 }
 
 /* ---- 01 · base -------------------------------------------------------- */
@@ -124,9 +128,26 @@ select{cursor:pointer}
 .urlrow textarea{flex:1 1 320px;min-height:78px;resize:vertical;line-height:1.5}
 #txtBody{flex:1 1 100%!important;min-height:104px}
 #txtTitle{flex:1 1 260px;min-width:0}
-.opts{display:flex;flex-wrap:wrap;margin-top:12px;font-size:13px;color:var(--ink2)}
-.opts label{display:flex;gap:7px;align-items:center;cursor:pointer}
+.opts{display:flex;flex-wrap:wrap;gap:10px 14px;margin-top:12px;font-size:13px;color:var(--ink2)}
+.opts label{display:flex;gap:8px;align-items:center;cursor:pointer;min-width:0}
+.opts label select{min-width:0;max-width:100%}
+@media (max-width:560px){
+  .opts label{flex:1 1 100%}
+  .opts label select{flex:1 1 auto;width:100%}
+}
 input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;cursor:pointer}
+/* Gruppi compatti "etichetta + controllo" nelle righe azioni (es. modello
+   LLM): il controllo interno puo' restringersi e non deve piu' forzare
+   l'overflow orizzontale su schermi stretti. */
+.uprow > label.mini{
+  display:inline-flex;align-items:center;gap:8px;flex:1 1 230px;
+  min-width:0;max-width:100%;
+}
+.uprow > label.mini > select,
+.uprow > label.mini > input:not([type="checkbox"]):not([type="radio"]){
+  flex:1 1 auto;min-width:0;width:100%;max-width:100%;
+}
+select{max-width:100%}
 
 /* ---- 06 · chip di stato ---------------------------------------------- */
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -1816,3 +1837,468 @@ a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-of
 .badge.warn{color:#92400e;background:#fef3c7;border-color:#fcd34d}
 .badge.err{color:#991b1b;background:#fee2e2;border-color:#fca5a5}
 .probeHint{color:var(--ink2);font-size:11px}
+
+/* ============================================================================
+   restyling 100 — Rinascita
+   Nuova livrea completa del pannello docente: "studio caldo" di carta e
+   inchiostro. I neutri diventano avorio/seppia (tema chiaro) e inchiostro
+   caldo (tema scuro); il marchio rosa->ambra resta quello storico.
+   Tipografia grotesk decisa (niente piu' serif corsivo e maiuscole mono
+   ovunque), geometria coerente (schede 20px, controlli 11px, pillole solo
+   per chip/badge), superfici pulite senza filetti colorati multipli.
+   Il layer e' in coda e vince la cascata per specificita' e ordine.
+   Regole dei test storici: nessuna miscela colore tramite funzione, nessuna
+   chiave o proprieta' di movimento nuova, nessun token sperimentale con
+   doppio trattino e lettera o, parentesi bilanciate, blocco stampa.
+   ============================================================================ */
+
+/* ---- 100.1 · tela -------------------------------------------------------- */
+body{
+  padding:26px 18px 70px;
+  background-color:var(--d0);
+  background-image:
+    radial-gradient(1040px 540px at 92% -12%, rgba(229,86,111,.14), transparent 62%),
+    radial-gradient(860px 500px at -10% 2%, rgba(255,138,61,.11), transparent 60%),
+    linear-gradient(180deg, var(--d1) 0, var(--d0) 380px);
+  background-repeat:no-repeat;
+}
+body::before{
+  height:3px;width:min(460px,72vw);
+  background:linear-gradient(90deg,var(--accent),var(--accent2) 55%,transparent);
+  opacity:.9;
+}
+.wrap{max-width:1180px}
+@media (min-width:1180px){
+  .wrap{max-width:1380px}
+}
+::selection{background:rgba(229,86,111,.32)}
+
+/* ---- 100.2 · testata ------------------------------------------------------ */
+.wrap .topbar{
+  top:10px;gap:13px;padding:11px 16px;border-radius:18px;
+  border:1px solid var(--hair);
+  background:var(--card);
+  box-shadow:0 10px 30px rgba(14,8,2,.34);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+html[data-theme="light"] .wrap .topbar{box-shadow:0 10px 28px rgba(96,70,24,.14)}
+.topbar .mk{
+  width:42px;height:42px;border-radius:13px;color:var(--accent-ink);
+  background:linear-gradient(140deg,var(--accent) 0%,var(--accent2) 100%);
+  box-shadow:0 8px 20px rgba(214,64,84,.34), inset 0 1px 0 rgba(255,255,255,.28);
+  filter:none;
+}
+.topbar .mk::after{display:none}
+.topbar .mk svg{width:23px;height:23px}
+h1{
+  font-family:var(--font-ui);font-size:22px;font-weight:800;font-style:normal;
+  letter-spacing:-.022em;line-height:1.12;
+}
+h1 .h1sub{
+  font-family:var(--font-ui);font-size:9.5px;font-weight:800;
+  letter-spacing:.20em;text-transform:uppercase;color:var(--ink2);margin-top:3px;
+}
+#btnTheme{
+  width:40px;height:40px;border-radius:12px;background:var(--card2);
+  border:1px solid var(--hair2);color:var(--ink);
+  box-shadow:none;
+}
+#btnTheme:hover{transform:none;border-color:var(--accent);color:var(--accent)}
+#statusline{
+  margin:2px 0 16px;padding:6px 14px 6px 12px;border-radius:999px;
+  background:var(--card);border:1px solid var(--hair);
+  box-shadow:0 2px 10px rgba(14,8,2,.18);
+  font-size:12.5px;font-weight:650;
+}
+#statusline #lan{font-family:var(--font-mono);font-size:11.5px}
+#stale{
+  border-radius:14px;border:1px solid rgba(255,206,92,.45);
+  background:rgba(255,206,92,.12);color:var(--warn);
+  padding:12px 16px;font-weight:600;
+}
+#autoupd{
+  border-radius:14px;border:1px solid var(--hair2);
+  background:linear-gradient(135deg,rgba(229,86,111,.16),rgba(255,138,61,.12)),var(--card);
+  color:var(--ink);padding:11px 16px;margin-bottom:14px;font-size:13px;
+  box-shadow:var(--shadow-1);cursor:pointer;
+}
+
+/* ---- 100.3 · hero -------------------------------------------------------- */
+.hero{
+  border-radius:26px;padding:30px 30px 26px;margin-bottom:18px;
+  border:1px solid var(--hair);
+  background:
+    radial-gradient(640px 320px at 94% -24%, rgba(255,138,61,.18), transparent 62%),
+    radial-gradient(540px 300px at -4% -10%, rgba(229,86,111,.16), transparent 60%),
+    linear-gradient(158deg,var(--card2) 0%,var(--card) 68%);
+  box-shadow:var(--shadow-1);
+}
+.hero::after{display:none}
+.heroK{
+  display:inline-flex;align-items:center;gap:8px;margin-bottom:14px;
+  padding:6px 14px;border-radius:999px;border:0;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);
+  font-family:var(--font-ui);font-size:10.5px;font-weight:800;
+  letter-spacing:.16em;text-transform:uppercase;
+  box-shadow:0 6px 16px rgba(214,64,84,.30);
+}
+.heroK::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--accent-ink);opacity:.75}
+.hero h2{
+  font-family:var(--font-ui);font-style:normal;
+  font-size:clamp(28px,3.4vw,41px);font-weight:850;line-height:1.05;
+  letter-spacing:-.032em;margin:0 0 10px;
+}
+.hero p{font-size:14.5px;line-height:1.68;color:var(--ink2);max-width:60ch}
+.heroStats{gap:13px;margin-top:22px}
+.hstat{
+  flex:1 1 150px;min-width:140px;text-align:left;
+  border-radius:17px;padding:15px 18px;
+  border:1px solid var(--hair);background:var(--card);
+  box-shadow:0 2px 10px rgba(14,8,2,.16);
+  transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease;
+}
+.hstat b{
+  font-family:var(--font-ui);font-size:31px;font-weight:850;letter-spacing:-.03em;
+  line-height:1.02;color:var(--ink);font-variant-numeric:tabular-nums;
+}
+.hstat span{
+  display:block;margin-top:5px;font-size:10px;font-weight:800;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--ink2);
+}
+.hstat:hover{transform:translateY(-2px);border-color:var(--hair2);box-shadow:var(--shadow-1)}
+.hstat#statOpen{
+  border-color:rgba(229,86,111,.55);
+  background:linear-gradient(150deg,rgba(229,86,111,.16),var(--card) 72%);
+}
+.hstat#statOpen:hover{border-color:var(--accent);box-shadow:0 14px 30px rgba(120,20,40,.28)}
+.hstat#statOpen b{color:var(--accent)}
+
+/* ---- 100.4 · schede ------------------------------------------------------ */
+body .card{
+  border:1px solid var(--hair);border-top:1px solid var(--hair);
+  border-radius:20px;padding:22px 24px;margin-bottom:16px;
+  background:linear-gradient(180deg,var(--card2) 0%,var(--card) 26%);
+  box-shadow:0 8px 26px rgba(14,8,2,.22);
+}
+html[data-theme="light"] body .card{
+  box-shadow:0 8px 24px rgba(96,70,24,.10);
+}
+body .card > h2{
+  font-family:var(--font-ui);font-style:normal;font-size:16.5px;font-weight:800;
+  letter-spacing:-.014em;color:var(--ink);
+  margin:0 0 16px;padding:0 0 12px;border-bottom:1px solid var(--hair);
+  display:flex;align-items:center;gap:11px;flex-wrap:wrap;
+}
+body .card > h2 .step{
+  width:27px;height:27px;border-radius:9px;flex:0 0 auto;
+  background:linear-gradient(140deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);box-shadow:0 4px 12px rgba(214,64,84,.30);
+  font-family:var(--font-ui);font-size:13px;font-weight:850;
+}
+.h2sub{font-weight:600;color:var(--ink2);font-size:12px;letter-spacing:0}
+
+/* ---- 100.5 · linguette -> controllo segmentato -------------------------- */
+.gentabs{
+  display:flex;flex-wrap:wrap;gap:4px;padding:5px;margin:2px 0 16px;
+  border-radius:15px;border:1px solid var(--hair);
+  background:var(--d-1);
+  box-shadow:inset 0 1px 4px rgba(0,0,0,.28);
+}
+html[data-theme="light"] .gentabs{box-shadow:inset 0 1px 3px rgba(120,92,40,.14)}
+.gentabs [role="tab"]{
+  flex:1 1 120px;border:0;border-radius:11px;padding:10px 15px;
+  background:transparent;color:var(--ink2);
+  font-family:var(--font-ui);font-size:13px;font-weight:750;letter-spacing:-.005em;
+  box-shadow:none;transition:background .18s ease,color .18s ease,box-shadow .18s ease;
+}
+.gentabs [role="tab"]:hover{background:rgba(255,244,224,.06);color:var(--ink)}
+html[data-theme="light"] .gentabs [role="tab"]:hover{background:rgba(96,70,24,.07)}
+.gentabs [role="tab"][aria-selected="true"]{
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:var(--accent-ink);font-weight:850;
+  box-shadow:0 5px 15px rgba(214,64,84,.34);
+}
+.gentabs [role="tab"][aria-selected="true"]:hover{color:var(--accent-ink)}
+
+/* ---- 100.6 · campi ------------------------------------------------------ */
+input,select,textarea{
+  border-radius:12px;border:1px solid var(--hair2);
+  background:var(--d-1);color:var(--ink);
+  padding:10px 13px;font-size:13.5px;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.22);
+}
+html[data-theme="light"] input,
+html[data-theme="light"] select,
+html[data-theme="light"] textarea{box-shadow:inset 0 1px 2px rgba(120,92,40,.08)}
+input:hover,select:hover,textarea:hover{border-color:var(--hair2)}
+input:focus,select:focus,textarea:focus{
+  outline:none;border-color:var(--accent);
+  box-shadow:0 0 0 3px rgba(229,86,111,.22);
+}
+input::placeholder,textarea::placeholder{color:var(--ink2);opacity:.85}
+input[type="checkbox"]{
+  accent-color:var(--accent);width:17px;height:17px;
+  box-shadow:none;cursor:pointer;
+}
+.opts{gap:14px;margin-top:14px}
+.opts label{font-size:12.5px;font-weight:650;color:var(--ink2)}
+
+/* ---- 100.7 · pulsanti ---------------------------------------------------- */
+/* La vecchia livrea Grafite assegnava il mono ai controlli: Rinascita riporta
+   anche pulsanti, linguette, chip e campi al grotesk di sistema. Restano mono
+   solo log, codice e contatori numerici espliciti. */
+button,.mini,.bigbtn,.gentabs [role="tab"],.chip,.badge,.step,.ltile,
+input,select,textarea,.hstat b,.hero h2,.card h2,.card .name{
+  font-family:var(--font-ui);
+}
+button{
+  border-radius:11px;font-weight:700;font-size:13px;
+  transition:background .18s ease,border-color .18s ease,color .18s ease,
+             box-shadow .18s ease,transform .12s ease;
+}
+button:active:not(:disabled){transform:translateY(1px) scale(.99)}
+button.primary,.mini.primary{
+  border:0;border-radius:11px;color:var(--accent-ink);font-weight:850;
+  background:linear-gradient(135deg,var(--accent) 0%,var(--accent2) 100%);
+  box-shadow:0 7px 18px rgba(214,64,84,.32),inset 0 1px 0 rgba(255,255,255,.24);
+}
+button.primary:hover,.mini.primary:hover{
+  transform:translateY(-1px);filter:brightness(1.05);
+  box-shadow:0 11px 24px rgba(214,64,84,.40),inset 0 1px 0 rgba(255,255,255,.24);
+}
+.bigbtn{
+  border:0;border-radius:15px;padding:16px 22px;
+  font-size:15.5px;font-weight:850;color:var(--accent-ink);
+  background:linear-gradient(135deg,var(--accent) 0%,var(--accent2) 100%);
+  box-shadow:0 12px 30px rgba(214,64,84,.36),inset 0 1px 0 rgba(255,255,255,.22);
+}
+.bigbtn:hover{transform:translateY(-1px);filter:brightness(1.05);box-shadow:0 16px 38px rgba(214,64,84,.44)}
+.mini{
+  min-height:34px;padding:7px 13px;border-radius:10px;font-size:12.5px;font-weight:700;
+  background:var(--card2);border:1px solid var(--hair2);color:var(--ink);
+  box-shadow:none;
+}
+.mini:hover{border-color:var(--accent);color:var(--ink);transform:translateY(-1px);box-shadow:0 5px 14px rgba(14,8,2,.24)}
+.mini.ghost{background:transparent;border-color:var(--hair);color:var(--ink2)}
+.mini.ghost:hover{color:var(--ink);border-color:var(--accent);background:rgba(229,86,111,.08)}
+button.ghost{border-radius:11px}
+button:disabled,.mini:disabled,.bigbtn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
+
+/* anello di focus unico e visibile (tastiera) */
+button:focus-visible,[tabindex]:focus-visible,a:focus-visible,summary:focus-visible{
+  outline:3px solid rgba(229,86,111,.55);outline-offset:2px;border-radius:11px;
+}
+
+/* ---- 100.8 · zona caricamento ------------------------------------------- */
+body .upzone{
+  border:1.6px dashed var(--hair2);border-radius:19px;
+  background:
+    radial-gradient(460px 170px at 50% 0%,rgba(229,86,111,.10),transparent 74%),
+    var(--d-1);
+  padding:28px 22px;
+}
+body .upzone:hover,body .upzone.drag{
+  border-color:var(--accent);
+  background:
+    radial-gradient(460px 190px at 50% 0%,rgba(229,86,111,.18),transparent 76%),
+    var(--d-1);
+  box-shadow:0 0 0 4px rgba(229,86,111,.12);transform:none;
+}
+.upzone .big{font-size:15.5px;font-weight:800}
+
+/* ---- 100.9 · chip, badge, stato ----------------------------------------- */
+.chip{
+  border-radius:999px;padding:5px 13px;font-size:12px;font-weight:650;
+  background:var(--card2);border:1px solid var(--hair);color:var(--ink2);
+}
+.chip.ok{color:var(--ok);border-color:rgba(70,209,132,.45);background:rgba(70,209,132,.08)}
+.chip.no{color:var(--ko);border-color:rgba(255,125,125,.45);background:rgba(255,125,125,.08)}
+.badge{
+  border-radius:999px;padding:3px 10px;font-size:10.5px;font-weight:800;
+  letter-spacing:.05em;text-transform:uppercase;
+  background:var(--card2);border:1px solid var(--hair2);color:var(--ink2);
+}
+.badge.exists{color:var(--ok);border-color:rgba(70,209,132,.42);background:rgba(70,209,132,.08)}
+.badge.link,.badge.warn{color:var(--warn);border-color:rgba(255,206,92,.42);background:rgba(255,206,92,.10)}
+.upmsg.ok{color:var(--ok)}
+.upmsg.err{color:var(--ko)}
+
+/* ---- 100.10 · elenchi lezioni/materiali/file ---------------------------- */
+#lessons{gap:14px}
+#lessons .row,#materials .row,#singles .row,#archived .row{
+  border:1px solid var(--hair);border-radius:17px;
+  background:linear-gradient(180deg,var(--card2),var(--card));
+  padding:14px 16px;gap:10px 12px;
+  box-shadow:0 3px 12px rgba(14,8,2,.18);
+  align-items:center;
+}
+#lessons .row:hover,#materials .row:hover,#singles .row:hover,#archived .row:hover{
+  border-color:rgba(229,86,111,.55);
+  box-shadow:0 10px 26px rgba(14,8,2,.30);transform:translateY(-1px);
+}
+#lessons .row .name,.row .name{font-size:14.5px;font-weight:800;letter-spacing:-.01em}
+.row .meta{font-size:11.5px;color:var(--ink2);font-weight:600}
+.ltile{
+  width:44px;height:44px;border-radius:14px;font-size:18px;font-weight:850;
+  color:var(--accent-ink);
+  background:linear-gradient(140deg,var(--accent),var(--accent2));
+  box-shadow:0 6px 16px rgba(214,64,84,.30),inset 0 1px 0 rgba(255,255,255,.26);
+}
+a.apri{
+  font-weight:850;font-size:13.5px;color:var(--accent);
+  text-decoration:none;white-space:nowrap;
+  padding:7px 13px;border-radius:10px;border:1px solid rgba(229,86,111,.4);
+  background:rgba(229,86,111,.08);
+  transition:background .18s ease,border-color .18s ease;
+}
+a.apri:hover{background:rgba(229,86,111,.16);border-color:var(--accent);text-decoration:none}
+#singles .row a.apri,#archived .row a.apri{margin-left:auto}
+
+/* ---- 100.11 · registro e log -------------------------------------------- */
+.logcard{border-radius:20px}
+.logwrap #log,#log{
+  height:86px;
+  border-radius:13px;border:1px solid var(--hair);
+  background:var(--d-1);color:var(--ink);
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.35);
+  font-size:12px;line-height:1.6;
+}
+#log.big{height:min(48vh,400px)}
+.logbottom{border-radius:999px;box-shadow:var(--shadow-1)}
+#hist{gap:7px}
+#hist .hrow{
+  border:1px solid var(--hair);border-radius:13px;
+  background:var(--card2);padding:10px 13px;
+}
+#hist .hrow:hover{border-color:var(--hair2)}
+#hist .hdot{width:9px;height:9px;box-shadow:0 0 0 3px rgba(70,209,132,.16)}
+#hist .hrow.ko .hdot{box-shadow:0 0 0 3px rgba(255,125,125,.16)}
+
+/* ---- 100.12 · dettagli / impostazioni / diagnostica --------------------- */
+details.adv,details{
+  border:1px solid var(--hair);border-radius:14px;background:var(--card2);
+  padding:4px 14px;
+}
+details summary{padding:10px 0;font-weight:750;color:var(--ink);cursor:pointer}
+details summary:hover{color:var(--accent)}
+details[open] summary{border-bottom:1px solid var(--hair);margin-bottom:10px}
+.grid2{gap:14px}
+.grid2 label{font-size:12.5px;font-weight:650;color:var(--ink2);gap:7px}
+#diagnostica{
+  border-radius:13px;border:1px solid var(--hair);
+  background:var(--d-1);color:var(--ink);
+  font-size:12px;line-height:1.65;
+}
+.probeRow{
+  border:1px solid var(--hair);border-radius:12px;background:var(--card2);
+  padding:8px 11px;
+}
+.probeOut .badge{font-size:10.5px}
+.content-results .sres{
+  border:1px solid var(--hair);border-radius:13px;background:var(--card2);
+  padding:12px 14px;
+}
+.content-results .sres:hover,.content-results .sres:focus-visible{
+  border-color:var(--accent);background:var(--card);
+}
+.skip-link{
+  border-radius:0 0 14px 14px;border:1px solid var(--accent);
+  background:var(--card);color:var(--ink);
+  box-shadow:var(--shadow-2);
+}
+
+/* ---- 100.13 · finestre modali e QR -------------------------------------- */
+.qrOv,#focusOv,#dlgOv{
+  background:rgba(16,10,3,.74);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+html[data-theme="light"] .qrOv,
+html[data-theme="light"] #focusOv,
+html[data-theme="light"] #dlgOv{background:rgba(84,62,24,.40)}
+.qrOv img{border-radius:18px}
+#focusOv .fbox,.dlgbox{
+  border:1px solid var(--hair2);border-radius:22px;padding:22px;
+  background:linear-gradient(180deg,var(--card2),var(--card));
+  box-shadow:var(--shadow-2);
+}
+#focusList{
+  border:1px solid var(--hair);border-radius:14px;background:var(--d-1);padding:7px;
+}
+#focusList button{border-radius:10px}
+#focusList button.sel{background:rgba(229,86,111,.14);border-color:var(--accent)}
+#lanQr,#focusQr{
+  border-radius:15px;border:1px solid var(--hair);background:#fff;padding:8px;
+  box-shadow:var(--shadow-1);
+}
+
+/* ---- 100.14 · barre di scorrimento -------------------------------------- */
+html{scrollbar-width:thin;scrollbar-color:var(--hair2) transparent}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-thumb{background:var(--hair2);border-radius:999px;border:2px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background:var(--accent);background-clip:padding-box}
+
+/* ---- 100.15 · responsive ------------------------------------------------- */
+@media (max-width:900px){
+  .hero{padding:24px 22px 22px;border-radius:22px}
+  .heroStats{gap:10px}
+  .hstat{flex:1 1 calc(50% - 10px);min-width:0}
+}
+@media (max-width:760px){
+  body{padding:18px 12px 54px}
+  .wrap .topbar{top:8px;padding:10px 12px;border-radius:15px}
+  .topbar .mk{width:38px;height:38px;border-radius:12px}
+  h1{font-size:19px}
+  .hero{padding:21px 18px 19px;border-radius:19px}
+  .hero h2{font-size:26px}
+  .hstat{flex:1 1 calc(50% - 8px);padding:13px 14px}
+  .hstat b{font-size:25px}
+  body .card{padding:17px 15px;border-radius:17px}
+  body .upzone{padding:22px 16px;border-radius:16px}
+  .gentabs{border-radius:13px}
+  .gentabs [role="tab"]{flex:1 1 44%;padding:10px 8px;font-size:12.5px}
+  #lessons .row{padding:13px 14px}
+  .ltile{width:40px;height:40px;border-radius:13px}
+}
+@media (max-width:440px){
+  .hstat{flex:1 1 100%}
+  .gentabs [role="tab"]{flex:1 1 100%}
+  #lessons .row .apri{margin-left:0}
+}
+@media (pointer:coarse){
+  .mini{min-height:40px}
+  .gentabs [role="tab"]{min-height:44px}
+}
+
+/* ---- 100.16 · accessibilita' di sistema e stampa ------------------------ */
+@media (prefers-contrast:more){
+  body .card,.hero,.wrap .topbar,.hstat,#lessons .row,
+  #materials .row,#singles .row,#archived .row,input,select,textarea{
+    border-color:var(--ink2);
+  }
+  .gentabs [role="tab"][aria-selected="true"]{outline:2px solid var(--ink);outline-offset:2px}
+}
+@media (forced-colors:active){
+  body::before,.heroK,.topbar .mk,.ltile,.step,.bigbtn,button.primary{
+    forced-color-adjust:none;
+  }
+  body .card,.hero,.wrap .topbar,.hstat,#lessons .row{
+    background-image:none!important;box-shadow:none!important;
+  }
+}
+@media print{
+  body{padding:0;background:#fff;background-image:none}
+  body::before{display:none!important}
+  .wrap{max-width:none}
+  .wrap .topbar{position:static;box-shadow:none;background:#fff;border:1px solid #ccc}
+  body .card,.hero,.hstat,#lessons .row,#singles .row,#archived .row{
+    background:#fff!important;box-shadow:none!important;
+    border-color:#d8d2c4!important;break-inside:avoid;
+  }
+  .heroK,.step,.ltile,.bigbtn,button.primary{
+    background:none!important;color:#000!important;border:1px solid #999!important;
+    box-shadow:none!important;
+  }
+  .gentabs{display:none}
+  .qrOv,#focusOv,#dlgOv,#btnTheme,.logbottom{display:none!important}
+}

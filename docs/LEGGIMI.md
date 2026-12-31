@@ -636,6 +636,36 @@ config.json (nella radice)  SOLO locale (non va su GitHub: puo' contenere chiave
   contenuto ora si posiziona sul termine trovato anche quando la query è
   senza accenti e il testo no ("citta" trova "città"). Test:
   `tests/test_restyling_player.py`.
+- **Restyling 100 — Rinascita**: restyling grafico **completo e totale** su
+  tutte e quattro le superfici (player della lezione, pannello docente, hub
+  LAN, report docente/classe) e sulla GUI classica tkinter. I neutri blu-navy
+  lasciano il posto a una livrea calda "carta e inchiostro" (avorio in tema
+  chiaro, caffè/inchiostro in quello scuro), con il marchio storico
+  rosa→ambra invariato; la tipografia abbandona il serif corsivo dei giri
+  77/97 per un grotesk di sistema deciso e ben gerarchizzato. Nuova geometria
+  coerente: schede arrotondate con ombre calde, linguette del pannello
+  ridisegnate come controllo segmentato, tessere-statistica con numeri
+  tabellari, lettere-quadrate (squircle) per le icone di lezione e modulo,
+  foglio-slide con linea d'accento superiore, attività come schede,
+  navigazione e menu riordinati; focus visibile, bersagli touch da 44 px,
+  `prefers-contrast`/`forced-colors` e stampa tutti aggiornati. I contrasti
+  testo/sfondo restano verificati ≥ 4.5:1 dal test dedicato; i `theme-color`
+  di pannello, player, hub, manifest e report seguono la nuova palette.
+  Pulizia: rimossa la costante JavaScript morta `IS_LOCAL_FILE` (mai usata).
+  Test: `tests/test_restyling_visual.py` (sezione Restyling 100).
+- **Restyling 100 — Review e follow-up**: il menu a tendina di «Compila il
+  vuoto» ora resta dentro il viewport anche sugli iPhone con schermo basso
+  (`max-height` con scorrimento, `overscroll-behavior`, e posizionamento che
+  si apre sopra il campo quando sotto non c'è spazio): prima le opzioni
+  lunghe potevano uscire dallo schermo ed essere irraggiungibili.
+  `rigenera_player` (pulsante «Aggiorna il player» e aggiornamento automatico
+  all'avvio) ora scandisce anche la sottocartella `lezioni/`, oltre alla root
+  legacy: con la migrazione delle lezioni in `lezioni/` il refresh globale
+  trovava zero cartelle e scriveva comunque lo stamp di «aggiornato», lasciando
+  i player esistenti alla grafica vecchia. Aggiornati di conseguenza player,
+  report e HTML singoli delle lezioni presenti. Test:
+  `tests/test_player_css.py` (menu mobile Compila),
+  `tests/test_restyling_panel.py` (refresh da `lezioni/`).
 
 ## Diagnostica LLM (pannello)
 

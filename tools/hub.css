@@ -5,27 +5,28 @@
    un'altra applicazione. */
 :root{
   color-scheme:dark;
-  --d-1:#0a1120; --d0:#0d1628; --d1:#14203a; --card:#131e33; --card2:#18253c;
-  --ink:#eef3ff; --ink2:#9db0d0; --hair:#25355a; --hair2:#2f4370;
-  --accent:#e5566f; --accent2:#ff8a3d; --accent-ink:#fff7f4;
-  --accent-text:#ff9db0;
+  /* Restyling 100 "Rinascita": stessa carta/inchiostro del pannello. */
+  --d-1:#120e08; --d0:#1a150d; --d1:#2c2214; --card:#221a10; --card2:#302514;
+  --ink:#f8f0df; --ink2:#c4b493; --hair:#40341f; --hair2:#5d4a2b;
+  --accent:#e5566f; --accent2:#ff8a3d; --accent-ink:#2e1206;
+  --accent-text:#ffab91;
   --brand:linear-gradient(135deg,var(--accent),var(--accent2));
-  --wash:color-mix(in srgb,var(--accent) 12%,transparent);
-  --wash2:color-mix(in srgb,var(--accent2) 12%,transparent);
-  --shadow-1:0 6px 22px rgba(0,0,0,.28);
-  --shadow-2:0 18px 48px rgba(0,0,0,.42);
+  --wash:color-mix(in srgb,var(--accent) 13%,transparent);
+  --wash2:color-mix(in srgb,var(--accent2) 13%,transparent);
+  --shadow-1:0 6px 22px rgba(12,7,1,.42);
+  --shadow-2:0 22px 56px rgba(8,5,1,.60);
   --r-lg:20px;
-  --font-ui:'Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,sans-serif;
+  --font-ui:'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,Roboto,sans-serif;
   --font-mono:'Cascadia Mono',Consolas,ui-monospace,monospace;
   --dur:.18s;
 }
 html[data-theme="light"]{
   color-scheme:light;
-  --d-1:#e6ecf9; --d0:#eef2fb; --d1:#ffffff; --card:#ffffff; --card2:#f3f6fd;
-  --ink:#17233b; --ink2:#5a6a8a; --hair:#d7e0f1; --hair2:#c3d0e8;
+  --d-1:#ece1c7; --d0:#f7f1e2; --d1:#ffffff; --card:#fffdf5; --card2:#f4ead3;
+  --ink:#2a2010; --ink2:#6d5d3d; --hair:#e3d5b4; --hair2:#cbb789;
   --accent-text:#b02542;
-  --shadow-1:0 4px 16px rgba(28,50,95,.10);
-  --shadow-2:0 18px 48px rgba(28,50,95,.18);
+  --shadow-1:0 4px 16px rgba(96,70,24,.13);
+  --shadow-2:0 22px 56px rgba(96,70,24,.24);
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -911,4 +912,168 @@ h1{font-size:27px}
 @media print{
   body{max-width:none;margin:0;padding:0}
   .top,.grid .card{box-shadow:none!important;background:#fff!important;border-color:#ddd!important}
+}
+
+/* ============================================================================
+   restyling 100 — Rinascita (hub / indice lezioni)
+   Stessa livrea "studio caldo" del pannello: carta/inchiostro, grotesk decisa,
+   schede dei corsi come tessere con icona-squircle, ricerca in evidenza.
+   Vincoli storici: nessuna miscela colore tramite funzione nel layer,
+   nessuna chiave o nome di movimento nuovo, nessun token sperimentale con
+   doppio trattino e lettera o, parentesi bilanciate, blocco stampa.
+   ============================================================================ */
+body{
+  padding:calc(30px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right))
+          calc(64px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+  background-color:var(--d0);
+  background-image:
+    radial-gradient(940px 480px at 92% -14%, rgba(229,86,111,.13), transparent 62%),
+    radial-gradient(800px 460px at -8% 0%, rgba(255,138,61,.10), transparent 60%),
+    linear-gradient(180deg,var(--d1) 0,var(--d0) 360px);
+  background-repeat:no-repeat;
+}
+body::before{
+  background-image:radial-gradient(rgba(224,196,140,.07) 1px,transparent 1.5px);
+}
+body::after{
+  height:3px;width:min(440px,70vw);
+  background:linear-gradient(90deg,var(--accent),var(--accent2) 55%,transparent);
+}
+
+/* testata */
+.top{
+  max-width:980px;margin:0 auto 20px;padding:12px 17px;border-radius:18px;
+  border:1px solid var(--hair);background:var(--card);
+  box-shadow:0 12px 30px rgba(14,8,2,.34);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.top .mk{
+  width:44px;height:44px;border-radius:13px;color:var(--accent-ink);
+  background:linear-gradient(140deg,var(--accent),var(--accent2));
+  box-shadow:0 8px 20px rgba(214,64,84,.32),inset 0 1px 0 rgba(255,255,255,.26);
+}
+h1{
+  font-family:var(--font-ui);font-style:normal;font-weight:850;
+  font-size:25px;letter-spacing:-.028em;
+}
+/* Le vecchie livree Inchiostro/Rivista assegnavano Georgia a titoli e
+   tessere: Rinascita riporta anche nomi e lettere al grotesk. */
+.grid .card .nm,.grid .card .ic{font-family:var(--font-ui)}
+.sub{font-size:13px;color:var(--ink2);font-weight:500}
+.themebtn{
+  width:40px;height:40px;border-radius:12px;background:var(--card2);
+  border:1px solid var(--hair2);color:var(--ink);
+}
+.themebtn:hover{transform:none;border-color:var(--accent);color:var(--accent)}
+
+/* ricerca */
+.searchwrap{max-width:980px;margin:0 auto 26px}
+.search{
+  padding:15px 18px 15px 48px;border-radius:15px;font-size:15.5px;
+  border:1.5px solid var(--hair2);background:var(--card);color:var(--ink);
+  box-shadow:0 8px 24px rgba(14,8,2,.22);
+}
+.search:hover{border-color:var(--hair2);background:var(--card)}
+.search:focus{
+  outline:none;border-color:var(--accent);
+  box-shadow:0 0 0 4px rgba(229,86,111,.18),0 10px 28px rgba(14,8,2,.28);
+}
+.searchwrap .sico{left:17px;width:19px;height:19px;color:var(--accent)}
+
+/* griglia lezioni */
+.grid{max-width:980px;gap:15px}
+.grid .card{
+  gap:15px;padding:17px 19px;border-radius:18px;
+  border:1px solid var(--hair);border-left:1px solid var(--hair);
+  background:linear-gradient(180deg,var(--card2),var(--card));
+  box-shadow:0 8px 24px rgba(14,8,2,.22);
+}
+.grid .card:hover{
+  transform:translateY(-3px);border-color:rgba(229,86,111,.55);
+  box-shadow:0 18px 40px rgba(14,8,2,.36);
+}
+.grid .card .ic{
+  width:50px;height:50px;border-radius:15px;font-size:20px;font-weight:850;
+  color:var(--accent-ink);
+  background:linear-gradient(140deg,var(--accent),var(--accent2));
+  box-shadow:0 8px 20px rgba(214,64,84,.32),inset 0 1px 0 rgba(255,255,255,.24);
+}
+.grid .card .nm{
+  font-family:var(--font-ui);font-size:15.5px;font-weight:800;
+  letter-spacing:-.015em;line-height:1.3;
+}
+.grid .card .meta{font-size:11.5px;font-weight:600;color:var(--ink2)}
+.grid .card .op{
+  display:inline-flex;align-items:center;white-space:nowrap;
+  font-size:13px;font-weight:850;color:var(--accent);
+  padding:8px 14px;border-radius:11px;border:1px solid rgba(229,86,111,.4);
+  background:rgba(229,86,111,.08);
+}
+.grid .card:hover .op{background:rgba(229,86,111,.16)}
+/* il pill "Apri" e' gia' l'azione esplicita: niente freccia cerchiata duplicata */
+.grid .card::after{display:none}
+.grid .card::after{
+  width:32px;height:32px;border-radius:11px;
+  background:var(--card2);border:1px solid var(--hair);color:var(--accent);
+  font-size:14px;
+}
+.grid .card:hover::after{
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  border-color:transparent;color:var(--accent-ink);
+  transform:translateX(3px);
+}
+.grid .card .clstag{
+  padding:4px 11px;border-radius:999px;font-size:9.5px;font-weight:850;
+  letter-spacing:.12em;
+}
+.empty{
+  border-radius:18px;border:1.6px dashed var(--hair2);
+  background:var(--card);padding:46px 26px;
+  box-shadow:0 8px 24px rgba(14,8,2,.18);
+}
+.empty b{font-size:16px}
+
+/* focus coerente */
+.search:focus-visible,.themebtn:focus-visible,.grid .card:focus-visible{
+  outline:3px solid rgba(229,86,111,.55);outline-offset:3px;
+}
+
+@media (max-width:560px){
+  body{padding:calc(20px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+          calc(46px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+  .top{border-radius:15px;padding:11px 13px}
+  .top .mk{width:40px;height:40px;border-radius:12px}
+  h1{font-size:22px}
+  .search{padding:13px 15px 13px 44px;border-radius:13px}
+  .grid{gap:12px}
+  .grid .card{padding:15px 15px;border-radius:16px;gap:12px}
+  .grid .card .ic{width:44px;height:44px;border-radius:13px}
+  .grid .card .op{display:none}
+}
+@media (pointer:coarse){
+  .grid .card{min-height:68px}
+  .themebtn{min-width:44px;min-height:44px}
+}
+@media (prefers-contrast:more){
+  .grid .card,.search,.top{border-color:var(--ink2)}
+}
+@media (forced-colors:active){
+  body::after{display:none}
+  .top,.grid .card,.search,.empty{
+    background:Canvas!important;background-image:none!important;
+    border-color:CanvasText!important;box-shadow:none!important;
+  }
+  .grid .card .ic,.top .mk{forced-color-adjust:none}
+}
+@media print{
+  body{background:#fff!important;background-image:none!important;padding:0}
+  body::before,body::after{display:none!important}
+  .top{position:static;box-shadow:none;background:#fff;border:1px solid #ccc}
+  .grid .card,.empty{
+    box-shadow:none!important;background:#fff!important;border-color:#d8d2c4!important;
+    break-inside:avoid;
+  }
+  .grid .card .ic,.grid .card .clstag,.grid .card::after{
+    background:none!important;color:#000!important;border:1px solid #999!important;
+  }
 }

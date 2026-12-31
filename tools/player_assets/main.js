@@ -5,10 +5,10 @@ const $ = s => document.querySelector(s);
 // mancano: senza guardie il player resta una pagina bianca con pochi tasti.
 const _btn = id => document.getElementById(id);
 if (!_btn('slide') || !_btn('dots')) {
-  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui,sans-serif;color:#eef3ff;background:#0d1628;min-height:100vh;box-sizing:border-box">'
+  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui,sans-serif;color:#f8f0df;background:#1a150d;min-height:100vh;box-sizing:border-box">'
     + '<h2 style="font-family:Georgia,serif;border-bottom:2px solid #e5566f;padding-bottom:10px">⚠ Pagina non aggiornata</h2>'
     + '<p>Il browser ha caricato una vecchia versione dalla cache.</p>'
-    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer;background:#e5566f;color:#fff;border:0;border-radius:8px">'
+    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;font-weight:800;cursor:pointer;background:linear-gradient(135deg,#e5566f,#ff8a3d);color:#2e1206;border:0;border-radius:10px">'
     + '🔄 Ricarica la pagina</button></div>';
   throw new Error('index.html obsoleto: ricaricare la pagina');
 }
@@ -20,10 +20,10 @@ function _safe(id) {
 const data = window.LESSON_DATA || { titolo: 'Lezione', slides: [] };
 const slides = data.slides;
 if (!slides.length) {
-  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui,sans-serif;color:#eef3ff;background:#0d1628;min-height:100vh;box-sizing:border-box">'
+  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui,sans-serif;color:#f8f0df;background:#1a150d;min-height:100vh;box-sizing:border-box">'
     + '<h2 style="font-family:Georgia,serif;border-bottom:2px solid #e5566f;padding-bottom:10px">⚠ Dati della lezione non trovati</h2>'
     + '<p>Il file lesson-data.js è assente o non valido: rigenera la lezione.</p>'
-    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer;background:#e5566f;color:#fff;border:0;border-radius:8px">'
+    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;font-weight:800;cursor:pointer;background:linear-gradient(135deg,#e5566f,#ff8a3d);color:#2e1206;border:0;border-radius:10px">'
     + '🔄 Ricarica la pagina</button></div>';
   throw new Error('lesson-data.js vuoto o non valido');
 }
@@ -39,7 +39,6 @@ function _fingerprint(s2) {
 const DATA_KEY = 'lesson-' + (data.titolo || 'lezione') + '-'
   + slides.length + 's-'
   + _fingerprint(slides.map(s2 => s2.narration || '').join('|'));
-const IS_LOCAL_FILE = location.protocol === 'file:';
 // nome dello studente per il report del docente (una sola volta, poi salvato)
 let studentName = '';
 try { studentName = localStorage.getItem(DATA_KEY + '-nome') || ''; } catch (e) {}
@@ -413,7 +412,7 @@ function applyTheme(tt) {
   document.documentElement.dataset.theme = tt;
   try { localStorage.setItem('lesson-theme', tt); } catch (e) {}
   const mc = document.querySelector('meta[name="theme-color"]');
-  if (mc) mc.setAttribute('content', tt === 'light' ? '#eef2fb' : '#0b111d');
+  if (mc) mc.setAttribute('content', tt === 'light' ? '#f7f1e2' : '#1a150d');
   if (btnTheme) { const _ic = btnTheme.querySelector('.ic'); if (_ic) _ic.textContent = tt === 'dark' ? '☀️' : '🌙'; }
 }
 // scelta salvata > tema scritto nel template (da config) > sistema.
@@ -1874,9 +1873,20 @@ function blockCompila(items, idx) {
         cmpMenu.appendChild(b);
       });
       const r = blank.getBoundingClientRect();
-      cmpMenu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 250)) + 'px';
-      cmpMenu.style.top = Math.min(r.bottom + 6, window.innerHeight - 220) + 'px';
       cmpMenu.classList.add('open');
+      // Posiziona il menu DOPO averlo aperto (e quindi misurato): se sotto il
+      // campo non c'e' abbastanza spazio, si apre sopra; in ogni caso resta
+      // dentro il viewport, anche su iPhone con schermo basso.
+      const menuHeight = cmpMenu.offsetHeight, menuWidth = cmpMenu.offsetWidth;
+      const gap = 6, margin = 8;
+      const below = window.innerHeight - r.bottom - gap;
+      const above = r.top - gap;
+      let top = r.bottom + gap;
+      if (menuHeight > below && above > below) top = r.top - menuHeight - gap;
+      top = Math.max(margin, Math.min(top, window.innerHeight - menuHeight - margin));
+      const left = Math.max(margin, Math.min(r.left, window.innerWidth - menuWidth - margin));
+      cmpMenu.style.left = left + 'px';
+      cmpMenu.style.top = top + 'px';
     };
     fr.appendChild(blank);
     if (parts[1]) fr.appendChild(document.createTextNode(parts.slice(1).join('___')));

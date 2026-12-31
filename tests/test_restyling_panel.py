@@ -817,6 +817,36 @@ def test_rigenera_aggiorna_tutte_le_copie_singole(tmp_path):
     assert (tmp_path / "stato" / ".player_update.json").is_file()
 
 
+def test_rigenera_scansiona_anche_sottocartella_lezioni(tmp_path):
+    """Le lezioni in lezioni/ (output attuale) si aggiornano come quelle di root.
+
+    Prima il refresh globbava solo base/*_lesson: le lezioni nuove nella
+    sottocartella restavano col player vecchio (e senza i fix mobile/grafici).
+    """
+    import rigenera_player as rp
+    lez_root = _lesson(tmp_path, "Root")
+    lez_dir = tmp_path / "lezioni"
+    lez_dir.mkdir()
+    lez_sub = _lesson(lez_dir, "Sotto")
+    singolo = lez_dir / "Sotto_singola.html"
+    singolo.write_text(
+        '<!-- COPIA_OBSOLETA --><html><body><script>window.LESSON_DATA = '
+        + json.dumps({"titolo": "Sotto", "slides": [
+            {"title": "S", "blocks": [{"p": "testo"}]}]})
+        + ';</script></body></html>', encoding="utf-8")
+    for d in (lez_root, lez_sub):
+        (d / "main.css").write_text("/* player vecchio */", encoding="utf-8")
+
+    ok, msg = rp.rigenera(base=tmp_path, log=lambda *a, **k: None)
+    assert ok, msg
+    assert "2 lezioni" in msg, msg
+    assert "Rinascita" in (lez_root / "main.css").read_text(encoding="utf-8")
+    assert "Rinascita" in (lez_sub / "main.css").read_text(encoding="utf-8")
+    out = singolo.read_text(encoding="utf-8")
+    assert "COPIA_OBSOLETA" not in out
+    assert "window.LESSON_DATA" in out and "iph-fallback" in out
+
+
 def test_ensure_updated_una_sola_volta(tmp_path):
     import rigenera_player as rp
     _lesson(tmp_path, "Prova")

@@ -28,19 +28,22 @@ from common import write_text_atomic
 # Entrambe le palette finiscono nel CSS: il toggle del player cambia
 # data-theme su <html> al volo (con persistenza in localStorage).
 THEMES = {
+    # Restyling 100 "Rinascita": inchiostro caldo / carta avorio, in sintonia
+    # con pannello, hub e report. I contrasti testo/superfici restano >= 4.5:1
+    # (test_contrasto legge proprio questi valori).
     'dark': {
-        'bg': '#08101b', 'bg2': '#0d1727', 'card': '#131e30', 'card2': '#182539',
-        'text': '#eaf1ff', 'muted': '#9db0d0', 'line': '#26365a',
-        'cardsh': 'rgba(0, 0, 0, .5)',
-        'dot': 'rgba(150, 178, 224, .08)',
-        'ok': '#3ddc84', 'ko': '#ff6b6b', 'warn': '#ffd166',
+        'bg': '#1a150d', 'bg2': '#120e08', 'card': '#221a10', 'card2': '#302514',
+        'text': '#f8f0df', 'muted': '#c4b493', 'line': '#40341f',
+        'cardsh': 'rgba(0, 0, 0, .55)',
+        'dot': 'rgba(224, 196, 140, .07)',
+        'ok': '#46d184', 'ko': '#ff7d7d', 'warn': '#ffce5c',
     },
     'light': {
-        'bg': '#eef2fb', 'bg2': '#e5ebf8', 'card': '#ffffff', 'card2': '#f1f5fd',
-        'text': '#17233b', 'muted': '#5a6a8a', 'line': '#d5dff0',
-        'cardsh': 'rgba(25, 45, 85, .16)',
-        'dot': 'rgba(35, 65, 125, .08)',
-        'ok': '#128a4a', 'ko': '#d64545', 'warn': '#8a5a00',
+        'bg': '#f7f1e2', 'bg2': '#efe4cb', 'card': '#fffdf5', 'card2': '#f4ead3',
+        'text': '#2a2010', 'muted': '#6d5d3d', 'line': '#e3d5b4',
+        'cardsh': 'rgba(96, 70, 24, .18)',
+        'dot': 'rgba(120, 88, 30, .08)',
+        'ok': '#128048', 'ko': '#d23b3b', 'warn': '#8a5a00',
     },
 }
 
@@ -136,7 +139,7 @@ def _esc(s):
 SHELL_VERSION = "67"
 ICON_SVG = (
     "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'>"
-    "<rect width='192' height='192' rx='40' fill='#0d1727'/>"
+    "<rect width='192' height='192' rx='40' fill='#1a150d'/>"
     "<path fill='#e5566f' d='M96 30c7 38 25 56 63 63-38 7-56 25-63 63-7-38-25-56-63-63 38-7 56-25 63-63z'/>"
     "</svg>\n"
 )
@@ -228,7 +231,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
     tema = tema if tema in THEMES else 'dark'
     t = dict(THEMES[tema])
     t['accent'], t['accent2'], t['accentink'] = _accent_from_title(titolo)
-    colore_tema = '#eef2fb' if tema == 'light' else '#0b111d'
+    colore_tema = '#f7f1e2' if tema == 'light' else '#1a150d'
     html = f"""<!DOCTYPE html>
 <html lang="it" data-theme="{_esc(tema)}">
 <head>

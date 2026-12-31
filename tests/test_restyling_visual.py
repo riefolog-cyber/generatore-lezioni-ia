@@ -1436,7 +1436,8 @@ def test_errore_dello_zip_in_livrea():
 
 
 def test_gui_classica_piatta():
-    assert 'FONT_DISPLAY = ("Georgia", 15, "bold")' in APP_SRC
+    # Restyling 100 "Rinascita": anche la GUI tkinter usa il grotesk di sistema
+    assert 'FONT_DISPLAY = ("Segoe UI", 15, "bold")' in APP_SRC
     assert "_BTN_ACCENT = dict(_BTN" in APP_SRC
     assert "(_BTN_ACCENT if key == \"build\" else _BTN)" in APP_SRC
     assert 'relief="flat"' in APP_SRC
@@ -2676,3 +2677,96 @@ def test_quiete_migliora_lettura_touch_e_stati():
     assert "body{\n  max-width:1040px;margin:0 auto" in report
     assert "tbody tr:nth-child(even){background:rgba(148,163,184,.06)}" in report
     assert "body{max-width:none;margin:0;padding:0" in report
+
+
+# ============================================================
+# Restyling 100 — Rinascita (livrea completa "carta e inchiostro caldi")
+# ============================================================
+# Giro 100: restyling totale su player, pannello, hub e report. I neutri
+# passano dal blu-navy al caldo carta/inchiostro (avorio in chiaro, caffe' in
+# scuro), la tipografia abbandona il serif corsivo per un grotesk di sistema
+# deciso, geometria e componenti sono ridisegnati in modo coerente. Il marchio
+# rosa->ambra e gli accenti derivati dal titolo restano invariati; i layer
+# storici restano nel file (i loro test li richiedono) e il layer 100, in coda,
+# vince la cascata.
+
+MARK_r100 = "restyling 100 — Rinascita"
+
+
+def _layer_r100(testo):
+    return testo.split(MARK_r100, 1)[1]
+
+
+def test_rinascita_presente_sui_quattro_fogli():
+    from tools import report_style
+    for testo in (PLAYER_CSS, PANEL_CSS, HUB_CSS, report_style.REPORT_CSS):
+        assert MARK_r100 in testo
+    assert "Restyling 100" in LEGGIMI and "Rinascita" in LEGGIMI
+
+
+def test_layer_100_pulito_e_stampabile():
+    from tools import report_style
+    for testo in (PLAYER_CSS, PANEL_CSS, HUB_CSS, report_style.REPORT_CSS):
+        coda = _layer_r100(testo)
+        assert "color-mix" not in coda
+        assert "@keyframes" not in coda and "animation" not in coda
+        assert "--o-" not in coda
+        assert "@media print" in coda
+        assert coda.count("{") == coda.count("}")
+        pref = coda.count("-webkit-backdrop-filter")
+        non_pref = coda.count("backdrop-filter") - pref
+        assert pref == non_pref, (pref, non_pref)
+
+
+def test_rinascita_ha_una_identita_propria():
+    from tools import report_style
+    player = _layer_r100(PLAYER_CSS)
+    panel = _layer_r100(PANEL_CSS)
+    hub = _layer_r100(HUB_CSS)
+    report = _layer_r100(report_style.REPORT_CSS)
+    # tipografia grotesk e titoli non piu' corsivi
+    assert "--font-display:'Segoe UI Variable Display'" in player
+    assert "font-style:normal" in player and "font-style:normal" in panel
+    # player: foglio-slide ampio, arrotondato, con linea d'accento superiore
+    assert "max-width:940px" in player
+    assert "border-radius:24px" in player
+    assert "background-size:100% 4px" in player
+    # pannello: controllo segmentato e tessere statistiche con ID dedicato
+    assert '[role="tab"][aria-selected="true"]' in panel
+    assert "#statOpen" in panel
+    assert "border-radius:20px" in panel
+    # hub: tessere con icona-squircle e freccia riquadrata
+    assert ".grid .card .ic" in hub
+    assert "border-radius:18px" in hub
+    # report: testata a tessera e righe alternate calde
+    assert "border-radius:20px" in report
+    assert "rgba(150,116,58,.07)" in report
+
+
+def test_rinascita_palette_calda_nei_token_canonici():
+    import player_template as pt
+    # i token radice di pannello e hub portano il nuovo inchiostro caldo
+    assert "--d0:#1a150d" in PANEL_CSS.replace(" ", "")
+    assert "--d0:#1a150d" in HUB_CSS.replace(" ", "")
+    # i temi del player (letti anche dal test di contrasto) sono i nuovi
+    assert pt.THEMES["dark"]["bg"] == "#1a150d"
+    assert pt.THEMES["light"]["bg"] == "#f7f1e2"
+    from tools import report_style
+    report_compatto = report_style.REPORT_CSS.replace(" ", "")
+    assert "--d0:#f7f1e2" in report_compatto
+    assert "--d0:#1a150d" in report_compatto
+
+
+def test_rinascita_theme_color_allineati_da_tutte_le_parti():
+    panel_js = (BASE / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
+    player_js = (BASE / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
+    start = (BASE / "src" / "start_lesson.py").read_text(encoding="utf-8")
+    template = (BASE / "tools" / "player_template.py").read_text(encoding="utf-8")
+    for blob in (panel_js, player_js, start, template):
+        assert "#1a150d" in blob and "#f7f1e2" in blob
+
+
+def test_rinascita_rimuove_la_costante_morta_is_local_file():
+    # IS_LOCAL_FILE era dichiarata in main.js ma non mai usata: codice morto
+    player_js = (BASE / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
+    assert "IS_LOCAL_FILE" not in player_js

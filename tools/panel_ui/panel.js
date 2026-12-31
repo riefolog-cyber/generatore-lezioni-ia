@@ -13,7 +13,7 @@ function applyPanelTheme(tt){
     b.title = label;
   }
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = tt === 'light' ? '#eef2fb' : '#0d1628';
+  if (m) m.content = tt === 'light' ? '#f7f1e2' : '#1a150d';
 }
 let _startTheme = 'dark';
 try { _startTheme = localStorage.getItem('panel-theme') || ''; } catch(e) {}

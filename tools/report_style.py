@@ -15,22 +15,23 @@ import html
 REPORT_CSS = """
 :root{
   color-scheme:light dark;
-  --d0:#eef2fb; --card:#ffffff; --card2:#f7f9fe;
-  --ink:#17233b; --ink2:#5a6a8a; --hair:#d7e0f1;
+  /* Restyling 100 "Rinascita": carta avorio e inchiostro di seppia. */
+  --d0:#f7f1e2; --card:#fffdf5; --card2:#f4ead3;
+  --ink:#2a2010; --ink2:#6d5d3d; --hair:#e3d5b4;
   --accent:#e5566f; --accent2:#ff8a3d; --accent-text:#b02542;
   --ok:#0b6b39; --warn:#8a5a00;
   --brand:linear-gradient(135deg,var(--accent),var(--accent2));
   --wash:rgba(229,86,111,.08);
   --wash:color-mix(in srgb,var(--accent) 8%,transparent);
-  --shadow:0 2px 14px rgba(28,50,95,.10);
+  --shadow:0 2px 14px rgba(96,70,24,.12);
   --r:14px;
-  --font:'Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,sans-serif;
+  --font:'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,sans-serif;
 }
 @media (prefers-color-scheme:dark){:root{
-  --d0:#0d1628; --card:#131e33; --card2:#18253c;
-  --ink:#eef3ff; --ink2:#9db0d0; --hair:#25355a;
-  --accent-text:#ff9db0; --ok:#57d38c; --warn:#ffc46b;
-  --shadow:0 2px 16px rgba(0,0,0,.35);
+  --d0:#1a150d; --card:#221a10; --card2:#302514;
+  --ink:#f8f0df; --ink2:#c4b493; --hair:#40341f;
+  --accent-text:#ffab91; --ok:#57d38c; --warn:#ffc46b;
+  --shadow:0 2px 16px rgba(0,0,0,.45);
 }}
 *{box-sizing:border-box}
 body{
@@ -789,6 +790,97 @@ tbody tr:hover{background:var(--card2)}
   tbody tr:nth-child(even){background:none}
   .foot{border-top:1px solid var(--hair)}
 }
+
+/* ============================================================================
+   restyling 100 — Rinascita (report docente e report di classe)
+   Documento caldo carta/inchiostro coerente con pannello, hub e player:
+   testata a tessera, tabelle leggibili, statistiche come tessere, stampa
+   essenziale. Nessuna miscela colore tramite funzione, nessun movimento
+   nuovo, parentesi bilanciate.
+   ============================================================================ */
+body{
+  max-width:1060px;padding:40px 26px 70px;
+  background-image:
+    radial-gradient(880px 420px at 92% -14%,rgba(229,86,111,.10),transparent 62%),
+    linear-gradient(180deg,var(--card2) 0,var(--d0) 320px);
+}
+.top{
+  border:1px solid var(--hair);border-bottom:3px solid var(--accent);
+  border-radius:20px;padding:22px 24px;
+  background:linear-gradient(150deg,var(--card2),var(--card) 72%);
+  box-shadow:var(--shadow);
+}
+.mk{
+  width:48px;height:48px;border-radius:14px;color:#2e1206;
+  background:linear-gradient(140deg,var(--accent),var(--accent2));
+  box-shadow:0 8px 20px rgba(214,64,84,.30);
+}
+h1{
+  font-family:var(--font);font-style:normal;font-weight:850;font-size:30px;
+  letter-spacing:-.03em;
+}
+.sub{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+h2{
+  font-family:var(--font);font-style:normal;text-transform:none;
+  font-size:20px;font-weight:850;letter-spacing:-.015em;
+  border-left:5px solid var(--accent);border-radius:0 13px 13px 0;
+  padding:10px 0 10px 15px;
+  background:linear-gradient(90deg,rgba(229,86,111,.10),transparent 72%);
+}
+.stat b{font-family:var(--font);font-style:normal;font-weight:850}
+.stato{
+  border-radius:999px;padding:8px 16px;font-weight:800;
+}
+.tablewrap{
+  border:1px solid var(--hair);border-radius:16px;
+  box-shadow:0 10px 28px rgba(60,42,12,.10);
+}
+table{background:var(--card)}
+thead th{
+  font-size:11px;letter-spacing:.10em;text-transform:uppercase;
+  padding:12px 15px;
+}
+tbody tr:nth-child(even){background:rgba(150,116,58,.07)}
+tbody tr:hover{background:rgba(229,86,111,.07)}
+th,td{padding:11px 15px}
+.statgrid{gap:13px}
+.stat{
+  border:1px solid var(--hair);border-radius:16px;
+  background:linear-gradient(180deg,var(--card2),var(--card));
+  box-shadow:0 6px 18px rgba(60,42,12,.08);padding:15px 17px;
+}
+.stat .k{font-size:10.5px;letter-spacing:.12em;font-weight:800}
+.stat b{font-size:23px;font-weight:850;letter-spacing:-.02em}
+.note{
+  border:1px solid var(--hair);border-left:4px solid var(--accent);
+  border-radius:13px;background:var(--card2);padding:14px 17px;
+}
+.foot{border-top:2px solid var(--hair);color:var(--ink2)}
+a{color:var(--accent-text)}
+@media (max-width:640px){
+  body{padding:24px 14px 48px}
+  .top{padding:18px 17px;border-radius:16px}
+  h1{font-size:23px}
+  h2{font-size:19px}
+  th,td{padding:9px 11px;font-size:12.5px}
+}
+@media (prefers-contrast:more){
+  .stat,.note,.tablewrap,.top{border-color:var(--ink2)}
+}
+@media print{
+  body{max-width:none;padding:0;background:#fff;background-image:none}
+  .top{
+    border:1px solid #ccc;border-bottom:3px solid #e5566f;border-radius:0;
+    background:#fff;box-shadow:none;
+  }
+  .mk{box-shadow:none}
+  h2{background:none;border-left-color:#e5566f}
+  .tablewrap{border:1px solid #bbb;border-radius:0;box-shadow:none}
+  .stat{border:1px solid #bbb;border-radius:0;box-shadow:none;background:#fff}
+  .note{border:1px solid #bbb;border-left:4px solid #e5566f;border-radius:0;background:#fff}
+  tbody tr:nth-child(even){background:#f6f1e6}
+  thead th{background:#e5566f!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 """
 
 BRAND_MARK = (
@@ -815,9 +907,9 @@ def page_head(title):
         '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f'<meta http-equiv="Content-Security-Policy" content="{_CSP}">'
-        '<meta name="theme-color" content="#eef2fb" '
+        '<meta name="theme-color" content="#f7f1e2" '
         'media="(prefers-color-scheme: light)">'
-        '<meta name="theme-color" content="#0d1628" '
+        '<meta name="theme-color" content="#1a150d" '
         'media="(prefers-color-scheme: dark)">'
         f"<title>{t}</title><style>{REPORT_CSS}</style></head><body>"
     )

@@ -110,8 +110,8 @@ class _Silenzioso(http.server.SimpleHTTPRequestHandler):
             reason = _IT[code]
         corpo = ("<!DOCTYPE html><html lang=\\"it\\"><head><meta charset=\\"utf-8\\">"
                  "<title>Lezione</title><style>"
-                 "body{font-family:'Segoe UI',system-ui,sans-serif;background:#0d1628;"
-                 "color:#eef3ff;max-width:560px;margin:0 auto;padding:56px 22px;line-height:1.6}"
+                 "body{font-family:'Segoe UI',system-ui,sans-serif;background:#1a150d;"
+                 "color:#f8f0df;max-width:560px;margin:0 auto;padding:56px 22px;line-height:1.6}"
                  "h1{font-family:Georgia,'Times New Roman',serif;font-size:26px;"
                  "border-bottom:2px solid #e5566f;padding-bottom:10px}"
                  "a{color:#ff9db0;font-weight:700}</style></head><body>"

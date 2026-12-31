@@ -599,7 +599,7 @@ def test_hub_ha_marchio_e_tema_coerenti(tmp_path, monkeypatch):
 def test_pannello_tema_nativo_e_meta_allineati():
     assert 'name="theme-color"' in PANEL_HTML
     assert "meta[name=\"theme-color\"]" in PANEL_JS
-    assert "#eef2fb" in PANEL_JS and "#0d1628" in PANEL_JS
+    assert "#f7f1e2" in PANEL_JS and "#1a150d" in PANEL_JS
     assert "color-scheme:dark" in CSS_PANEL.replace(" ", "")
     assert "color-scheme:light" in CSS_PANEL.replace(" ", "")
     assert "outline:2px solid color-mix(in srgb,var(--accent) 60%,transparent)" \

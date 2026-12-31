@@ -347,7 +347,7 @@ def test_ricerca_chiude_con_focus_al_bottone():
 def test_meta_theme_color_sincronizzato():
     corpo = PLAYER_JS.split("function applyTheme(tt)")[1].split("\n}")[0]
     assert 'meta[name="theme-color"]' in corpo
-    assert "#eef2fb" in corpo and "#0b111d" in corpo
+    assert "#f7f1e2" in corpo and "#1a150d" in corpo
 
 
 def test_stampa_avvisa_se_popup_bloccato():
@@ -387,8 +387,8 @@ def test_gui_in_livrea_scura():
     try:
         import app as gui
         finestra = gui.App(root)
-        assert str(root.cget("bg")).lower() == "#0d1628"
-        assert finestra.lb_docx.cget("background").lower() == "#0d1628"
+        assert str(root.cget("bg")).lower() == "#1a150d"
+        assert finestra.lb_docx.cget("background").lower() == "#1a150d"
     finally:
         root.destroy()
 
@@ -427,7 +427,7 @@ def test_favicon_e_manifest_a_tema(tmp_path):
     html = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert 'rel="icon"' in html and "data:image/svg+xml" in html
     man = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
-    assert man["theme_color"] == "#eef2fb" and man["background_color"] == "#eef2fb"
+    assert man["theme_color"] == "#f7f1e2" and man["background_color"] == "#f7f1e2"
 
 
 def test_manifest_dark_resta_scuro(tmp_path):
@@ -435,7 +435,7 @@ def test_manifest_dark_resta_scuro(tmp_path):
     import player_template as pt
     pt.write_player(tmp_path, "Prova 43b", tema="dark")
     man = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
-    assert man["theme_color"] == "#0b111d"
+    assert man["theme_color"] == "#1a150d"
 
 
 # --------------------------------------------------------------- pannello
@@ -652,18 +652,18 @@ def test_tema_sconosciuto_normalizzato(tmp_path):
     d = _lezione_r52(tmp_path, tema="arcobaleno")
     html = (d / "index.html").read_text(encoding="utf-8")
     assert 'data-theme="dark"' in html
-    assert '<meta name="theme-color" content="#0b111d">' in html
+    assert '<meta name="theme-color" content="#1a150d">' in html
     man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
-    assert man["theme_color"] == "#0b111d"
+    assert man["theme_color"] == "#1a150d"
 
 
 def test_theme_color_iniziale_coerente_col_tema_chiaro(tmp_path):
     d = _lezione_r52(tmp_path, tema="light")
     html = (d / "index.html").read_text(encoding="utf-8")
     assert 'data-theme="light"' in html
-    assert '<meta name="theme-color" content="#eef2fb">' in html
+    assert '<meta name="theme-color" content="#f7f1e2">' in html
     man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
-    assert man["background_color"] == man["theme_color"] == "#eef2fb"
+    assert man["background_color"] == man["theme_color"] == "#f7f1e2"
 
 
 def test_link_nuova_scheda_del_pannello_con_noopener():

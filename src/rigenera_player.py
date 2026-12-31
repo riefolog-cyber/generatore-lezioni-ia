@@ -30,7 +30,7 @@ BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE / "src"))
 
-from common import lesson_titolo, load_config, refresh_report, write_text_atomic  # noqa: E402
+from common import lesson_roots, lesson_titolo, load_config, refresh_report, write_text_atomic  # noqa: E402
 from player_template import bust_cache, player_version, write_player  # noqa: E402
 
 _STAMP_NAME = "stato/.player_update.json"
@@ -76,12 +76,25 @@ def _stamp_scritto(base, fp=None):
 
 
 def lezioni(base=None):
-    """Elenco delle lezioni generate (cartelle *_lesson con i dati)."""
+    """Elenco delle lezioni generate (cartelle *_lesson con i dati).
+
+    Le lezioni vivono nella root (installazioni vecchie e test) oppure in
+    lezioni/ (output attuale): si scandiscono entrambe le radici, come fa
+    start_lesson.list_lesson_dirs. Senza la seconda radice il pulsante
+    "Aggiorna player" e l'aggiornamento automatico non toccavano le lezioni
+    nuove nella sottocartella (e quindi non ricevevano ne' la grafica nuova
+    ne' i fix del player).
+    """
     base = Path(base) if base else BASE
     out = []
-    for d in sorted(base.glob("*_lesson")):
-        if d.is_dir() and (d / "lesson-data.js").is_file() and (d / "index.html").is_file():
-            out.append(d)
+    visti = set()
+    for root in lesson_roots(base):
+        for d in sorted(root.glob("*_lesson")):
+            if d in visti:
+                continue
+            if d.is_dir() and (d / "lesson-data.js").is_file() and (d / "index.html").is_file():
+                visti.add(d)
+                out.append(d)
     return out
 
 
@@ -102,7 +115,14 @@ def rigenera(base=None, log=print, color=False):
 
     base = Path(base) if base else BASE
     trovate = lezioni(base)
-    singole_radice = [p for p in sorted(base.glob("*_singola.html")) if p.is_file()]
+    # gli HTML singoli "sciolti" stanno nella root legacy oppure in lezioni/
+    singole_radice = []
+    _singoli_visti = set()
+    for root in lesson_roots(base):
+        for p in sorted(root.glob("*_singola.html")):
+            if p.is_file() and p not in _singoli_visti:
+                _singoli_visti.add(p)
+                singole_radice.append(p)
     if not trovate and not singole_radice:
         _stamp_scritto(base)
         return True, "Nessuna lezione da aggiornare."

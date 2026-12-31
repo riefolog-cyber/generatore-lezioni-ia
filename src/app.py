@@ -23,23 +23,24 @@ BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE / "src"))
 
-# livrea Inchiostro (giro 79): stessi colori del pannello web, senza ombre
-# ne' angoli tondi; i bottoni sono piatti e "Genera" e' quello d'accento.
-BG = "#0d1628"
-CARD = "#131e33"
-HAIR = "#25355a"
-INK = "#eef3ff"
-INK2 = "#9db0d0"
+# livrea Rinascita (restyling 100): stessa carta/inchiostro caldi del
+# pannello web, senza ombre ne' angoli tondi; i bottoni sono piatti e
+# "Genera" e' quello d'accento con testo in inchiostro scuro (contrasto AA).
+BG = "#1a150d"
+CARD = "#221a10"
+HAIR = "#40341f"
+INK = "#f8f0df"
+INK2 = "#c4b493"
 ACCENT = "#e5566f"
-ACCENT_INK = "#fff7f4"
-LOG_BG = "#0a1120"
+ACCENT_INK = "#2e1206"
+LOG_BG = "#120e08"
 FONT_UI = ("Segoe UI", 10)
 FONT_HEAD = ("Segoe UI", 10, "bold")
-FONT_DISPLAY = ("Georgia", 15, "bold")
+FONT_DISPLAY = ("Segoe UI", 15, "bold")
 _LB = dict(bg=BG, fg=INK, selectbackground=ACCENT, selectforeground=ACCENT_INK,
            highlightthickness=1, highlightbackground=HAIR, highlightcolor=ACCENT,
            relief="flat", bd=0, activestyle="none")
-_BTN = dict(bg=CARD, fg=INK, activebackground="#1d2d4d", activeforeground=INK,
+_BTN = dict(bg=CARD, fg=INK, activebackground="#3a2d18", activeforeground=INK,
             relief="flat", bd=0, highlightthickness=0, padx=10, pady=6,
             cursor="hand2", font=FONT_UI)
 _BTN_ACCENT = dict(_BTN, bg=ACCENT, activebackground="#c9455e",
@@ -75,21 +76,21 @@ class App:
         root.title("Simulatore Mindsmith — GUI classica (usa il pannello web: python src/panel.py)")
         root.geometry("780x640")
         root.minsize(640, 480)
-        # stessa livrea del pannello web (dark navy + accento rosa/arancio):
-        # le opzioni del database valgono per tutti i widget classici creati
-        # dopo, senza doverle ripetere widget per widget
-        root.configure(bg="#0d1628")
+        # stessa livrea del pannello web (inchiostro caldo + accento
+        # rosa/arancio): le opzioni del database valgono per tutti i widget
+        # classici creati dopo, senza doverle ripetere widget per widget
+        root.configure(bg=BG)
         for _opt, _val in (
             ("*Font", ("Segoe UI", 10)),
-            ("*background", "#0d1628"),
-            ("*foreground", "#eef3ff"),
-            ("*insertBackground", "#eef3ff"),
-            ("*activeBackground", "#18253c"),
-            ("*activeForeground", "#eef3ff"),
-            ("*selectBackground", "#e5566f"),
-            ("*selectForeground", "#fff7f4"),
-            ("*highlightBackground", "#2f4370"),
-            ("*highlightColor", "#2f4370"),
+            ("*background", BG),
+            ("*foreground", INK),
+            ("*insertBackground", INK),
+            ("*activeBackground", CARD),
+            ("*activeForeground", INK),
+            ("*selectBackground", ACCENT),
+            ("*selectForeground", ACCENT_INK),
+            ("*highlightBackground", HAIR),
+            ("*highlightColor", HAIR),
             ("*Text.font", ("Consolas", 10)),   # il log resta da terminale
         ):
             root.option_add(_opt, _val)
@@ -127,7 +128,7 @@ class App:
                     activeforeground=INK, selectcolor=CARD,
                     highlightthickness=0).pack(anchor="w", padx=8, pady=(4, 0))
 
-        self.out = Text(root, height=16, state="normal", bg=LOG_BG, fg="#d7e0f1",
+        self.out = Text(root, height=16, state="normal", bg=LOG_BG, fg="#e7d9bd",
                         insertbackground=INK, relief="flat", bd=0,
                         highlightthickness=1, highlightbackground=HAIR,
                         padx=10, pady=8)
