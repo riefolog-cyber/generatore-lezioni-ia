@@ -705,25 +705,41 @@ async function selectFocus(name) {
 function updateFocusQr() {
   const url = $('#focusUrl'), qr = $('#focusQr');
   if (!url || !qr) return;
-  const lan = $('#lanUrl').value || '';
-  const m = /^https?:\/\/[^\/]+:\d+/.exec(lan);
-  const link = (_focusSel && m) ? (m[0] + (_focusSel.url || ('/' + _focusSel.name + '/index.html'))) : '';
-  url.value = link || (_focusSel ? 'LAN non disponibile (stessa Wi-Fi del PC?)' : '');
-  if (link) {
-    qr.src = '/api/qr?scale=10&url=' + encodeURIComponent(link) + '&t=' + Date.now();
-    qr.hidden = false;
-    qr.onerror = () => {
-      qr.hidden = true;
-      url.value = link + '  (QR non caricato: copia il link con 📋)';
-    };
-  } else qr.hidden = true;
+  const ls = window._lanState || {};
+  const lanBind = !!ls.lan_bind;
+  const base = (lanBind && ls.lan_ip) ? ('http://' + ls.lan_ip + ':' + (ls.port || '')) : '';
+  const link = (_focusSel && base) ? (base + (_focusSel.url || ('/' + _focusSel.name + '/index.html'))) : '';
+  if (!lanBind) {
+    url.value = _focusSel
+      ? ('Lezione scelta: ' + focusLabel(_focusSel) + '. Riavvia in modalita rete di classe per ottenere il link.')
+      : 'Rete di classe non attiva.';
+    qr.hidden = true; qr.removeAttribute('src');
+  } else {
+    url.value = link || (_focusSel ? 'LAN non disponibile (collega il PC alla stessa Wi-Fi della classe).' : 'Scegli una lezione dalla lista.');
+    if (link) {
+      qr.src = '/api/qr?scale=10&url=' + encodeURIComponent(link) + '&t=' + Date.now();
+      qr.hidden = false;
+      qr.onerror = () => {
+        qr.hidden = true;
+        url.value = link + '  (QR non caricato: copia il link con il pulsante Copia link)';
+      };
+    } else { qr.hidden = true; qr.removeAttribute('src'); }
+  }
   const now = $('#focusNow');
   if (now) {
-    now.textContent = link
-      ? 'Agli alunni viene mostrata la lezione completa: ' + focusLabel(_focusSel) + ' — ' + link
-      : (_focusSel
-        ? 'Lezione scelta: ' + focusLabel(_focusSel) + ' (collega il PC alla stessa Wi-Fi per ottenere link e QR)'
-        : 'Nessuna lezione scelta: premi il tasto per sceglierne una.');
+    if (link) {
+      now.textContent = 'Lezione scelta per la classe: ' + focusLabel(_focusSel) + ' - ' + link;
+      now.className = 'upmsg sm mt10 ok';
+    } else if (_focusSel && !lanBind) {
+      now.textContent = 'Lezione scelta: ' + focusLabel(_focusSel) + '. Per farla aprire dal cellulare devi prima riavviare in modalita rete di classe.';
+      now.className = 'upmsg sm mt10 err';
+    } else if (_focusSel) {
+      now.textContent = 'Lezione scelta: ' + focusLabel(_focusSel) + '. Collega il PC alla stessa Wi-Fi della classe per ottenere link e QR.';
+      now.className = 'upmsg sm mt10';
+    } else {
+      now.textContent = 'Nessuna lezione scelta: premi il tasto per sceglierne una.';
+      now.className = 'upmsg sm mt10 err';
+    }
     now.hidden = false;
   }
 }
@@ -925,30 +941,69 @@ $('#btnTopic').onclick = async () => {
 };
 
 async function loadLan() {
-  // lan e cronologia partono INSIEME: prima erano due await in fila (due
-  // round-trip prima che link, QR e storico comparissero).
-  const histP = api('history').catch(() => null);
+  // lan e cronologia partono INSIEME.
   try {
+    const histP = api('history').catch(() => null);
     const j = await api('lan');
+    const lanBind = !!j.lan_bind;
     const url = j.url || '';
-    $('#lanUrl').value = url || 'LAN non disponibile (stessa Wi-Fi del PC?)';
+    const st = $('#lanState');
+    const off = $('#lanOffBox');
     const qr = $('#lanQr');
-    if (url) {
-      // cache-buster + QR grande: se il server cambia IP il QR non resta vecchio
-      qr.src = '/api/qr?scale=8&url=' + encodeURIComponent(url) + '&t=' + Date.now();
-      qr.hidden = false;
-      // se il QR non si carica, NON nasconderlo in silenzio: spiega il perché
-      qr.onerror = () => {
+    const warn = $('#lanWarn');
+    const inp = $('#lanUrl');
+
+    if (!lanBind) {
+      if (off) off.hidden = false;
+      if (st) { st.textContent = 'Stato: NON attiva. Il QR non funzionera dal cellulare finche non riavvii in modalita rete di classe.'; st.className = 'upmsg sm err'; }
+      if (inp) inp.value = 'Rete di classe non attiva: riavvia con il pulsante qui sopra.';
+      if (qr) { qr.hidden = true; qr.removeAttribute('src'); }
+      if (warn) {
+        const ip = j.lan_ip ? ('IP rilevato: ' + j.lan_ip + '. ') : '';
+        warn.textContent = ip + 'Il server e attivo solo su questo PC (localhost). Il cellulare non puo collegarsi.';
+        warn.hidden = false; warn.className = 'upmsg sm err';
+      }
+    } else {
+      if (off) off.hidden = true;
+      if (st) {
+        const ip = j.lan_ip ? ('IP: ' + j.lan_ip) : 'IP non rilevato';
+        st.textContent = 'Stato: ATTIVA (rete di classe). ' + ip + ' - porta ' + (j.port || '') + '.';
+        st.className = 'upmsg sm ok';
+      }
+      if (inp) inp.value = url || (j.lan_ip ? 'Scegli una lezione da mostrare.' : 'LAN non disponibile (collega il PC al Wi-Fi della classe).');
+      if (url) {
+        qr.src = '/api/qr?scale=8&url=' + encodeURIComponent(url) + '&t=' + Date.now();
+        qr.hidden = false;
+        qr.onerror = () => {
+          qr.hidden = true;
+          if (inp) inp.value = url + '  (QR non caricato: copia il link con il pulsante Copia link)';
+        };
+      } else {
         qr.hidden = true;
-        $('#lanUrl').value = url + '  (QR non caricato: copia il link con 📋)';
-      };
-    } else { qr.hidden = true; }
-    const w = $('#lanWarn');
-    if (w) {
-      if (j.warning) { w.textContent = '⚠ ' + j.warning; w.hidden = false; }
-      else w.hidden = true;
+        qr.removeAttribute('src');
+      }
+      const msgs = [];
+      if (!j.shared) msgs.push('Nessuna lezione selezionata: premi "Scegli la lezione da mostrare" prima di far inquadrare il QR.');
+      if (j.warning) msgs.push(j.warning);
+      if (j.selftest && !j.selftest.ok) msgs.push('Controllo rete: ' + j.selftest.detail);
+      if (j.firewall_hint) msgs.push(j.firewall_hint);
+      if (msgs.length) { warn.textContent = msgs.join(' '); warn.hidden = false; warn.className = 'upmsg sm ' + (!j.shared ? 'err' : ''); }
+      else { warn.hidden = true; warn.className = 'upmsg sm'; }
     }
-  } catch (e) { $('#lanUrl').value = 'LAN non disponibile'; }
+
+    // la lezione in classe scelta prima (persistita dal server)
+    if (j.shared && !(_focusSel && _focusSel.name === j.shared)) {
+      const l = (window._stateLessons || []).find(x => x.name === j.shared);
+      if (l) _focusSel = l;
+      else _focusSel = { name: j.shared, title: '', url: '/' + j.shared + '/index.html' };
+    }
+    window._lanState = j;
+  } catch (e) {
+    const inp = $('#lanUrl');
+    if (inp) inp.value = 'LAN non disponibile';
+    const st = $('#lanState');
+    if (st) { st.textContent = 'Impossibile leggere lo stato di rete: ' + e.message; st.className = 'upmsg sm err'; }
+  }
   updateFocusQr();
   try {
     const h = await histP;
@@ -964,6 +1019,7 @@ async function loadLan() {
     }
   } catch (e) { /* resta il placeholder */ }
 }
+
 let _qrPrev = null;
 function closeQrFullscreen() {
   const ov = $('#qrOv');
@@ -1022,58 +1078,7 @@ document.addEventListener('keydown', e => {
     if (s) { e.preventDefault(); s.focus(); s.select(); }
   }
 });
-$('#btnLan').onclick = loadLan;
-function _cacheAgeTxt(d) {
-  if (!d || !d.cached) return '';
-  let age = d.cache_age_s;
-  if (age == null && d.at) age = Math.max(0, Math.round(Date.now() / 1000 - d.at));
-  return ' (cache)' + (age != null ? ' ' + age + 's fa' : '');
-}
-function _outputSummary(out) {
-  const n = (v) => Array.isArray(v) ? v.length : (Number(v) || 0);
-  const rl = n((out||{}).root_lessons), rs = n((out||{}).root_singles);
-  const ll = n((out||{}).lezioni_lessons), ls = n((out||{}).lezioni_singles);
-  const rootTotal = rl + rs, lezioniTotal = ll + ls;
-  return { rl, rs, ll, ls, rootTotal, lezioniTotal,
-    line: 'root: ' + rl + ' lezioni, ' + rs + ' singoli (totale ' + rootTotal + ')  |  lezioni/: ' + ll + ' lezioni, ' + ls + ' singoli (totale ' + lezioniTotal + ')' };
-}
 
-function _renderDiagRapida(d) {
-  const box = $('#diagnostica');
-  const lines = [];
-  lines.push('[RETE]');
-  if (d.net) lines.push('ip=' + (d.net.ip || '-') + '  porta=' + (d.net.port || '-') + (d.net.qr ? '  qr=ok' : ''));
-  lines.push('');
-  lines.push('[LLM]');
-  if (d.llm) lines.push('attivo=' + (d.llm.active || '-') + '  configurato=' + (d.llm.configured || '-') + '  probe_timeout=' + (d.llm.probe_timeout || '-') + 's  budget=' + (d.llm.probe_budget_s || '-') + 's');
-  const agg = d.llm && d.llm.metrics && d.llm.metrics.aggregate;
-  if (agg) lines.push('probe ok/fail=' + (agg.probe_ok||0) + '/' + (agg.probe_fail||0) + '  fallback=' + (agg.fallback_refresh||0));
-  lines.push('');
-  lines.push('[CHECK_ENV]');
-  if (d.check_env && d.check_env.skipped) lines.push('saltato');
-  else lines.push(((d.check_env && d.check_env.exit_code) === 0 ? 'OK' : ('exit=' + (d.check_env && d.check_env.exit_code))));
-  if (d.check_env && d.check_env.output_tail) { lines.push(''); lines.push(d.check_env.output_tail); }
-  const osum = _outputSummary(d.output || {});
-  const drw = $('#diagOutputWarn');
-  if (drw) {
-    if (osum.rootTotal > 0) { drw.hidden = false; drw.textContent = 'Output in root: ' + osum.rootTotal; drw.className = 'badge warn'; }
-    else { drw.hidden = true; drw.textContent = ''; }
-  }
-  lines.push('');
-  lines.push('[OUTPUT]');
-  lines.push(osum.line);
-  if (osum.rootTotal > 0) lines.push('ATTENZIONE: output ancora in root (migrazione automatica al prossimo avvio pannello).');
-  if (d.space && d.space.ok) {
-    const sp = d.space;
-    const c = sp.cleanup || {}, t = sp.trash || {}, a = sp.archives || {};
-    lines.push('');
-    lines.push('[SPAZIO]');
-    lines.push('cache/temporanei eliminabili=' + (c.deletable_count||0) + ' (' + (c.deletable_bytes||0) + ' B)  cestino=' + (t.batches||0) + ' batch/' + (t.total_count||0) + ' elem (' + (t.total_bytes||0) + ' B)  export archiviabili=' + (a.count||0) + ' (' + (a.total_bytes||0) + ' B)');
-  }
-  lines.push('');
-  lines.push('durata=' + (d.duration_ms || 0) + 'ms' + _cacheAgeTxt(d));
-  if (box) { box.hidden = false; box.textContent = lines.join('\n'); }
-}
 async function runDiagRapida() {
   const box = $('#diagnostica');
   const btn = $('#btnDiagRapida');
@@ -1539,6 +1544,39 @@ function copyText(v, btn) {
   }
 }
 $('#btnLanCopy').onclick = () => copyText($('#lanUrl').value, $('#btnLanCopy'));
+
+const _btnLan = $('#btnLan');
+if (_btnLan) _btnLan.onclick = () => { loadLan(); };
+
+const _btnRestartLan = $('#btnRestartLan');
+if (_btnRestartLan) _btnRestartLan.onclick = async () => {
+  const btn = _btnRestartLan;
+  const msg = $('#lanRestartMsg');
+  if (btn) { btn.disabled = true; btn.textContent = 'Riavvio in corso...'; }
+  if (msg) msg.textContent = 'Sto riavviando il pannello in modalita rete di classe...';
+  try {
+    const r = await pfetch('/api/restart_lan', { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.ok === false) {
+      const err = j.error || ('Errore ' + r.status);
+      if (msg) msg.textContent = 'Riavvio non riuscito: ' + err + '. Puoi chiudere questa finestra e avviare AVVIA.bat (rete di classe).';
+      if (btn) { btn.disabled = false; btn.textContent = 'Riavvia per la classe'; }
+      return;
+    }
+    if (j.already) {
+      if (msg) msg.textContent = 'La rete di classe e gia attiva. Aggiorno lo stato...';
+      if (btn) { btn.disabled = false; btn.textContent = 'Riavvia per la classe'; }
+      loadLan();
+      return;
+    }
+    if (msg) msg.textContent = 'Riavvio avviato. Questa pagina si ricolleghera tra qualche secondo...';
+    setTimeout(() => { location.reload(); }, 4000);
+  } catch (e) {
+    // Il server potrebbe essere appena ripartito: prova a ricaricare.
+    if (msg) msg.textContent = 'Il pannello si sta riavviando. Se la pagina non torna da sola, ricaricala tra pochi secondi.';
+    setTimeout(() => { location.reload(); }, 5000);
+  }
+};
 $('#btnFocusCopy').onclick = () => copyText($('#focusUrl').value, $('#btnFocusCopy'));
 $('#btnFocusOpen').onclick = () => {
   const u = $('#focusUrl').value || '';
@@ -1548,11 +1586,19 @@ if ($('#focusSearch')) $('#focusSearch').oninput = renderFocusList;
 
 // ---------------------------------------------------- tasto "lezione da mostrare"
 let _focusPrev = null;
-function openFocusPicker() {
+async function openFocusPicker() {
   const ov = $('#focusOv');
   if (!ov) return;
   _focusPrev = document.activeElement;
   ov.hidden = false;
+  // se lo stato non e' ancora arrivato, caricalo ora (evita lista vuota/falso errore)
+  if (!window._stateLessons || !window._stateLessons.length) {
+    try {
+      const r = await fetch('/api/state');
+      const s = await r.json();
+      window._stateLessons = s.lessons || [];
+    } catch (e) { /* renderizza comunque con cio' che abbiamo */ }
+  }
   renderFocusList();
   const s = $('#focusSearch');
   if (s) setTimeout(() => s.focus(), 30);

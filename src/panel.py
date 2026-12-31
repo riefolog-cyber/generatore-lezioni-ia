@@ -1360,20 +1360,42 @@ class PanelHandler(_RangeHandler):
 
     def _api_lan(self, query):
         ip = lan_ip()
+        lan_bind = os.environ.get("LEZIONI_LAN") == "1"
         try:
             from tools.shared_lesson import get_shared
             shared = get_shared(BASE)
         except Exception:
             shared = ""
         base = f"http://{ip}:{RUNTIME_PORT}" if ip else ""
+        lesson_url = f"{base}/{shared}/index.html" if (base and shared) else None
+        hub_url = f"{base}/" if base else None
+        # URL da mostrare nel QR: solo quando il server e' davvero raggiungibile in LAN.
+        # Se LAN non e' attiva il server ascolta solo su 127.0.0.1: mostrare il QR
+        # con l'IP LAN darebbe un indirizzo "pronto" ma non raggiungibile dal telefono.
+        ready = bool(lan_bind and ip)
+        # Lezione selezionata obbligatoria: senza selezione non mostriamo un QR "pronto".
+        public_url = lesson_url if (ready and shared) else None
+        selftest = _lan_selftest_cached(ip, RUNTIME_PORT) if (ready and ip) else None
+        firewall_hint = None
+        if ready and selftest and not selftest.get("ok"):
+            detail = str(selftest.get("detail") or "")
+            if "Firewall" in detail or "10013" in detail or "timed out" in detail.lower():
+                firewall_hint = (
+                    "Controlla anche: Wi-Fi impostata come rete PRIVATA su questo PC "
+                    "e Firewall di Windows che consente Python sulle reti private.")
         return self._json({
-            "lan_ip": ip, "port": RUNTIME_PORT,
-            "url": f"{base}/{shared}/index.html" if (base and shared) else (f"{base}/" if base else None),
-            "hub_url": f"{base}/" if base else None,
-            "lesson_url": f"{base}/{shared}/index.html" if (base and shared) else None,
+            "lan_bind": lan_bind,
+            "lan_ip": ip,
+            "port": RUNTIME_PORT,
+            "url": public_url,
+            "hub_url": hub_url,
+            "lesson_url": lesson_url,
             "shared": shared,
+            "ready": ready,
             "warning": lan_warning(),
-            "selftest": _lan_selftest_cached(ip, RUNTIME_PORT) if ip else None,
+            "selftest": selftest,
+            "firewall_hint": firewall_hint,
+            "restart_cmd": "AVVIA.bat (rete di classe)" if not lan_bind else None,
         })
 
     def _teacher_allowed(self):
@@ -2657,6 +2679,44 @@ class PanelHandler(_RangeHandler):
             self._json({"ok": True, "messaggio": msg})
         else:
             self._json({"ok": False, "error": msg, "messaggio": msg})
+
+    def _post_restart_lan(self, parsed):
+        """Riavvia il pannello con LEZIONI_LAN=1 (rete di classe)."""
+        client = (self.client_address[0] or "") if self.client_address else ""
+        if client not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            self._json({"ok": False, "error": "Riavvio LAN consentito solo dal PC del docente."}, 403)
+            return
+        if os.environ.get("LEZIONI_LAN") == "1":
+            self._json({"ok": True, "already": True, "message": "La rete di classe e gia attiva."})
+            return
+        env = os.environ.copy()
+        env["LEZIONI_LAN"] = "1"
+        env.setdefault("PYTHONUNBUFFERED", "1")
+        cmd = [sys.executable, "-u", str(BASE / "src" / "panel.py")]
+        try:
+            subprocess.Popen(
+                cmd,
+                cwd=str(BASE),
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                | getattr(subprocess, "DETACHED_PROCESS", 0),
+                close_fds=(os.name != "nt"),
+            )
+        except Exception as e:  # noqa: BLE001
+            self._json({"ok": False, "error": f"Impossibile riavviare: {e}"}, 500)
+            return
+        self._json({"ok": True, "restarting": True,
+                    "message": "Riavvio in corso. Tra pochi secondi riapri il pannello."})
+
+        def _exit_soon():
+            time.sleep(0.8)
+            os._exit(0)
+
+        threading.Thread(target=_exit_soon, daemon=True).start()
+
 
 # ------------------------------------------------------------------ UI
 try:

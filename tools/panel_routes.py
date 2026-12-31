@@ -128,6 +128,7 @@ POST_ROUTES = {
     "/api/cleanup_undo": Route("cleanup_undo", LOCAL, "ripristina pulizia da cestino", err=None),
     "/api/trash_empty": Route("trash_empty", LOCAL, "svuota cestino pulizia", err=None),
     "/api/refresh_player": Route("refresh_player", LOCAL, "aggiorna il player", err=None),
+    "/api/restart_lan": Route("restart_lan", LOCAL, "riavvia il pannello in modalita' rete di classe", err=None),
 }
 
 

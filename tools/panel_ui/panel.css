@@ -2302,3 +2302,10 @@ html{scrollbar-width:thin;scrollbar-color:var(--hair2) transparent}
   .gentabs{display:none}
   .qrOv,#focusOv,#dlgOv,#btnTheme,.logbottom{display:none!important}
 }
+
+
+/* LAN / Condividi in classe */
+.lan-off{border:1px solid #d8a0a0;background:#fff6f6;border-radius:10px;padding:12px;margin:10px 0}
+.lan-off-title{font-weight:700;color:#8a1f1f;margin-bottom:4px}
+#lanState.ok{color:#1f6a3a}
+#lanState.err{color:#8a1f1f}

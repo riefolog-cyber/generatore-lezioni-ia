@@ -202,14 +202,23 @@
 
   <div class="card area-sh">
     <h2><span class="step">3</span> Condividi in classe <span class="h2sub">(stessa Wi-Fi)</span></h2>
+    <div id="lanState" class="upmsg sm" aria-live="polite">Controllo connessione di classe...</div>
+    <div id="lanOffBox" class="lan-off" hidden>
+      <div class="lan-off-title">Rete di classe non attiva</div>
+      <div class="upmsg sm">Questo pannello e aperto solo su questo PC. Per far aprire la lezione dal cellulare serve riavviare in modalita rete di classe.</div>
+      <div class="btnrow mt10">
+        <button class="mini primary" id="btnRestartLan" type="button">Riavvia per la classe</button>
+      </div>
+      <div class="upmsg sm mt8" id="lanRestartMsg">Dopo il riavvio: collega PC e cellulare alla stessa Wi-Fi, poi riapri questa pagina.</div>
+    </div>
     <div class="lanrow">
       <img id="lanQr" hidden tabindex="0" role="button"
            title="Clicca per vedere il QR a schermo intero"
            alt="QR per aprire la lezione dal telefono">
       <div class="grow">
-        <div class="urlrow"><input id="lanUrl" readonly placeholder="Caricamento indirizzo…">
-          <button class="mini" id="btnLanCopy" type="button">📋 Copia link</button>
-          <button class="mini ghost" id="btnLan" type="button" title="Ricarica indirizzo e cronologia">↻</button></div>
+        <div class="urlrow"><input id="lanUrl" readonly placeholder="Caricamento indirizzo.">
+          <button class="mini" id="btnLanCopy" type="button">Copia link</button>
+          <button class="mini ghost" id="btnLan" type="button" title="Ricarica indirizzo e stato">Aggiorna</button></div>
         <div class="upmsg sm">Gli studenti vedono solo l'indice delle lezioni, non questo pannello.</div>
         <div class="upmsg sm" id="lanWarn" hidden></div>
       </div>
