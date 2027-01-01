@@ -61,6 +61,7 @@ try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
 except Exception:
     pass
+import activity_types as activities
 from common import (load_config, setup_logging, validate_lesson,
                      write_report, write_text_atomic)
 from player_template import write_player, bust_cache
@@ -87,7 +88,7 @@ def _check_no_bozza(bozza):
 
 MIN_MODULI = int(CONFIG.get("num_moduli_min", 4))
 MAX_MODULI = int(CONFIG.get("num_moduli_max", 7))
-CACHE_VERSION = "v5"  # bump: risposte reasoning, riparazione JSON e prompt piu' sicuri
+CACHE_VERSION = "v6"  # bump: registro attività e schema modulo pianificato
 
 
 def _is_retryable(msg):
@@ -1330,54 +1331,7 @@ SCHEMA JSON (esatto, rispetta i nomi dei campi):
 MATERIALE DIDATTICO:
 {testo}"""
 
-SCHEMA_MODULO = """{
-  "quiz_narrazione": "1 frase parlata che introduce il quiz",
-  "quiz": {
-    "domanda": "domanda a scelta multipla sul modulo",
-    "opzioni": [
-      {"testo": "risposta corretta", "corretta": true, "feedback": "perché è giusta"},
-      {"testo": "distrattore", "corretta": false, "feedback": "perché è sbagliata"}
-    ],
-    "ok": "feedback quando la risposta è corretta",
-    "ko": "feedback quando la risposta è errata"
-  },
-  "abbinamenti": [{"termine": "concetto", "definizione": "definizione corretta"}],
-  "vero_falso": [{"affermazione": "frase da giudicare Vero o Falso", "vero": true,
-                  "spiegazione": "perché è vero/falso, 1 frase"}],
-  "sequenza": {"istruzione": "Metti in ordine i passaggi di…",
-               "passi": ["passo 1", "passo 2", "passo 3"]},
-  "compila": [{"frase": "frase con una ___ al posto della parola chiave",
-               "risposta": "parola corretta", "aiuto": ["distrattore", "distrattore"]}],
-  "scenari": [{"situazione": "caso concreto breve da risolvere",
-               "opzioni": [{"testo": "azione più corretta", "corretta": true,
-                            "conseguenza": "cosa succede e perché"}],
-               "conclusione": "morale del caso, 1 frase"}],
-  "errori": [{"brano": "frase di 15-25 parole con UN errore concettuale",
-              "errore": "esatta parte sbagliata del brano",
-              "correzione": "versione corretta di quella parte",
-              "spiegazione": "perché è un errore, 1 frase"}],
-  "classificazione": {"istruzione": "Assegna ogni elemento alla categoria giusta",
-                      "categorie": ["categoria 1", "categoria 2", "categoria 3"],
-                      "elementi": [{"testo": "concetto breve", "categoria": "categoria 1",
-                                    "spiegazione": "perché finisce lì, 1 frase"}]},
-  "flashcards": [{"termine": "concetto chiave", "definizione": "spiegazione in max 15 parole"}],
-  "workbook": [
-    {"domanda": "domanda che chiede una RISPOSTA LIBERA in una riga",
-     "risposta": "risposta attesa, 3-12 parole",
-     "chiavi": ["parola", "altra parola"],
-     "spiegazione": "perché questa è la risposta, 1 frase",
-     "aiuto": "suggerimento mostrato prima di rispondere, 1 frase breve"}
-  ],
-  "quiz_esame": {
-    "domanda": "domanda di SINTESI, mai identica a quella del quiz del modulo",
-    "opzioni": [
-      {"testo": "risposta corretta", "corretta": true, "feedback": "perché è giusta"},
-      {"testo": "distrattore", "corretta": false, "feedback": "perché è sbagliata"}
-    ],
-    "ok": "feedback quando la risposta è corretta",
-    "ko": "feedback quando la risposta è errata"
-  }
-}"""
+SCHEMA_MODULO = activities.SCHEMA_MODULO
 
 PROMPT_ATTIVITA = """Sei un esperto di instructional design. Genera le ATTIVITÀ DI VERIFICA
 per UN SOLO modulo (il {indice} di {totale}) della lezione.
@@ -1386,15 +1340,19 @@ MODULO:
 {modulo}
 {profilo_istruzioni}
 {regole}
+- ATTIVITÀ RICHIESTE PER QUESTO MODULO: {attivita_richieste}.
+  Genera SOLO queste attività: lo schema JSON qui sotto è già ridotto a loro.
+  Non aggiungere campi non presenti nello schema. Le regole generali sulle
+  altre attività non si applicano a questo modulo.
 - Ogni attività deve riferirsi SOLO al contenuto del modulo qui sopra.
 - "quiz_esame" è la domanda che verrà posta a FINE percorso: deve mettere
   insieme più concetti del modulo (sintesi, confronto, trasferimento) e NON
-  può essere uguale al campo "quiz". È l'unica attività da generare sempre.
-- "workbook": 2-4 domande con RISPOSTA LIBERA (definisci, spiega, elenca,
-  confronta). La risposta attesa deve essere BREVE (3-12 parole) e verificabile:
-  indica in "chiavi" le parole che DEVONO comparire nella risposta corretta
-  (2-3 parole chiave, mai la risposta intera). Non porre domande con risposta
-  sì/no, che si risolvono con un quiz.
+  può essere uguale al campo "quiz".
+- Se è richiesto "workbook": 2-4 domande con RISPOSTA LIBERA (definisci,
+  spiega, elenca, confronta). La risposta attesa deve essere BREVE (3-12
+  parole) e verificabile: indica in "chiavi" le parole che DEVONO comparire
+  nella risposta corretta (2-3 parole chiave, mai la risposta intera). Non
+  porre domande con risposta sì/no, che si risolvono con un quiz.
 - Rispondi SOLO con il JSON dello schema, nessun testo fuori dal JSON.
 
 SCHEMA JSON DELLE ATTIVITÀ (esatto, rispetta i nomi dei campi):
@@ -1602,9 +1560,9 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
     moduli = [m for m in struct.get("moduli", []) if isinstance(m, dict)]
     if not moduli:
         return
-    campi = ("quiz_narrazione", "quiz", "quiz_esame", "abbinamenti", "vero_falso",
-             "sequenza", "compila", "scenari", "errori", "classificazione",
-             "flashcards", "workbook")
+    campi = activities.MODULE_ACTIVITY_FIELDS
+    # `regole` resta nel contratto per compatibilità: le regole effettive
+    # vengono ora generate dal registro per i soli campi chiesti al modulo.
     # istruzioni di profilo calcolate UNA volta, non una per modulo
     istruzioni = profilo_istruzioni(profilo)
     reuse = CONFIG.get("llm_cache_attivita", True)
@@ -1635,13 +1593,16 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
             f"- Livello Bloom di QUESTO modulo: {bloom}. Scegli le attività "
             f"adatte a {BLOOM_LABEL.get(bloom, bloom)}: "
             f"{_ATTIVITA_PER_BLOOM.get(bloom, '')}\n" if bloom else "")
+        piano_campi = activities.planned_fields(posizione, profilo, modulo)
+        regole_modulo = activities.regole_attivita(piano_campi, scarso=len(testo) < 3500)
         prompt = PROMPT_ATTIVITA.format(
             indice=posizione + 1, totale=len(moduli),
             modulo=json.dumps({k: modulo.get(k) for k in ("titolo", "testo", "punti", "keywords")},
                               ensure_ascii=False),
-            regole=regole + "\n" + obiettivo_modulo,
-            schema_modulo=SCHEMA_MODULO,
+            regole=regole_modulo + "\n" + obiettivo_modulo,
+            schema_modulo=activities.schema_modulo(piano_campi),
             profilo_istruzioni=istruzioni,
+            attivita_richieste=activities.richieste_label(posizione, profilo, modulo),
             contesto=_contesto_modulo(testo, modulo, posizione, len(moduli)))
         try:
             att, _m = _llm_json(prompt, models, max_tokens=LLM_MAX_TOKENS)
@@ -1765,53 +1726,12 @@ def llm_structure(ext, use_cache=True, profilo=None, primo_contenuto=None):
 
 
 def _norm_opts(raw, maxn=4):
-    """Opzioni LLM pulite: distinte (case-insensitive), max `maxn`,
-    con esattamente una corretta (la prima) e almeno una. Conserva le
-    chiavi extra (feedback/conseguenza) presenti nell'input."""
-    seen = set()
-    out = []
-    for o in raw:
-        if not isinstance(o, dict) or not str(o.get("testo") or "").strip():
-            continue
-        t = str(o["testo"]).strip()
-        key = t.lower()
-        if key in seen:
-            continue
-        seen.add(key)
-        item = dict(o)
-        item["testo"] = t
-        item["corretta"] = bool(o.get("corretta"))
-        out.append(item)
-    if not out:
-        return []
-    first_correct = next((o for o in out if o["corretta"]), None)
-    if first_correct is None:
-        out[0]["corretta"] = True
-        first_correct = out[0]
-    for o in out:
-        if o is not first_correct:
-            o["corretta"] = False
-    # BUG: `out[:maxn` eliminava la risposta corretta quando l'LLM la metteva
-    # oltre la 4a posizione: il quiz risultava con 4 opzioni TUTTE sbagliate,
-    # irrisolvibile, e la build lo pubblicava lo stesso (validate_lesson è
-    # solo un avviso). Ora la troncatura scarta sempre le DISTRATTRICI, e se
-    # non ne basta aggiunge un riempimento plausibile, così la risposta
-    # corretta resta sempre presente.
-    if len(out) > maxn:
-        tenute = [first_correct]
-        tenute += [o for o in out if o is not first_correct][:maxn - 1]
-        out = tenute
-    if len(out) < 2:
-        # una sola opzione: nessuna scelta possibile, quiz inutilizzabile
-        filler = {"testo": "Nessuna delle precedenti.", "corretta": False,
-                  "feedback": "Rileggi il modulo e prova di nuovo."}
-        if out and out[0]["corretta"]:
-            out.append(filler)
-    return out
+    """Opzioni LLM pulite: vedi activity_types.norm_opts."""
+    return activities.norm_opts(raw, maxn)
 
 
 def _check_struct(struct):
-    """Valida e normalizza la struttura LLM (quiz, abbinamenti, vf, sequenze)."""
+    """Valida e normalizza la struttura LLM tramite il registro attività."""
     mods = struct.get("moduli")
     if not isinstance(mods, list) or not mods:
         raise ValueError("risposta senza moduli")
@@ -1819,156 +1739,7 @@ def _check_struct(struct):
         if not isinstance(m, dict) or not m.get("titolo"):
             raise ValueError("modulo malformato (non è un oggetto con titolo)")
     for m in mods:
-        q = m.get("quiz")
-        if isinstance(q, dict) and q.get("domanda"):
-            opts = _norm_opts(q.get("opzioni") if isinstance(q.get("opzioni"), list) else [])
-            if len(opts) >= 2:
-                m["quiz"] = {"domanda": str(q["domanda"]), "opzioni": opts,
-                             "ok": str(q.get("ok") or ""), "ko": str(q.get("ko") or "")}
-            else:
-                m["quiz"] = None
-        else:
-            m["quiz"] = None
-        ab = m.get("abbinamenti")
-        if ab is not None and not isinstance(ab, list):
-            m["abbinamenti"] = []
-        if isinstance(m.get("abbinamenti"), list):
-            m["abbinamenti"] = [a for a in m["abbinamenti"] if isinstance(a, dict)]
-        # vero/falso: max 3 affermazioni ben formate
-        vf = m.get("vero_falso")
-        if not isinstance(vf, list):
-            vf = []
-        good = []
-        for v in vf:
-            if (isinstance(v, dict) and v.get("affermazione")
-                    and isinstance(v.get("vero"), bool)):
-                good.append({"affermazione": str(v["affermazione"]),
-                             "vero": v["vero"],
-                             "spiegazione": str(v.get("spiegazione") or "")})
-        m["vero_falso"] = good[:3]
-        # sequenza: almeno 3 passi
-        seq = m.get("sequenza")
-        if isinstance(seq, dict) and isinstance(seq.get("passi"), list):
-            passi = [str(p).strip() for p in seq["passi"] if str(p).strip()]
-            if len(passi) >= 3:
-                m["sequenza"] = {"istruzione": str(seq.get("istruzione") or ""),
-                                 "passi": passi[:6]}
-            else:
-                m["sequenza"] = None
-        else:
-            m["sequenza"] = None
-        # compila: frasi con ___ + risposta + distrattori (mai la risposta negli aiuti)
-        cp = m.get("compila")
-        good_cp = []
-        if isinstance(cp, list):
-            for c in cp:
-                if (isinstance(c, dict) and c.get("frase") and "___" in str(c["frase"])
-                        and c.get("risposta")):
-                    risp = str(c["risposta"]).strip()
-                    aiuti = [str(a).strip() for a in (c.get("aiuto") or [])
-                             if str(a).strip() and str(a).strip() != risp]
-                    good_cp.append({"frase": str(c["frase"]), "risposta": risp,
-                                    "aiuto": aiuti[:3]})
-        m["compila"] = good_cp[:3]
-        # scenari: 1 scenario, 2-3 opzioni, almeno una corretta
-        sc = m.get("scenari")
-        m["scenari"] = None
-        if isinstance(sc, list) and sc and isinstance(sc[0], dict):
-            s0 = sc[0]
-            raw_opts = s0.get("opzioni") if isinstance(s0.get("opzioni"), list) else []
-            opts = _norm_opts(raw_opts)
-            for o in opts:
-                o.setdefault("conseguenza", "")
-            if s0.get("situazione") and len(opts) >= 2:
-                m["scenari"] = {"situazione": str(s0["situazione"]), "opzioni": opts[:3],
-                                "conclusione": str(s0.get("conclusione") or "")}
-        # flashcards: termini chiave con definizioni distinte (studio + verifica)
-        fc = m.get("flashcards")
-        good_fc = []
-        if isinstance(fc, list):
-            for f0 in fc:
-                if isinstance(f0, dict) and f0.get("termine") and f0.get("definizione"):
-                    good_fc.append({"termine": str(f0["termine"]),
-                                    "definizione": str(f0["definizione"])})
-        m["flashcards"] = good_fc[:3]
-        # classificazione: 2-3 categorie, elementi brevi con categoria esistente
-        cl = m.get("classificazione")
-        m["classificazione"] = None
-        if isinstance(cl, dict):
-            cats_raw = cl.get("categorie") if isinstance(cl.get("categorie"), list) else []
-            cats = [str(x).strip()[:40] for x in cats_raw
-                    if str(x).strip()][:3]
-            items_raw = cl.get("elementi") if isinstance(cl.get("elementi"), list) else []
-            items = []
-            for it in items_raw:
-                if not isinstance(it, dict):
-                    continue
-                t = str(it.get("testo") or "").strip()[:60]
-                cat = str(it.get("categoria") or "").strip()
-                if not t or cat not in cats:
-                    continue
-                items.append({"testo": t, "categoria": cat})
-            # ogni categoria deve avere almeno un elemento, altrimenti è inutile
-            if len(cats) >= 2 and len(items) >= 4 and \
-                    all(any(i["categoria"] == c for i in items) for c in cats):
-                m["classificazione"] = {"istruzione": str(cl.get("istruzione") or
-                                        "Assegna ogni elemento alla categoria giusta."),
-                                        "categorie": cats, "elementi": items[:6]}
-        # errori: brano + correzione; "errore" (parte esatta sbagliata) viene
-        # propagato come "sbagliato" per la verifica del punto esatto nel player
-        er = m.get("errori")
-        good_er = []
-        if isinstance(er, list):
-            for e0 in er:
-                if isinstance(e0, dict) and e0.get("brano") and e0.get("correzione"):
-                    wrong = str(e0.get("errore") or "").strip()
-                    if wrong:
-                        bw = set(w.lower().strip(".,;:!?»«()")
-                                 for w in wrong.split() if len(w) > 2)
-                        brw = set(w.lower().strip(".,;:!?»«()")
-                                  for w in str(e0["brano"]).split())
-                        if not bw or not bw.issubset(brw):
-                            wrong = ""   # "errore" non coerente col brano: ignoralo
-                    good_er.append({"brano": str(e0["brano"]),
-                                    "sbagliato": wrong,
-                                    "correzione": str(e0["correzione"]),
-                                    "spiegazione": str(e0.get("spiegazione") or "")})
-        m["errori"] = good_er[:2]
-        # workbook: risposta libera breve. Le `chiavi` (parole che devono
-        # comparire nella risposta) sono il cuore della verifica: senza di
-        # esse l'esercizio sarebbe segnato sempre sbagliato, perché l'alunno
-        # non può sapere la formulazione esatta attesa. Se l'LLM non le dà
-        # (o le dà inutili) si ricavano dalle parole piene della risposta.
-        wb = m.get("workbook")
-        good_wb = []
-        if isinstance(wb, list):
-            for w0 in wb:
-                if not isinstance(w0, dict) or not w0.get("domanda") or not w0.get("risposta"):
-                    continue
-                risp = " ".join(str(w0["risposta"]).split())[:200]
-                if not risp:
-                    continue
-                parole_risposta = risp.split()
-                # una chiave utile e' una parola o una coppia: se e' lunga
-                # quanto tutta la risposta, servirebbe copiare il testo esatto
-                limite = max(1, len(parole_risposta) // 2)
-                chiavi = []
-                for k in (w0.get("chiavi") or []):
-                    k = " ".join(str(k).split()).lower()
-                    if k and len(k.split()) <= limite and k not in chiavi:
-                        chiavi.append(k)
-                if not chiavi:
-                    parole = [p.lower() for p in parole_risposta if len(p) > 3]
-                    # se la risposta e' una sola parola, basta quella
-                    chiavi = (parole or [p.lower() for p in parole_risposta])[:2]
-                if not chiavi:
-                    continue
-                good_wb.append({"domanda": str(w0["domanda"])[:220],
-                                "risposta": risp,
-                                "chiavi": chiavi,
-                                "spiegazione": str(w0.get("spiegazione") or ""),
-                                "aiuto": str(w0.get("aiuto") or "")})
-        m["workbook"] = good_wb[:4]
+        activities.normalize_module(m)
 
 
 def _flatten(ext, limit=None):
@@ -2205,171 +1976,33 @@ def bloom_rubric_text(profilo, stats):
             f"abbinamenti {stats.get('matching', 0)}. "
             f"Profilo: {profilo.get('durata', '?')}/{profilo.get('livello', '?')}/{ob}.")
 
-# Rotazione: ogni modulo ha SEMPRE il quiz, più 2 attività prese a giro
-# da queste, così i tipi si alternano da un modulo all'altro.
-# La classifica (trascina nella categoria) entra nella rotazione dalle slide
-# successive: compare circa ogni 4 moduli (es. al 5°), così il tipo resta una
-# sorpresa e non affolla i primi moduli.
-EXTRA_ROTATION_CLASS = ["vf", "compila", "seq", "classifica", "errore", "scenario",
-                         "flashcards", "workbook"]
-
-# Priorità di profondità: quando un modulo ha PIÙ attività di quante ne
-# mostriamo, si tiene la più profonda (analisi > applicazione > comprensione >
-# conoscenza). Prima la rotazione ciclica poteva assegnare `seq` a un modulo
-# senza sequenze (sprecando un intero turno) e, con 8+ moduli, finiva sempre
-# sulle stesse due voci.
-# `match` NON e' qui: e' l'unico tipo senza slide propria (vive solo nel
-# riepilogo finale), quindi metterlo in rotazione consumava un turno che
-# poi non produceva nulla.
-EXTRA_PRIORITY = ["classifica", "errore", "scenario", "seq",
-                  "workbook", "compila", "vf", "flashcards"]
-
-# Rotazioni per obiettivo Bloom: l'obiettivo scelto dal docente cambia
-# DAVVERO il tipo di attività, non solo il testo del prompt. Vale per
-# l'obiettivo della lezione E per il livello Bloom dichiarato da ogni
-# modulo (vedi `_extra_keys`). "auto" mantiene la rotazione ampia, con
-# garanzia di copertura.
-ROT_PER_BLOOM = {
-    "conoscenza":   ["vf", "compila", "flashcards", "workbook", "seq"],
-    "comprensione": ["vf", "flashcards", "workbook", "scenario", "seq"],
-    "applicazione": ["scenario", "seq", "errore", "workbook", "compila", "vf"],
-    "analisi":      ["errore", "classifica", "workbook", "seq", "scenario"],
-    "auto":         EXTRA_ROTATION_CLASS,
-}
-
-# Quante attività extra mostrare per modulo (oltre al quiz e all'esame)
-EXTRA_MAX = 2
+# Rotazione, priorità e soglie vivono nel registro unico activity_types.py;
+# qui restano gli alias storici usati dai test e dal resto della pipeline.
+EXTRA_ROTATION_CLASS = activities.EXTRA_ROTATION
+EXTRA_PRIORITY = activities.EXTRA_PRIORITY
+ROT_PER_BLOOM = activities.ROT_PER_BLOOM
+EXTRA_MAX = activities.EXTRA_MAX
+CAMPO_DI = activities.CAMPO_DI
 
 
 def _extra_max(profilo):
-    """Quante attività extra per modulo: nel profilo BES/DSA una sola.
-
-    Con 2 attività per modulo il carico cognitivo raddoppia per uno studente
-    che proprio non lo regge: il profilo BES riduce il volume, non solo il
-    linguaggio.
-    """
-    return 1 if (profilo or {}).get("accessibilita") == "bes" else EXTRA_MAX
+    return activities.extra_max(profilo)
 
 
 def _max_opzioni(profilo):
-    """Numero massimo di opzioni: 3 in BES/DSA (era sempre 4)."""
-    return 3 if (profilo or {}).get("accessibilita") == "bes" else 4
+    return activities.max_opzioni(profilo)
 
 
 def _taglia_opzioni(opts, maxn):
-    """Riduce le opzioni a `maxn` SENZA perdere quella corretta.
-
-    Una troncatura cieca (`opts[:3]`) produceva quiz irrisolvibili quando la
-    corretta era oltre il limite: lo studente vedeva solo distrattori.
-    """
-    if len(opts) <= maxn:
-        return opts
-    giusta = next((o for o in opts if o.get("ok")), None)
-    altre = [o for o in opts if o is not giusta]
-    if giusta is None:
-        return opts[:maxn]
-    return [giusta] + altre[:maxn - 1]
-
-
-# La rotazione ragiona in TIPI di attività; i campi del modulo hanno nomi
-# diversi. Senza questa mappa `_modulo_ha(m, "vf")` guardava `m["vf"]` (che non
-# esiste) e la rotazione scartava SEMPRE le attività che invece c'erano.
-CAMPO_DI = {"vf": "vero_falso", "scenario": "scenari", "match": "abbinamenti",
-            "errore": "errori", "classifica": "classificazione",
-            # "seq" mancava: la rotazione guardava `m["seq"]`, campo che non
-            # esiste, e le sequenze non venivano MAI scelte (rilevato dai test)
-            "seq": "sequenza"}
+    return activities.taglia_opzioni(opts, maxn)
 
 
 def _modulo_ha(modulo, tipo):
-    """True se l'LLM ha prodotto qualcosa di UTILIZZABILE per quel tipo.
-
-    Le soglie replicano esattamente i gate di `_check_struct` e di
-    `build_slides`: se sono più permissive, la rotazione assegnerebbe un turno
-    a un'attività che poi il costruttore scarterebbe (è esattamente ciò che
-    faceva la rotazione cieca: `seq` a un modulo senza sequenze).
-    """
-    chiave = CAMPO_DI.get(tipo, tipo)
-    v = modulo.get(chiave)
-    if chiave in ("flashcards",):
-        # build_slides pretende almeno 2 carte: con 1 sola il modulo passava
-        # il gate e non produceva nessuna slide (turno sprecato)
-        return isinstance(v, list) and len(v) >= 2
-    if chiave in ("abbinamenti",):
-        return isinstance(v, list) and len(v) >= 2
-    if chiave in ("vero_falso",):
-        # build_slides richiede >= 2 affermazioni
-        return isinstance(v, list) and len(v) >= 2
-    if chiave in ("compila",):
-        return isinstance(v, list) and len(v) >= 2
-    if chiave in ("workbook",):
-        # build_slides richiede >= 2 domande con risposta
-        return isinstance(v, list) and len(v) >= 2 and all(
-            isinstance(x, dict) and x.get("risposta") and x.get("chiavi")
-            for x in v)
-    if chiave in ("sequenza",):
-        # _check_struct richiede >= 3 passi
-        return isinstance(v, dict) and len(v.get("passi") or []) >= 3
-    if chiave == "errori":
-        return isinstance(v, list) and len(v) >= 1
-    if chiave == "scenari":
-        # _check_struct tiene il PRIMO scenario e lo lascia come dizionario:
-        # guardando solo `isinstance(list)` il tipo non entrava MAI nella
-        # rotazione e "Cosa faresti?" non compariva in nessuna lezione,
-        # nonostante il player sappia disegnarlo e il contatore lo dichiarasse
-        if isinstance(v, dict):
-            return bool(v.get("situazione"))
-        return isinstance(v, list) and len(v) >= 1
-    if chiave in ("classificazione",):
-        # chiave normalizzata `elementi`, >= 4 elementi su >= 2 categorie
-        return isinstance(v, dict) and len(v.get("elementi") or []) >= 4
-    return bool(v)
+    return activities.modulo_ha(modulo, tipo)
 
 
 def _extra_keys(i, modulo=None, profilo=None, usati=()):
-    """Le attività extra per il modulo i: rotazione per obiettivo Bloom, ma
-    SENZA sprecare turni su attività che l'LLM non ha prodotto per quel modulo
-    e SENZA ripetere sempre le stesse.
-
-    Ordine di scelta:
-      1. attività disponibili in questo modulo e ancora USATE ZERO volte nella
-         lezione, nell'ordine della rotazione;
-      2. se sono esaurite, le già usate (meglio ripetere che lasciare il
-         modulo senza attività);
-      3. se la rotazione non offre nulla, qualsiasi attività realmente
-         prodotta, dalla più profonda.
-
-    Senza il passo 1 la varietà non esiste: con 6 tipi in rotazione e 4 moduli
-    da 2 attività, la finestra si chiude su sé stessa e finivano sempre
-    "Trova l'errore" ovunque (misurato su una build reale). Con il passo 1, su
-    una lezione in cui l'LLM ha prodotto 8 tipi diversi, ogni tipo compare una
-    volta sola finché ce ne sono.
-
-    La rotazione segue il livello Bloom che il modello ha dichiarato per
-    QUEL modulo, non solo l'obiettivo generale della lezione: un modulo di
-    Conoscenza non merita un'analisi crittica, e viceversa. Il modello può
-    sbagliare il livello dichiarato: in quel caso il gate `disponibili` (che
-    richiede che l'attività esista davvero nel modulo) impedisce comunque di
-    proporre qualcosa che il materiale non contiene.
-    """
-    obiettivo = _bloom_valido((modulo or {}).get("bloom")) or \
-        (profilo or {}).get("obiettivo") or "auto"
-    rot = ROT_PER_BLOOM.get(obiettivo) or EXTRA_ROTATION_CLASS
-    maxn = _extra_max(profilo)
-    if modulo is None:
-        return [rot[(i * maxn + k) % len(rot)] for k in range(maxn)]
-    # ciclo intero dalla posizione del modulo: la varietà viene dalla rotazione
-    ordine = [rot[(i * maxn + k) % len(rot)] for k in range(len(rot))]
-    for k in EXTRA_PRIORITY:            # poi le altre, se la rotazione è corta
-        if k not in ordine:
-            ordine.append(k)
-    disp = [k for k in ordine if _modulo_ha(modulo, k)]
-    if not disp:
-        return []
-    gia = set(usati)
-    nuove = [k for k in disp if k not in gia]
-    vecchie = [k for k in disp if k in gia]
-    return (nuove + vecchie)[:maxn]
+    return activities.extra_keys(i, modulo=modulo, profilo=profilo, usati=usati)
 
 
 def _inserisci_immagine(slides, ext):
@@ -2475,104 +2108,18 @@ def build_slides(struct, profilo=None):
                     qn, ICONS["quiz"])
 
         # ---- attività extra: solo ciò che l'LLM ha davvero prodotto per questo
-        # modulo, privilegiando i tipi ancora non usati nella lezione
+        # modulo, privilegiando i tipi ancora non usati nella lezione. La
+        # costruzione della slide vive nel registro (activity_types.py).
         extras = _extra_keys(i, modulo=m, profilo=profilo, usati=usati_extra)
         usati_extra.update(extras)
-
-        if "vf" in extras:
-            vf = m.get("vero_falso") or []
-            if len(vf) >= 2:
-                items = [{"t": v["affermazione"], "ok": v["vero"],
-                          "fb": v.get("spiegazione") or ""} for v in vf[:3]]
-                add(f"Vero o falso — modulo {i + 1}",
-                    [{"callout": "Vero o falso"},
-                     {"vf": items}],
-                    "Ora un gioco rapido: giudica se queste affermazioni sono vere o false.",
-                    ICONS["vf"])
-
-        if "compila" in extras:
-            cp = m.get("compila") or []
-            if len(cp) >= 2:
-                items = [{"frase": c["frase"], "risposta": c["risposta"],
-                          "aiuto": c.get("aiuto") or [""]} for c in cp[:3]]
-                add(f"Compila il vuoto — modulo {i + 1}",
-                    [{"callout": "Compila il vuoto"},
-                     {"compila": items}],
-                    "Completa le frasi: clicca il vuoto e scegli la parola giusta tra le opzioni.",
-                    ICONS["compila"])
-
-        if "workbook" in extras:
-            wb = m.get("workbook") or []
-            if len(wb) >= 2:
-                items = [{"q": w["domanda"], "r": w["risposta"],
-                          "k": w.get("chiavi") or [],
-                          "sp": w.get("spiegazione") or "",
-                          "ai": w.get("aiuto") or ""} for w in wb[:4]]
-                add(f"Quaderno — modulo {i + 1}",
-                    [{"callout": "Quaderno di esercizi"},
-                     {"workbook": items}],
-                    "Ora rispondi per iscritto: scrivi la risposta a ogni domanda.",
-                    ICONS["workbook"])
-
-        if "seq" in extras:
-            seq = m.get("sequenza")
-            if isinstance(seq, dict) and len(seq.get("passi", [])) >= 3:
-                add(f"Metti in ordine — modulo {i + 1}",
-                    [{"callout": "Sequenza"},
-                     {"seq": {"instr": seq.get("istruzione")
-                              or "Clicca i passaggi nell'ordine corretto.",
-                              "passi": seq["passi"]}}],
-                    "Rimetti in ordine i passaggi: cliccali nella sequenza corretta.",
-                    ICONS["seq"])
-
-        if "scenario" in extras:
-            sc = m.get("scenari")
-            if isinstance(sc, dict) and sc.get("situazione"):
-                opts = [{"t": o["testo"], "ok": o["corretta"],
-                         "fb": o.get("conseguenza") or ""} for o in sc["opzioni"]]
-                add(f"Cosa faresti? — modulo {i + 1}",
-                    [{"callout": "Scenario"},
-                     {"scenario": {"situazione": sc["situazione"], "opts": opts,
-                                   "conclusione": sc.get("conclusione") or ""}}],
-                    "Mettiti alla prova con un caso concreto: scegli l'azione più corretta.",
-                    ICONS["scenario"])
-
-        if "flashcards" in extras:
-            fc = m.get("flashcards") or []
-            if len(fc) >= 2:
-                cards = [{"t": c["termine"], "d": c["definizione"]} for c in fc[:4]]
-                add(f"Flashcards — modulo {i + 1}",
-                    [{"callout": "Flashcards"},
-                     {"flashcards": {"instr": "Studia le carte: clicca per girarle, poi mettiti alla prova.",
-                                     "cards": cards}}],
-                    "Ecco le carte di studio: girale per memorizzare i concetti chiave, poi verifica te stesso.",
-                    ICONS["flash"])
-
-        if "errore" in extras:
-            er = m.get("errori") or []
-            if er:
-                e0 = er[0]
-                add(f"Trova l'errore — modulo {i + 1}",
-                    [{"callout": "Trova l'errore"},
-                     {"errore": {"brano": e0["brano"], "sbagliato": e0.get("sbagliato") or "",
-                                 "correzione": e0["correzione"],
-                                 "spiegazione": e0.get("spiegazione") or ""}}],
-                    "Caccia all'errore: leggi il brano, individua la parte sbagliata e correggila.",
-                    ICONS["errore"])
-
-        if "classifica" in extras:
-            cl = m.get("classificazione")
-            if isinstance(cl, dict) and cl.get("categorie") and cl.get("elementi"):
-                items = [{"t": e2["testo"], "cat": cl["categorie"].index(e2["categoria"])}
-                         for e2 in cl["elementi"] if e2.get("categoria") in cl["categorie"]]
-                if len(items) >= 4:
-                    add(f"Trascina nella categoria — modulo {i + 1}",
-                        [{"callout": "Trascina nella categoria"},
-                         {"classifica": {"instr": cl.get("istruzione") or
-                                         "Trascina ogni elemento nella categoria giusta.",
-                                         "cats": cl["categorie"], "items": items}}],
-                        "Ora ordina gli elementi: trascina o clicca ciascuno nella categoria giusta.",
-                        ICONS["classifica"])
+        for tipo in extras:
+            spec = activities.EXTRA_SPECS[tipo]
+            if spec.build is None:
+                continue
+            frutto = spec.build(m.get(spec.field), i, {"icons": ICONS})
+            if frutto:
+                titolo, blocchi, narrazione, icona = frutto
+                add(titolo, blocchi, narrazione, icona)
 
     # abbinamento riepilogo (una sola attività, presa da tutti i moduli):
     # ora 2 coppie per modulo e non 1, altrimenti il riepilogo pesava una

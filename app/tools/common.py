@@ -20,8 +20,10 @@ from pathlib import Path
 
 try:  # importato come tools.common (test, pannello)
     from .report_style import BRAND_MARK, REPORT_CSS, page_head
+    from .activity_types import validate_slides_activities
 except ImportError:  # tools/ e' in sys.path: import di primo livello
     from report_style import BRAND_MARK, REPORT_CSS, page_head  # type: ignore[no-redef]
+    from activity_types import validate_slides_activities  # type: ignore[no-redef]
 
 BASE = Path(__file__).resolve().parent.parent
 
@@ -419,130 +421,16 @@ def validate_lesson(out_dir, slides):
         errs.append("index.html mancante (player non generato)")
     if not (out_dir / "lesson-data.js").exists():
         errs.append("lesson-data.js mancante")
-    quiz = matching = vf = seq = compila = scenario = errore = flashcards = glossario = 0
-    classifica = 0
-    workbook = 0
-    for i, s in enumerate(slides):
-        for b in s.get("blocks", []):
-            # Il blocco arriva dall'LLM: puo' essere una lista o una stringa
-            # invece di un dizionario. Senza guardia, `b["quiz"].get(...)` fa
-            # AttributeError e l'eccezione ABORTA TUTTA la validazione,
-            # perdendo anche gli errori raccolti fino a quel punto. Per questo
-            # ogni tipo viene controllato con isinstance prima di usarlo.
-            if not isinstance(b, dict):
-                errs.append(f"slide {i + 1}: blocco non valido ({type(b).__name__})")
-                continue
-            if "quiz" in b:
-                quiz += 1
-                if not isinstance(b["quiz"], dict):
-                    errs.append(f"slide {i + 1}: quiz malformato")
-                else:
-                    opts = b["quiz"].get("opts") or []
-                    if len(opts) < 2:
-                        errs.append(f"slide {i + 1}: quiz con meno di 2 opzioni")
-                    if not any(o.get("ok") for o in opts if isinstance(o, dict)):
-                        errs.append(f"slide {i + 1}: quiz senza risposta corretta")
-            if "match" in b:
-                matching += 1
-                if not isinstance(b["match"], dict) or len(b["match"].get("pairs") or []) < 2:
-                    errs.append(f"slide {i + 1}: abbinamento con meno di 2 coppie")
-            if "vf" in b:
-                vf += 1
-                if not isinstance(b["vf"], list) or len(b["vf"]) < 2:
-                    errs.append(f"slide {i + 1}: vero/falso con meno di 2 affermazioni")
-                for v in (b["vf"] if isinstance(b["vf"], list) else []):
-                    if not isinstance(v, dict) or not v.get("t") or not isinstance(v.get("ok"), bool):
-                        errs.append(f"slide {i + 1}: affermazione vero/falso malformata")
-                        break
-            if "seq" in b:
-                seq += 1
-                if not isinstance(b["seq"], dict) or len(b["seq"].get("passi") or []) < 3:
-                    errs.append(f"slide {i + 1}: sequenza con meno di 3 passi")
-            if "compila" in b:
-                compila += 1
-                for c in (b["compila"] if isinstance(b["compila"], list) else []):
-                    if (not isinstance(c, dict) or "___" not in str(c.get("frase", ""))
-                            or not c.get("risposta")):
-                        errs.append(f"slide {i + 1}: frase compila malformata")
-                        break
-            if "scenario" in b:
-                scenario += 1
-                sc = b["scenario"]
-                if not isinstance(sc, dict) or not sc.get("situazione") \
-                        or len(sc.get("opts") or []) < 2:
-                    errs.append(f"slide {i + 1}: scenario incompleto")
-                elif not any(o.get("ok") for o in (sc.get("opts") or [])
-                             if isinstance(o, dict)):
-                    errs.append(f"slide {i + 1}: scenario senza opzione corretta")
-            if "errore" in b:
-                errore += 1
-                e0 = b["errore"]
-                if not isinstance(e0, dict) or not e0.get("brano") or not e0.get("correzione"):
-                    errs.append(f"slide {i + 1}: esercizio errore incompleto")
-            if "flashcards" in b:
-                flashcards += 1
-                fc = b["flashcards"]
-                if not isinstance(fc, dict) or len(fc.get("cards") or []) < 2:
-                    errs.append(f"slide {i + 1}: flashcards con meno di 2 carte")
-                for c in fc.get("cards", []):
-                    if not isinstance(c, dict) or not c.get("t") or not c.get("d"):
-                        errs.append(f"slide {i + 1}: carta flashcards malformata")
-                        break
-            if "classifica" in b:
-                classifica += 1
-                cl = b["classifica"]
-                cats = cl.get("cats", []) if isinstance(cl, dict) else []
-                items = cl.get("items", []) if isinstance(cl, dict) else []
-                if len(cats) < 2:
-                    errs.append(f"slide {i + 1}: classifica con meno di 2 categorie")
-                if len(items) < 4:
-                    errs.append(f"slide {i + 1}: classifica con meno di 4 elementi")
-                for it in items:
-                    if (not isinstance(it, dict) or not it.get("t")
-                            or not isinstance(it.get("cat"), int)
-                            or not (0 <= it.get("cat", -1) < len(cats))):
-                        errs.append(f"slide {i + 1}: elemento classifica malformato")
-                        break
-            if "workbook" in b:
-                # il quaderno (risposta libera) esiste nel player e viene
-                # valutato, ma non era controllato: una domanda senza chiavi
-                # non può mai essere data per corretta dallo studente
-                workbook += 1
-                for w in (b["workbook"] if isinstance(b["workbook"], list) else []):
-                    if not isinstance(w, dict) or not w.get("q") or not w.get("k"):
-                        errs.append(f"slide {i + 1}: domanda di quaderno malformata "
-                                    "(manca la domanda o le parole chiavi)")
-                        break
-            if "glossario" in b:
-                gl = b["glossario"]
-                groups = gl.get("groups", []) if isinstance(gl, dict) else []
-                nterms = sum(len(gr.get("terms", [])) for gr in groups
-                             if isinstance(gr, dict))
-                glossario += nterms
-                if nterms < 3:
-                    errs.append(f"slide {i + 1}: glossario con meno di 3 termini")
-                for gr in groups:
-                    if not isinstance(gr, dict) or not gr.get("terms"):
-                        errs.append(f"slide {i + 1}: gruppo glossario vuoto o malformato")
-                        break
-                    for t in gr["terms"]:
-                        if not isinstance(t, dict) or not t.get("t") or not t.get("d"):
-                            errs.append(f"slide {i + 1}: voce di glossario malformata")
-                            break
-    stats = {
-        "slide": len(slides),
-        "quiz": quiz,
-        "vf": vf,
-        "seq": seq,
-        "compila": compila,
-        "scenario": scenario,
-        "errore": errore,
-        "flashcards": flashcards,
-        "classifica": classifica,
-        "workbook": workbook,
-        "glossario": glossario,
-        "matching": matching,
-    }
+    # I controlli dei blocchi attività vivono nel registro unico
+    # (tools/activity_types.py): qui si aggiungono solo gli errori di
+    # pacchetto e si compone il dizionario delle statistiche storiche.
+    errs_att, stats_att = validate_slides_activities(slides)
+    errs.extend(errs_att)
+    stats = {"slide": len(slides)}
+    for chiave in ("quiz", "vf", "seq", "compila", "scenario", "errore",
+                   "flashcards", "classifica", "workbook", "glossario",
+                   "matching"):
+        stats[chiave] = stats_att.get(chiave, 0)
     return (len(errs) == 0, errs, stats)
 
 

@@ -1,0 +1,861 @@
+# -*- coding: utf-8 -*-
+"""Registro unico dei tipi di attività della lezione.
+
+Ogni tipo (quiz, vero/falso, sequenza, compila, quaderno, scenario, trova
+l'errore, classifica, flashcards, abbinamenti) è definito QUI una volta sola:
+schema JSON per il prompt, normalizzazione della risposta LLM, soglia di
+utilizzabilità, costruzione del blocco per il player, validazione e conteggio
+per il report. Prima le stesse regole erano ripetute in cinque punti diversi
+(new_lesson, build_slides, _modulo_ha, common.validate_lesson, prompt), con il
+rischio continuo che una soglia cambiata in un punto non valesse negli altri.
+
+Il modulo è puro (niente I/O, niente config): lo usano la pipeline
+(new_lesson.py), la validazione (common.py) e i test.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable, Optional
+
+
+# --------------------------------------------------------------- opzioni
+def norm_opts(raw, maxn=4):
+    """Opzioni LLM pulite: distinte (case-insensitive), max `maxn`,
+    con esattamente una corretta (la prima) e almeno una. Conserva le
+    chiavi extra (feedback/conseguenza) presenti nell'input."""
+    seen = set()
+    out = []
+    for o in raw or []:
+        if not isinstance(o, dict) or not str(o.get("testo") or "").strip():
+            continue
+        t = str(o["testo"]).strip()
+        key = t.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        item = dict(o)
+        item["testo"] = t
+        item["corretta"] = bool(o.get("corretta"))
+        out.append(item)
+    if not out:
+        return []
+    first_correct = next((o for o in out if o["corretta"]), None)
+    if first_correct is None:
+        out[0]["corretta"] = True
+        first_correct = out[0]
+    for o in out:
+        if o is not first_correct:
+            o["corretta"] = False
+    if len(out) > maxn:
+        out = [first_correct] + [o for o in out if o is not first_correct][:maxn - 1]
+    if len(out) < 2 and out and out[0]["corretta"]:
+        out.append({"testo": "Nessuna delle precedenti.", "corretta": False,
+                    "feedback": "Rileggi il modulo e prova di nuovo."})
+    return out
+
+
+def extra_max(profilo) -> int:
+    """Quante attività extra per modulo: nel profilo BES/DSA una sola."""
+    return 1 if (profilo or {}).get("accessibilita") == "bes" else 2
+
+
+def max_opzioni(profilo) -> int:
+    """Numero massimo di opzioni: 3 in BES/DSA."""
+    return 3 if (profilo or {}).get("accessibilita") == "bes" else 4
+
+
+def taglia_opzioni(opts, maxn):
+    """Riduce le opzioni a `maxn` senza perdere quella corretta."""
+    if len(opts) <= maxn:
+        return opts
+    giusta = next((o for o in opts if o.get("ok")), None)
+    altre = [o for o in opts if o is not giusta]
+    if giusta is None:
+        return opts[:maxn]
+    return [giusta] + altre[:maxn - 1]
+
+
+# --------------------------------------------------------------- normalizzatori
+def _norm_quiz(value):
+    q = value
+    if not (isinstance(q, dict) and q.get("domanda")):
+        return None
+    opts = norm_opts(q.get("opzioni") if isinstance(q.get("opzioni"), list) else [])
+    if len(opts) < 2:
+        return None
+    return {"domanda": str(q["domanda"]), "opzioni": opts,
+            "ok": str(q.get("ok") or ""), "ko": str(q.get("ko") or "")}
+
+
+def _norm_abbinamenti(value):
+    if not isinstance(value, list):
+        return []
+    return [a for a in value if isinstance(a, dict)]
+
+
+def _norm_vf(value):
+    if not isinstance(value, list):
+        return []
+    good = []
+    visti = set()
+    for v in value:
+        if (isinstance(v, dict) and v.get("affermazione")
+                and isinstance(v.get("vero"), bool)):
+            testo = str(v["affermazione"])
+            chiave = testo.strip().lower()
+            if chiave in visti:
+                continue
+            visti.add(chiave)
+            good.append({"affermazione": testo,
+                         "vero": v["vero"],
+                         "spiegazione": str(v.get("spiegazione") or "")})
+    return good[:3]
+
+
+def _norm_seq(value):
+    if not (isinstance(value, dict) and isinstance(value.get("passi"), list)):
+        return None
+    passi = []
+    visti = set()
+    for p in value["passi"]:
+        t = str(p).strip()
+        if t and t.lower() not in visti:
+            visti.add(t.lower())
+            passi.append(t)
+    if len(passi) < 3:
+        return None
+    return {"istruzione": str(value.get("istruzione") or ""), "passi": passi[:6]}
+
+
+def _norm_compila(value):
+    if not isinstance(value, list):
+        return []
+    good = []
+    for c in value:
+        if not (isinstance(c, dict) and c.get("frase")
+                and "___" in str(c["frase"]) and c.get("risposta")):
+            continue
+        risp = str(c["risposta"]).strip()
+        aiuto_raw = c.get("aiuto") if isinstance(c.get("aiuto"), list) else []
+        aiuti = [str(a).strip() for a in aiuto_raw
+                 if str(a).strip() and str(a).strip() != risp]
+        good.append({"frase": str(c["frase"]), "risposta": risp,
+                     "aiuto": aiuti[:3]})
+    return good[:3]
+
+
+def _norm_scenario(value):
+    if not (isinstance(value, list) and value and isinstance(value[0], dict)):
+        return None
+    s0 = value[0]
+    raw_opts = s0.get("opzioni") if isinstance(s0.get("opzioni"), list) else []
+    opts = norm_opts(raw_opts)
+    for o in opts:
+        o.setdefault("conseguenza", "")
+    if not (s0.get("situazione") and len(opts) >= 2):
+        return None
+    return {"situazione": str(s0["situazione"]), "opzioni": opts[:3],
+            "conclusione": str(s0.get("conclusione") or "")}
+
+
+def _norm_errori(value):
+    if not isinstance(value, list):
+        return []
+    good = []
+    visti = set()
+    for e0 in value:
+        if not (isinstance(e0, dict) and e0.get("brano") and e0.get("correzione")):
+            continue
+        chiave = str(e0["brano"]).strip().lower()
+        if chiave in visti:
+            continue
+        visti.add(chiave)
+        wrong = str(e0.get("errore") or "").strip()
+        if wrong:
+            bw = set(w.lower().strip(".,;:!?»«()")
+                     for w in wrong.split() if len(w) > 2)
+            brw = set(w.lower().strip(".,;:!?»«()")
+                      for w in str(e0["brano"]).split())
+            if not bw or not bw.issubset(brw):
+                wrong = ""
+        good.append({"brano": str(e0["brano"]), "sbagliato": wrong,
+                     "correzione": str(e0["correzione"]),
+                     "spiegazione": str(e0.get("spiegazione") or "")})
+    return good[:2]
+
+
+def _norm_classifica(value):
+    if not isinstance(value, dict):
+        return None
+    cats_raw = value.get("categorie") if isinstance(value.get("categorie"), list) else []
+    cats = [str(x).strip()[:40] for x in cats_raw if str(x).strip()][:3]
+    items_raw = value.get("elementi") if isinstance(value.get("elementi"), list) else []
+    items = []
+    visti = set()
+    for it in items_raw:
+        if not isinstance(it, dict):
+            continue
+        t = str(it.get("testo") or "").strip()[:60]
+        cat = str(it.get("categoria") or "").strip()
+        if not t or cat not in cats or (t.lower(), cat) in visti:
+            continue
+        visti.add((t.lower(), cat))
+        items.append({"testo": t, "categoria": cat})
+    if len(cats) >= 2 and len(items) >= 4 and \
+            all(any(i["categoria"] == c for i in items) for c in cats):
+        return {"istruzione": str(value.get("istruzione") or
+                                  "Assegna ogni elemento alla categoria giusta."),
+                "categorie": cats, "elementi": items[:6]}
+    return None
+
+
+def _norm_flashcards(value):
+    if not isinstance(value, list):
+        return []
+    good = []
+    visti = set()
+    for f0 in value:
+        if isinstance(f0, dict) and f0.get("termine") and f0.get("definizione"):
+            termine = str(f0["termine"])
+            chiave = termine.strip().lower()
+            if chiave in visti:
+                continue
+            visti.add(chiave)
+            good.append({"termine": termine,
+                         "definizione": str(f0["definizione"])})
+    return good[:3]
+
+
+def _norm_workbook(value):
+    if not isinstance(value, list):
+        return []
+    good = []
+    visti = set()
+    for w0 in value:
+        if not isinstance(w0, dict) or not w0.get("domanda") or not w0.get("risposta"):
+            continue
+        chiave = " ".join(str(w0["domanda"]).split()).lower()
+        if chiave in visti:
+            continue
+        visti.add(chiave)
+        risp = " ".join(str(w0["risposta"]).split())[:200]
+        if not risp:
+            continue
+        parole_risposta = risp.split()
+        limite = max(1, len(parole_risposta) // 2)
+        chiavi = []
+        for k in (w0.get("chiavi") or []):
+            k = " ".join(str(k).split()).lower()
+            if k and len(k.split()) <= limite and k not in chiavi:
+                chiavi.append(k)
+        if not chiavi:
+            parole = [p.lower() for p in parole_risposta if len(p) > 3]
+            chiavi = (parole or [p.lower() for p in parole_risposta])[:2]
+        if not chiavi:
+            continue
+        good.append({"domanda": str(w0["domanda"])[:220],
+                     "risposta": risp,
+                     "chiavi": chiavi,
+                     "spiegazione": str(w0.get("spiegazione") or ""),
+                     "aiuto": str(w0.get("aiuto") or "")})
+    return good[:4]
+
+
+# --------------------------------------------------------------- soglie (gate)
+def _usable_quiz(v):
+    return bool(v)
+
+
+def _usable_abbinamenti(v):
+    return isinstance(v, list) and len(v) >= 2
+
+
+def _usable_vf(v):
+    return isinstance(v, list) and len(v) >= 2
+
+
+def _usable_seq(v):
+    return isinstance(v, dict) and len(v.get("passi") or []) >= 3
+
+
+def _usable_compila(v):
+    return isinstance(v, list) and len(v) >= 2
+
+
+def _usable_scenario(v):
+    if isinstance(v, dict):
+        return bool(v.get("situazione"))
+    return isinstance(v, list) and len(v) >= 1
+
+
+def _usable_errori(v):
+    return isinstance(v, list) and len(v) >= 1
+
+
+def _usable_classifica(v):
+    return isinstance(v, dict) and len(v.get("elementi") or []) >= 4
+
+
+def _usable_flashcards(v):
+    return isinstance(v, list) and len(v) >= 2
+
+
+def _usable_workbook(v):
+    return (isinstance(v, list) and len(v) >= 2 and all(
+        isinstance(x, dict) and x.get("risposta") and x.get("chiavi")
+        for x in v))
+
+
+# --------------------------------------------------------------- costruttori slide
+def _build_vf(v, i, ctx):
+    if len(v) < 2:
+        return None
+    items = [{"t": x["affermazione"], "ok": x["vero"],
+              "fb": x.get("spiegazione") or ""} for x in v[:3]]
+    return (f"Vero o falso — modulo {i + 1}",
+            [{"callout": "Vero o falso"}, {"vf": items}],
+            "Ora un gioco rapido: giudica se queste affermazioni sono vere o false.",
+            ctx["icons"]["vf"])
+
+
+def _build_compila(v, i, ctx):
+    if len(v) < 2:
+        return None
+    items = [{"frase": x["frase"], "risposta": x["risposta"],
+              "aiuto": x.get("aiuto") or [""]} for x in v[:3]]
+    return (f"Compila il vuoto — modulo {i + 1}",
+            [{"callout": "Compila il vuoto"}, {"compila": items}],
+            "Completa le frasi: clicca il vuoto e scegli la parola giusta tra le opzioni.",
+            ctx["icons"]["compila"])
+
+
+def _build_workbook(v, i, ctx):
+    if len(v) < 2:
+        return None
+    items = [{"q": x["domanda"], "r": x["risposta"],
+              "k": x.get("chiavi") or [],
+              "sp": x.get("spiegazione") or "",
+              "ai": x.get("aiuto") or ""} for x in v[:4]]
+    return (f"Quaderno — modulo {i + 1}",
+            [{"callout": "Quaderno di esercizi"}, {"workbook": items}],
+            "Ora rispondi per iscritto: scrivi la risposta a ogni domanda.",
+            ctx["icons"]["workbook"])
+
+
+def _build_seq(v, i, ctx):
+    if not (isinstance(v, dict) and len(v.get("passi", [])) >= 3):
+        return None
+    return (f"Metti in ordine — modulo {i + 1}",
+            [{"callout": "Sequenza"},
+             {"seq": {"instr": v.get("istruzione")
+                      or "Clicca i passaggi nell'ordine corretto.",
+                      "passi": v["passi"]}}],
+            "Rimetti in ordine i passaggi: cliccali nella sequenza corretta.",
+            ctx["icons"]["seq"])
+
+
+def _build_scenario(v, i, ctx):
+    if not (isinstance(v, dict) and v.get("situazione")):
+        return None
+    opts = [{"t": o["testo"], "ok": o["corretta"],
+             "fb": o.get("conseguenza") or ""} for o in v.get("opzioni", [])]
+    if not opts:
+        return None
+    return (f"Cosa faresti? — modulo {i + 1}",
+            [{"callout": "Scenario"},
+             {"scenario": {"situazione": v["situazione"], "opts": opts,
+                           "conclusione": v.get("conclusione") or ""}}],
+            "Mettiti alla prova con un caso concreto: scegli l'azione più corretta.",
+            ctx["icons"]["scenario"])
+
+
+def _build_flashcards(v, i, ctx):
+    if len(v) < 2:
+        return None
+    cards = [{"t": c["termine"], "d": c["definizione"]} for c in v[:4]]
+    return (f"Flashcards — modulo {i + 1}",
+            [{"callout": "Flashcards"},
+             {"flashcards": {"instr": "Studia le carte: clicca per girarle, poi mettiti alla prova.",
+                             "cards": cards}}],
+            "Ecco le carte di studio: girale per memorizzare i concetti chiave, poi verifica te stesso.",
+            ctx["icons"]["flash"])
+
+
+def _build_errori(v, i, ctx):
+    if not v:
+        return None
+    e0 = v[0]
+    return (f"Trova l'errore — modulo {i + 1}",
+            [{"callout": "Trova l'errore"},
+             {"errore": {"brano": e0["brano"], "sbagliato": e0.get("sbagliato") or "",
+                         "correzione": e0["correzione"],
+                         "spiegazione": e0.get("spiegazione") or ""}}],
+            "Caccia all'errore: leggi il brano, individua la parte sbagliata e correggila.",
+            ctx["icons"]["errore"])
+
+
+def _build_classifica(v, i, ctx):
+    if not (isinstance(v, dict) and v.get("categorie") and v.get("elementi")):
+        return None
+    cats = v["categorie"]
+    items = [{"t": e2["testo"], "cat": cats.index(e2["categoria"])}
+             for e2 in v["elementi"] if e2.get("categoria") in cats]
+    if len(items) < 4:
+        return None
+    return (f"Trascina nella categoria — modulo {i + 1}",
+            [{"callout": "Trascina nella categoria"},
+             {"classifica": {"instr": v.get("istruzione") or
+                             "Trascina ogni elemento nella categoria giusta.",
+                             "cats": cats, "items": items}}],
+            "Ora ordina gli elementi: trascina o clicca ciascuno nella categoria giusta.",
+            ctx["icons"]["classifica"])
+
+
+# --------------------------------------------------------------- validazione blocchi
+def _val_quiz(block, slide_no):
+    errs = []
+    if not isinstance(block, dict):
+        return [f"slide {slide_no}: quiz malformato"]
+    opts = block.get("opts") or []
+    if len(opts) < 2:
+        errs.append(f"slide {slide_no}: quiz con meno di 2 opzioni")
+    if not any(o.get("ok") for o in opts if isinstance(o, dict)):
+        errs.append(f"slide {slide_no}: quiz senza risposta corretta")
+    return errs
+
+
+def _val_match(block, slide_no):
+    if not isinstance(block, dict) or len(block.get("pairs") or []) < 2:
+        return [f"slide {slide_no}: abbinamento con meno di 2 coppie"]
+    return []
+
+
+def _val_vf(block, slide_no):
+    errs = []
+    if not isinstance(block, list) or len(block) < 2:
+        errs.append(f"slide {slide_no}: vero/falso con meno di 2 affermazioni")
+    for v in (block if isinstance(block, list) else []):
+        if not isinstance(v, dict) or not v.get("t") or not isinstance(v.get("ok"), bool):
+            errs.append(f"slide {slide_no}: affermazione vero/falso malformata")
+            break
+    return errs
+
+
+def _val_seq(block, slide_no):
+    if not isinstance(block, dict) or len(block.get("passi") or []) < 3:
+        return [f"slide {slide_no}: sequenza con meno di 3 passi"]
+    return []
+
+
+def _val_compila(block, slide_no):
+    for c in (block if isinstance(block, list) else []):
+        if (not isinstance(c, dict) or "___" not in str(c.get("frase", ""))
+                or not c.get("risposta")):
+            return [f"slide {slide_no}: frase compila malformata"]
+    return []
+
+
+def _val_scenario(block, slide_no):
+    if not isinstance(block, dict) or not block.get("situazione") \
+            or len(block.get("opts") or []) < 2:
+        return [f"slide {slide_no}: scenario incompleto"]
+    if not any(o.get("ok") for o in (block.get("opts") or [])
+               if isinstance(o, dict)):
+        return [f"slide {slide_no}: scenario senza opzione corretta"]
+    return []
+
+
+def _val_errore(block, slide_no):
+    if not isinstance(block, dict) or not block.get("brano") or not block.get("correzione"):
+        return [f"slide {slide_no}: esercizio errore incompleto"]
+    return []
+
+
+def _val_flashcards(block, slide_no):
+    errs = []
+    if not isinstance(block, dict) or len(block.get("cards") or []) < 2:
+        errs.append(f"slide {slide_no}: flashcards con meno di 2 carte")
+    for c in (block.get("cards", []) if isinstance(block, dict) else []):
+        if not isinstance(c, dict) or not c.get("t") or not c.get("d"):
+            errs.append(f"slide {slide_no}: carta flashcards malformata")
+            break
+    return errs
+
+
+def _val_classifica(block, slide_no):
+    errs = []
+    cl = block if isinstance(block, dict) else {}
+    cats = cl.get("cats", []) if isinstance(cl, dict) else []
+    items = cl.get("items", []) if isinstance(cl, dict) else []
+    if len(cats) < 2:
+        errs.append(f"slide {slide_no}: classifica con meno di 2 categorie")
+    if len(items) < 4:
+        errs.append(f"slide {slide_no}: classifica con meno di 4 elementi")
+    for it in items:
+        if (not isinstance(it, dict) or not it.get("t")
+                or not isinstance(it.get("cat"), int)
+                or not (0 <= it.get("cat", -1) < len(cats))):
+            errs.append(f"slide {slide_no}: elemento classifica malformato")
+            break
+    return errs
+
+
+def _val_workbook(block, slide_no):
+    for w in (block if isinstance(block, list) else []):
+        if not isinstance(w, dict) or not w.get("q") or not w.get("k"):
+            return [f"slide {slide_no}: domanda di quaderno malformata "
+                    "(manca la domanda o le parole chiavi)"]
+    return []
+
+
+# --------------------------------------------------------------- schemi per il prompt
+SCHEMA_QUIZ = """{
+    "domanda": "domanda a scelta multipla sul modulo",
+    "opzioni": [
+      {"testo": "risposta corretta", "corretta": true, "feedback": "perché è giusta"},
+      {"testo": "distrattore", "corretta": false, "feedback": "perché è sbagliata"}
+    ],
+    "ok": "feedback quando la risposta è corretta",
+    "ko": "feedback quando la risposta è errata"
+  }"""
+
+SCHEMA_FRAGMENTS = {
+    "quiz_narrazione": '"quiz_narrazione": "1 frase parlata che introduce il quiz"',
+    "quiz": '"quiz": ' + SCHEMA_QUIZ,
+    "abbinamenti": '''"abbinamenti": [{"termine": "concetto", "definizione": "definizione corretta"}],''',
+    "vero_falso": '''"vero_falso": [{"affermazione": "frase da giudicare Vero o Falso", "vero": true,
+                  "spiegazione": "perché è vero/falso, 1 frase"}],''',
+    "sequenza": '''"sequenza": {"istruzione": "Metti in ordine i passaggi di…",
+               "passi": ["passo 1", "passo 2", "passo 3"]},''',
+    "compila": '''"compila": [{"frase": "frase con una ___ al posto della parola chiave",
+               "risposta": "parola corretta", "aiuto": ["distrattore", "distrattore"]}],''',
+    "scenari": '''"scenari": [{"situazione": "caso concreto breve da risolvere",
+               "opzioni": [{"testo": "azione più corretta", "corretta": true,
+                            "conseguenza": "cosa succede e perché"}],
+               "conclusione": "morale del caso, 1 frase"}],''',
+    "errori": '''"errori": [{"brano": "frase di 15-25 parole con UN errore concettuale",
+              "errore": "esatta parte sbagliata del brano",
+              "correzione": "versione corretta di quella parte",
+              "spiegazione": "perché è un errore, 1 frase"}],''',
+    "classificazione": '''"classificazione": {"istruzione": "Assegna ogni elemento alla categoria giusta",
+                      "categorie": ["categoria 1", "categoria 2", "categoria 3"],
+                      "elementi": [{"testo": "concetto breve", "categoria": "categoria 1",
+                                    "spiegazione": "perché finisce lì, 1 frase"}]},''',
+    "flashcards": '''"flashcards": [{"termine": "concetto chiave", "definizione": "spiegazione in max 15 parole"}],''',
+    "workbook": '''"workbook": [
+    {"domanda": "domanda che chiede una RISPOSTA LIBERA in una riga",
+     "risposta": "risposta attesa, 3-12 parole",
+     "chiavi": ["parola", "altra parola"],
+     "spiegazione": "perché questa è la risposta, 1 frase",
+     "aiuto": "suggerimento mostrato prima di rispondere, 1 frase breve"}
+  ],''',
+    "quiz_esame": '''"quiz_esame": {
+    "domanda": "domanda di SINTESI, mai identica a quella del quiz del modulo",
+    "opzioni": [
+      {"testo": "risposta corretta", "corretta": true, "feedback": "perché è giusta"},
+      {"testo": "distrattore", "corretta": false, "feedback": "perché è sbagliata"}
+    ],
+    "ok": "feedback quando la risposta è corretta",
+    "ko": "feedback quando la risposta è errata"
+  }''',
+}
+
+# Ordine in cui i campi compaiono nello schema completo e nel prompt
+SCHEMA_ORDER = ("quiz_narrazione", "quiz", "abbinamenti", "vero_falso",
+                "sequenza", "compila", "scenari", "errori",
+                "classificazione", "flashcards", "workbook", "quiz_esame")
+
+
+def schema_modulo(campi=None) -> str:
+    """Schema JSON del modulo, completo o limitato ai campi richiesti."""
+    campi = list(SCHEMA_ORDER if campi is None else campi)
+    ordine = [c for c in SCHEMA_ORDER if c in campi]
+    # eventuali campi fuori ordine (non dovrebbero esserci) in coda
+    ordine += [c for c in campi if c not in ordine]
+    body = ",\n  ".join(SCHEMA_FRAGMENTS[c] for c in ordine if c in SCHEMA_FRAGMENTS)
+    return "{\n  " + body + "\n}"
+
+
+SCHEMA_MODULO = schema_modulo()
+
+
+# --------------------------------------------------------------- registro tipi
+@dataclass(frozen=True)
+class ActivitySpec:
+    key: str                       # nome breve usato da rotazione e slide
+    field: str                     # campo nel modulo / nella risposta LLM
+    block_key: str                 # chiave del blocco nel player
+    label: str                     # etichetta italiana per prompt e report
+    schema_field: Optional[str]    # chiave in SCHEMA_FRAGMENTS
+    normalize: Callable[[Any], Any]
+    usable: Callable[[Any], bool]
+    build: Optional[Callable[[Any, int, dict], Any]]
+    validate: Callable[[Any, int], list]
+    stat: str                      # chiave nelle statistiche di validate_lesson
+    schema_order: int = 99
+
+
+_SPECS_LIST = [
+    ActivitySpec("quiz", "quiz", "quiz", "quiz", "quiz",
+                 _norm_quiz, _usable_quiz, None, _val_quiz, "quiz", 1),
+    ActivitySpec("match", "abbinamenti", "match", "abbinamenti", "abbinamenti",
+                 _norm_abbinamenti, _usable_abbinamenti, None,
+                 _val_match, "matching", 2),
+    ActivitySpec("vf", "vero_falso", "vf", "vero/falso", "vero_falso",
+                 _norm_vf, _usable_vf, _build_vf, _val_vf, "vf", 3),
+    ActivitySpec("seq", "sequenza", "seq", "sequenza", "sequenza",
+                 _norm_seq, _usable_seq, _build_seq, _val_seq, "seq", 4),
+    ActivitySpec("compila", "compila", "compila", "compila il vuoto", "compila",
+                 _norm_compila, _usable_compila, _build_compila, _val_compila,
+                 "compila", 5),
+    ActivitySpec("scenario", "scenari", "scenario", "scenario", "scenari",
+                 _norm_scenario, _usable_scenario, _build_scenario,
+                 _val_scenario, "scenario", 6),
+    ActivitySpec("errore", "errori", "errore", "trova l'errore", "errori",
+                 _norm_errori, _usable_errori, _build_errori, _val_errore,
+                 "errore", 7),
+    ActivitySpec("classifica", "classificazione", "classifica", "classificazione",
+                 "classificazione", _norm_classifica, _usable_classifica,
+                 _build_classifica, _val_classifica, "classifica", 9),
+    ActivitySpec("flashcards", "flashcards", "flashcards", "flashcards",
+                 "flashcards", _norm_flashcards, _usable_flashcards,
+                 _build_flashcards, _val_flashcards, "flashcards", 10),
+    ActivitySpec("workbook", "workbook", "workbook", "quaderno", "workbook",
+                 _norm_workbook, _usable_workbook, _build_workbook,
+                 _val_workbook, "workbook", 11),
+    ActivitySpec("esame", "quiz_esame", "quiz", "esame", "quiz_esame",
+                 _norm_quiz, _usable_quiz, None, _val_quiz, "quiz", 12),
+]
+
+# Specs con chiave -> oggetto (comprende i tipi che non vanno in rotazione)
+SPECS = {s.key: s for s in _SPECS_LIST}
+# Solo le attività extra che possono finire in una slide di modulo
+EXTRA_SPECS = {s.key: s for s in _SPECS_LIST
+               if s.key not in ("quiz", "match", "esame")}
+
+# Campi copiati dalla risposta LLM nel modulo (ordine storico)
+MODULE_ACTIVITY_FIELDS = (
+    "quiz_narrazione", "quiz", "quiz_esame", "abbinamenti", "vero_falso",
+    "sequenza", "compila", "scenari", "errori", "classificazione",
+    "flashcards", "workbook",
+)
+
+# Tutti i campi con un normalizzatore, nell'ordine in cui _check_struct li tocca
+MODULE_SPEC_FIELDS = [
+    SPECS[k] for k in ("quiz", "match", "vf", "seq", "compila", "workbook",
+                       "scenario", "errore", "classifica", "flashcards", "esame")
+]
+
+# Nome breve -> campo del modulo (per _modulo_ha e i test)
+CAMPO_DI = {s.key: s.field for s in _SPECS_LIST}
+
+
+def normalize_module(modulo: dict) -> dict:
+    """Normalizza tutti i campi attività di un modulo (equivale al vecchio
+    corpo di _check_struct, ma guidato dal registro)."""
+    for spec in MODULE_SPEC_FIELDS:
+        modulo[spec.field] = spec.normalize(modulo.get(spec.field))
+    return modulo
+
+
+# --------------------------------------------------------------- rotazione / Bloom
+# Rotazione dei tipi extra (match non entra: vive solo nel riepilogo finale).
+EXTRA_ROTATION = ["vf", "compila", "seq", "classifica", "errore", "scenario",
+                  "flashcards", "workbook"]
+EXTRA_PRIORITY = ["classifica", "errore", "scenario", "seq",
+                  "workbook", "compila", "vf", "flashcards"]
+ROT_PER_BLOOM = {
+    "conoscenza":   ["vf", "compila", "flashcards", "workbook", "seq"],
+    "comprensione": ["vf", "flashcards", "workbook", "scenario", "seq"],
+    "applicazione": ["scenario", "seq", "errore", "workbook", "compila", "vf"],
+    "analisi":      ["errore", "classifica", "workbook", "seq", "scenario"],
+    "auto":         EXTRA_ROTATION,
+}
+EXTRA_MAX = 2
+
+
+def modulo_ha(modulo, tipo) -> bool:
+    """True se il modulo contiene un'attività UTILIZZABILE per quel tipo.
+
+    Usa le stesse soglie del normalizzatore e del costruttore: se fosse più
+    permissiva, la rotazione assegnerebbe un turno a un'attività che poi
+    verrebbe scartata.
+    """
+    spec = SPECS.get(tipo)
+    campo = CAMPO_DI.get(tipo, tipo)
+    v = modulo.get(campo)
+    if spec is not None:
+        return bool(spec.usable(v))
+    return bool(v)
+
+
+def extra_keys(i, modulo=None, profilo=None, usati=()) -> list:
+    """Le attività extra per il modulo i: rotazione per obiettivo/Bloom,
+    senza sprecare turni su attività assenti e senza ripetere sempre le stesse."""
+    obiettivo = _bloom_norm((modulo or {}).get("bloom")) \
+        or _bloom_norm((profilo or {}).get("obiettivo")) or "auto"
+    if obiettivo not in ROT_PER_BLOOM:
+        obiettivo = "auto"
+    rot = ROT_PER_BLOOM.get(obiettivo) or EXTRA_ROTATION
+    maxn = extra_max(profilo)
+    if modulo is None:
+        return [rot[(i * maxn + k) % len(rot)] for k in range(maxn)]
+    ordine = [rot[(i * maxn + k) % len(rot)] for k in range(len(rot))]
+    for k in EXTRA_PRIORITY:
+        if k not in ordine:
+            ordine.append(k)
+    disp = [k for k in ordine if modulo_ha(modulo, k)]
+    if not disp:
+        return []
+    gia = set(usati)
+    nuove = [k for k in disp if k not in gia]
+    vecchie = [k for k in disp if k in gia]
+    return (nuove + vecchie)[:maxn]
+
+
+def _bloom_norm(value) -> str:
+    s = str(value or "").strip().lower()
+    return s if s in ROT_PER_BLOOM else ""
+
+
+def planned_extra_keys(i, profilo=None, modulo=None) -> list:
+    """Tipi extra da CHIEDERE all'LLM per il modulo i.
+
+    Non dipende da cosa ha già prodotto il modello (siamo in fase di prompt):
+    segue la stessa rotazione di `extra_keys` e chiede un tipo di riserva in
+    più, così se il modello salta un'attività il costruttore ha comunque una
+    scelta. I tipi richiesti sono solo quelli che finiranno davvero in slide
+    (più la riserva), invece di far scrivere al modello tutte e 8 le attività
+    per ogni modulo.
+    """
+    obiettivo = _bloom_norm((modulo or {}).get("bloom")) \
+        or _bloom_norm((profilo or {}).get("obiettivo")) or "auto"
+    if obiettivo not in ROT_PER_BLOOM:
+        obiettivo = "auto"
+    rot = ROT_PER_BLOOM.get(obiettivo) or EXTRA_ROTATION
+    maxn = extra_max(profilo)
+    quanti = min(len(rot), maxn + 1)
+    ordine = [rot[(i * maxn + k) % len(rot)] for k in range(quanti)]
+    # niente duplicati se la rotazione fosse più corta del previsto
+    return list(dict.fromkeys(ordine))
+
+
+def planned_fields(i, profilo=None, modulo=None) -> list:
+    """Campi dello schema modulo da chiedere all'LLM in fase 2."""
+    extra = planned_extra_keys(i, profilo, modulo)
+    campi_extra = {EXTRA_SPECS[k].schema_field for k in extra if k in EXTRA_SPECS}
+    base = {"quiz_narrazione", "quiz", "abbinamenti", "quiz_esame"}
+    return [c for c in SCHEMA_ORDER if c in base or c in campi_extra]
+
+
+def richieste_label(i, profilo=None, modulo=None) -> str:
+    """Elenco leggibile delle attività richieste (per il prompt)."""
+    campi = planned_fields(i, profilo, modulo)
+    etichette = {
+        "quiz_narrazione": "introduzione al quiz",
+        "quiz": "quiz del modulo",
+        "abbinamenti": "abbinamenti per il riepilogo",
+        "quiz_esame": "domanda d'esame di sintesi",
+    }
+    for spec in EXTRA_SPECS.values():
+        if spec.schema_field:
+            etichette.setdefault(spec.schema_field, spec.label)
+    return ", ".join(etichette.get(c, c) for c in campi)
+
+
+def regole_attivita(campi, scarso=False) -> str:
+    """Regole di qualità SOLO per le attività richieste a questo modulo.
+
+    Prima il prompt riceveva le regole di tutte e 8 le attività anche quando
+    lo schema ne chiedeva solo 2-3: il modello spreca token a produrle o
+    resta confuso da istruzioni che contraddicono lo schema ridotto.
+    """
+    regole = []
+    if "quiz" in campi:
+        n = 3 if scarso else 4
+        regole.append(f"- Quiz: esattamente {n} opzioni, una sola corretta, "
+                      "con feedback per ogni opzione.")
+    if "quiz_esame" in campi:
+        regole.append("- quiz_esame: domanda di SINTESI su più concetti del modulo, "
+                      "mai identica al quiz del modulo.")
+    if "abbinamenti" in campi:
+        regole.append("- Abbinamenti: 2-3 coppie termine/definizione brevi e distinte.")
+    if "vero_falso" in campi:
+        n = 2 if scarso else 3
+        regole.append(f"- Vero/falso: {n} affermazioni, mescola vere e false, "
+                      "con una spiegazione breve per ciascuna.")
+    if "sequenza" in campi:
+        regole.append("- Sequenza: 3-5 passi in ordine logico, con un'istruzione chiara.")
+    if "compila" in campi:
+        n = 1 if scarso else 2
+        regole.append(f"- Compila: {n} frasi con ___ e parola chiave; in 'aiuto' "
+                      "2 parole plausibili ma sbagliate, mai la risposta.")
+    if "scenari" in campi:
+        regole.append("- Scenario: 1 caso concreto con 3 opzioni, una sola corretta, "
+                      "conseguenza per ogni opzione e conclusione breve.")
+    if "errori" in campi:
+        regole.append("- Trova l'errore: brano di 15-25 parole con UN errore; in "
+                      "'errore' riporta ESATTAMENTE le parole sbagliate del brano.")
+    if "classificazione" in campi:
+        regole.append("- Classificazione: 2-3 categorie nette, 4-6 elementi brevi "
+                      "assegnati a categorie esistenti; se le categorie non sono "
+                      "nette ometti il campo.")
+    if "flashcards" in campi:
+        regole.append("- Flashcards: 3 carte termine/definizione, definizioni brevi "
+                      "e diverse tra loro.")
+    if "workbook" in campi:
+        n = 1 if scarso else 2
+        regole.append(f"- Quaderno: {n} domande con RISPOSTA LIBERA e breve "
+                      "(3-12 parole), con 2-3 'chiavi' obbligatorie mai pari "
+                      "all'intera risposta; niente domande sì/no.")
+    if scarso:
+        regole.append("- MATERIALE SCARSO: se un'attività richiede contenuti "
+                      "che nel documento non esistono, rendila più semplice "
+                      "piuttosto che inventare.")
+    return "\n".join(regole)
+
+
+# --------------------------------------------------------------- validazione slide
+def validate_slides_activities(slides) -> tuple:
+    """Valida tutti i blocchi attività delle slide e restituisce (errori, stats).
+
+    stats contiene tutte le chiavi storiche (quiz, vf, seq, compila, scenario,
+    errore, flashcards, classifica, workbook, glossario, matching) a zero
+    quando non ci sono attività di quel tipo.
+    """
+    errs = []
+    stats = {s.stat: 0 for s in _SPECS_LIST}
+    stats["glossario"] = 0
+    # ordine dei controlli identico a quello storico (e ordinato per blocco)
+    ordine = [SPECS["quiz"], SPECS["match"], SPECS["vf"], SPECS["seq"],
+              SPECS["compila"], SPECS["scenario"], SPECS["errore"],
+              SPECS["flashcards"], SPECS["classifica"], SPECS["workbook"]]
+    for i, s in enumerate(slides):
+        slide_no = i + 1
+        for b in s.get("blocks", []):
+            if not isinstance(b, dict):
+                errs.append(f"slide {slide_no}: blocco non valido ({type(b).__name__})")
+                continue
+            for spec in ordine:
+                if spec.block_key not in b:
+                    continue
+                payload = b[spec.block_key]
+                stats[spec.stat] += 1
+                errs.extend(spec.validate(payload, slide_no))
+            if "glossario" in b:
+                gl = b["glossario"]
+                groups = gl.get("groups", []) if isinstance(gl, dict) else []
+                nterms = sum(len(gr.get("terms", [])) for gr in groups
+                             if isinstance(gr, dict))
+                stats["glossario"] += nterms
+                if nterms < 3:
+                    errs.append(f"slide {slide_no}: glossario con meno di 3 termini")
+                for gr in groups:
+                    if not isinstance(gr, dict) or not gr.get("terms"):
+                        errs.append(f"slide {slide_no}: gruppo glossario vuoto o malformato")
+                        break
+                    for t in gr["terms"]:
+                        if not isinstance(t, dict) or not t.get("t") or not t.get("d"):
+                            errs.append(f"slide {slide_no}: voce di glossario malformata")
+                            break
+    return errs, stats

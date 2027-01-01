@@ -93,6 +93,11 @@ rotte gratuite:
 Copia `app/config/config.example.json` in `app/config.json` per personalizzare
 URL, modello, chiave o parametri. La configurazione locale non va su git.
 
+Le attività di verifica sono pianificate per modulo in base al livello Bloom:
+il prompt chiede solo i tipi previsti, con uno schema ridotto, e il registro
+unico `app/tools/activity_types.py` definisce schema, normalizzazione, soglie,
+costruzione della slide e validazione di ogni tipo.
+
 ## Cosa viene generato
 
 - **Lezione** in `app/lezioni/Nome_lesson/` (o file unico
