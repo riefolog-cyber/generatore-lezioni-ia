@@ -1436,22 +1436,27 @@ body::before{opacity:.72}
 
 /* ---- L.2 · testata ------------------------------------------------------- */
 header{
-  width:calc(100% - 24px);max-width:940px;margin:12px auto 0;
-  padding:10px 16px;gap:10px;border-radius:18px;
+  width:calc(100% - 24px);max-width:940px;margin:6px auto 0;
+  padding:6px 12px;gap:8px;border-radius:15px;
   border:1px solid var(--hair);background:var(--card);
   box-shadow:0 10px 28px var(--cardsh);
 }
 header h1{
   font-family:var(--font-display);font-style:normal;font-weight:700;
-  font-size:19px;letter-spacing:-.01em;
+  font-size:16px;letter-spacing:-.01em;
   background:none;-webkit-background-clip:initial;background-clip:initial;
   color:var(--text);-webkit-text-fill-color:var(--text);
 }
 header .mk{
-  width:38px;height:38px;border-radius:12px;
-  box-shadow:0 6px 14px var(--cardsh);
+  width:30px;height:30px;border-radius:9px;
+  box-shadow:0 4px 10px var(--cardsh);
 }
+header .mk svg{width:17px;height:17px}
 header .mk::after{display:none}
+.hchip,.hbtn{height:26px;padding:0 8px;font-size:11px}
+.hbtn .lbl{font-size:11px}
+.hbtn .ico{font-size:12.5px}
+.hbtn .ico svg,.hchip .ico svg{width:13px;height:13px}
 .hchip{
   border-radius:999px;border:1px solid var(--hair);
   background:var(--card2);font-weight:700;
@@ -1472,7 +1477,7 @@ header .mk::after{display:none}
   background:var(--wash);
 }
 #pbar{
-  width:calc(100% - 24px);max-width:940px;height:5px;margin:0 auto;
+  width:calc(100% - 24px);max-width:940px;height:4px;margin:0 auto;
   background:var(--line);border-radius:999px;
 }
 #pfill{
@@ -1481,12 +1486,14 @@ header .mk::after{display:none}
 }
 
 /* ---- L.3 · mappa moduli -------------------------------------------------- */
-#map{max-width:940px;padding:13px 6px 7px;gap:11px}
+#map{width:calc(100% - 24px);max-width:940px;margin:0 auto;padding:5px 4px 3px;gap:6px}
+#map .st{min-width:74px;gap:2px}
 #map .stico{
-  border-radius:14px;border:1px solid var(--hair2);
+  width:28px;height:28px;font-size:15px;border-radius:9px;border:1px solid var(--hair2);
   background:linear-gradient(180deg,var(--card2),var(--card));
   box-shadow:0 3px 10px var(--cardsh);
 }
+@media (min-width:761px){#map::before{top:19px}}
 #map .st:hover .stico{border-color:var(--accent);transform:translateY(-2px)}
 #map .st.now .stico{
   border-color:var(--accent);background:var(--wash);
@@ -1497,15 +1504,16 @@ header .mk::after{display:none}
   background:color-mix(in srgb, var(--ok) 10%, transparent);
 }
 #map .stlab{
-  font-family:var(--font-ui);font-size:10.5px;font-weight:650;
-  letter-spacing:0;text-transform:none;
+  font-family:var(--font-ui);font-size:9.5px;font-weight:650;line-height:1.2;
+  letter-spacing:0;text-transform:none;max-width:104px;min-height:0;
+  -webkit-line-clamp:3;
 }
 
 /* ---- L.4 · foglio slide -------------------------------------------------- */
-#stage{padding:28px 20px 30px}
+#stage{padding:10px 16px 12px}
 #slide{
   width:min(940px,100%);max-width:940px;
-  border:1px solid var(--hair);border-radius:24px;padding:46px 50px 50px;
+  border:1px solid var(--hair);border-radius:20px;padding:24px 34px 28px;
   background-color:var(--card);
   background-image:
     linear-gradient(90deg,var(--accent) 0%,var(--accent2) 52%,rgba(0,0,0,0) 100%),
@@ -1515,8 +1523,9 @@ header .mk::after{display:none}
   background-position:top left,top left;
   box-shadow:0 24px 60px var(--cardsh);
 }
+#slide:not(.cover) .icon{display:none}
 #slide.cover{
-  padding:62px 54px 66px;border:1px solid var(--hair);
+  padding:44px 40px 48px;border:1px solid var(--hair);
   background-color:var(--card);
   background-image:
     radial-gradient(720px 380px at 90% -16%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 62%),
@@ -1525,18 +1534,19 @@ header .mk::after{display:none}
 }
 #slide h1{
   font-family:var(--font-display);font-style:normal;font-weight:700;
-  font-size:clamp(32px,3.8vw,46px);line-height:1.08;letter-spacing:-.015em;
+  font-size:clamp(27px,3vw,36px);line-height:1.08;letter-spacing:-.015em;
+  margin-bottom:10px;
   background:none;-webkit-background-clip:initial;background-clip:initial;
   color:var(--text);-webkit-text-fill-color:var(--text);
 }
 #slide.cover h1{
-  font-size:clamp(42px,6.2vw,66px);line-height:1.02;letter-spacing:-.02em;
+  font-size:clamp(36px,5vw,54px);line-height:1.02;letter-spacing:-.02em;
 }
-#slide h1::after{height:4px;width:72px;border-radius:999px;margin-top:16px}
+#slide h1::after{height:3px;width:60px;border-radius:999px;margin-top:10px}
 #slide.cover h1::after{margin-left:auto;margin-right:auto}
 #slide h2{
   font-family:var(--font-display);font-style:normal;font-weight:700;
-  font-size:26px;letter-spacing:-.01em;
+  font-size:23px;letter-spacing:-.01em;
   background:none;-webkit-background-clip:initial;background-clip:initial;
   color:var(--text);-webkit-text-fill-color:var(--text);
 }
@@ -1560,9 +1570,9 @@ header .mk::after{display:none}
 
 /* etichetta / callout */
 .callout{
-  font-family:var(--font-ui);font-size:10.5px;font-weight:800;
+  font-family:var(--font-ui);font-size:10px;font-weight:800;
   letter-spacing:.14em;text-transform:uppercase;
-  border:0;border-radius:999px;padding:6px 14px;
+  border:0;border-radius:999px;padding:5px 11px;margin-bottom:10px;
   background:linear-gradient(135deg,var(--accent),var(--accent2));
   color:var(--accent-ink);box-shadow:0 5px 14px var(--cardsh);
 }
@@ -1637,12 +1647,12 @@ header .mk::after{display:none}
 
 /* ---- L.6 · navigazione --------------------------------------------------- */
 nav{
-  width:calc(100% - 24px);max-width:940px;margin:15px auto 15px;padding:9px 12px;
+  width:fit-content;max-width:940px;margin:3px auto 5px;padding:4px 8px;
   border:1px solid var(--hair);border-radius:18px;background:var(--card);
   box-shadow:0 14px 34px var(--cardsh);
   backdrop-filter:none;-webkit-backdrop-filter:none;
 }
-nav button{border-radius:12px;padding:10px 18px;font-weight:800}
+nav button{border-radius:12px;padding:10px 18px;font-weight:800;flex:0 0 auto;white-space:nowrap}
 #btnNext{font-weight:800}
 button:disabled,.opt:disabled,.btn:disabled,nav button:disabled{opacity:.55;cursor:not-allowed}
 .btn.primary,nav button.primary,.fin .actrow button.primary,.chal .start{
@@ -1659,7 +1669,9 @@ button:disabled,.opt:disabled,.btn:disabled,nav button:disabled{opacity:.55;curs
   width:26px;border-radius:999px;
   background:linear-gradient(90deg,var(--accent),var(--accent2));
 }
-.modnav button{border-radius:999px;padding:6px 14px;background:var(--card2)}
+.modnav{gap:5px;margin-bottom:9px}
+.modnav button{border-radius:999px;padding:4px 10px;font-size:11px;background:var(--card2)}
+.modnav .mnlabel{font-size:9px}
 .modnav button.on{
   color:var(--accent-ink);border-color:transparent;
   background:linear-gradient(135deg,var(--accent),var(--accent2));
@@ -1732,24 +1744,25 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
 
 /* ---- L.10 · responsive --------------------------------------------------- */
 @media (max-width:760px){
-  header{width:calc(100% - 18px);margin:8px auto 0;padding:9px 12px;border-radius:15px}
-  header h1{font-size:17px}
-  #pbar{width:calc(100% - 18px)}
-  #map{width:calc(100% - 18px);padding:10px 0 6px}
-  #stage{padding:16px 12px 22px}
-  #slide{padding:28px 19px 32px;border-radius:19px}
-  #slide.cover{padding:40px 21px 44px}
-  #slide h2{font-size:22px}
+  header{width:calc(100% - 18px);margin:5px auto 0;padding:6px 10px;border-radius:14px}
+  header h1{font-size:15px}
+  header .mk{width:28px;height:28px;border-radius:9px}
+  #pbar{width:calc(100% - 18px);height:4px}
+  #map{width:calc(100% - 18px);padding:5px 0 3px}
+  #stage{padding:12px 12px 18px}
+  #slide{padding:20px 16px 24px;border-radius:17px}
+  #slide.cover{padding:32px 18px 36px}
+  #slide h2{font-size:20px}
   #slide .quiz,#slide .scn,#slide .vf,#slide .seq,#slide .wbk,#slide .match,
-  #slide .cmp,#slide .flash,#slide .classify{padding:19px 17px;border-radius:16px}
-  nav{width:calc(100% - 18px);margin:10px auto 10px;padding:8px 10px;border-radius:15px}
-  nav button{padding:9px 14px}
+  #slide .cmp,#slide .flash,#slide .classify{padding:16px 14px;border-radius:15px}
+  nav{width:calc(100% - 18px);margin:4px auto 6px;padding:5px 8px;border-radius:14px}
+  nav button{padding:9px 14px;flex:1 1 0}
 }
 @media (max-width:440px){
-  #slide{padding:24px 16px 28px;border-radius:17px}
-  #slide.cover{padding:34px 17px 38px}
-  .opt{padding:14px 13px}
-  .opt .letter{width:33px;height:33px;border-radius:10px}
+  #slide{padding:18px 14px 22px;border-radius:16px}
+  #slide.cover{padding:28px 16px 32px}
+  .opt{padding:13px 12px}
+  .opt .letter{width:31px;height:31px;border-radius:9px}
 }
 @media (pointer:coarse){
   .hbtn,nav button,.btn,.hchip{min-height:44px}
