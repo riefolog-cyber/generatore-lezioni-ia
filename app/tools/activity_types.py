@@ -10,10 +10,14 @@ per il report. Prima le stesse regole erano ripetute in cinque punti diversi
 rischio continuo che una soglia cambiata in un punto non valesse negli altri.
 
 Il modulo è puro (niente I/O, niente config): lo usano la pipeline
-(new_lesson.py), la validazione (common.py) e i test.
+(new_lesson.py), la validazione (common.py), il ripiego statico iPhone
+(export_single.py) e i test.
 """
 from __future__ import annotations
 
+import html as _html
+import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
@@ -411,6 +415,148 @@ def _build_classifica(v, i, ctx):
             ctx["icons"]["classifica"])
 
 
+# --------------------------------------------------------------- ripiego statico iPhone
+def _fb_esc(value):
+    return _html.escape("" if value is None else str(value))
+
+
+def _fb_dicts(seq):
+    return [x for x in (seq or []) if isinstance(x, dict)]
+
+
+def _fb_quiz(block, nm, idx, bidx):
+    q = block if isinstance(block, dict) else {}
+    out = [f"<fieldset><legend><b>Quiz:</b> {_fb_esc(q.get('q') or '')}</legend>"]
+    for oi, o in enumerate(_fb_dicts(q.get("opts"))):
+        letter = chr(65 + oi)
+        out.append(f'<label class="iph-opt"><input type="radio" name="{nm}" '
+                   f'value="{letter}"> {letter}) {_fb_esc(o.get("t") or "")}</label>')
+    out.append("</fieldset>")
+    return "".join(out)
+
+
+def _fb_scenario(block, nm, idx, bidx):
+    sc = block if isinstance(block, dict) else {}
+    out = [f"<p><b>Cosa faresti?</b> {_fb_esc(sc.get('situazione') or '')}</p>"
+           "<fieldset><legend>Scegli una risposta</legend>"]
+    for oi, o in enumerate(_fb_dicts(sc.get("opts"))):
+        letter = chr(65 + oi)
+        out.append(f'<label class="iph-opt"><input type="radio" name="{nm}" '
+                   f'value="{letter}"> {letter}) {_fb_esc(o.get("t") or "")}</label>')
+    out.append("</fieldset>")
+    if sc.get("conclusione"):
+        out.append(f"<details><summary>Conclusione</summary><p>{_fb_esc(sc['conclusione'])}</p></details>")
+    return "".join(out)
+
+
+def _fb_vf(block, nm, idx, bidx):
+    out = ["<fieldset><legend><b>Vero o falso:</b> scegli V oppure F</legend>"]
+    for vi, v in enumerate(_fb_dicts(block)):
+        out.append(f"<p>{_fb_esc(v.get('t') or '')}</p>"
+                   f'<label class="iph-vf"><input type="radio" name="{nm}v{vi}" value="V"> Vero</label>'
+                   f'<label class="iph-vf"><input type="radio" name="{nm}v{vi}" value="F"> Falso</label>')
+    out.append("</fieldset>")
+    return "".join(out)
+
+
+def _fb_seq(block, nm, idx, bidx):
+    sq = block if isinstance(block, dict) else {}
+    instr = sq.get("instr") or "Scrivi il numero d'ordine accanto a ogni passaggio."
+    out = [f"<p><b>Sequenza:</b> {_fb_esc(instr)}</p>"]
+    passi = sq.get("passi") if isinstance(sq.get("passi"), list) else []
+    for pi, passo in enumerate(reversed(passi)):
+        out.append(f'<p><label><input type="number" min="1" max="{max(1, len(passi))}" '
+                   f'name="{nm}p{pi}" placeholder="posizione" '
+                   f'aria-label="Posizione del passaggio"> {_fb_esc(passo)}</label></p>')
+    return "".join(out)
+
+
+def _fb_compila(block, nm, idx, bidx):
+    out = ["<p><b>Completa le frasi:</b></p>"]
+    for ci, item in enumerate(_fb_dicts(block)):
+        frase = str(item.get("frase") or "")
+        head, _, tail = frase.partition("___")
+        opts = list(item.get("aiuto") or []) + [item.get("risposta") or ""]
+        # MAI la risposta giusta come prima opzione: rotazione deterministica
+        # dal testo della frase, con la giusta in posizione 1..n-1.
+        if len(opts) > 1:
+            _pos = 1 + (sum(ord(c) for c in frase) % (len(opts) - 1))
+            _rot = (len(opts) - 1 - _pos) % len(opts)
+            opts = opts[_rot:] + opts[:_rot]
+        sel = (f'<select class="iph-inline" name="{nm}c{ci}" aria-label="Parola mancante">'
+               '<option value="">_____</option>'
+               + "".join(f'<option value="{_fb_esc(o)}">{_fb_esc(o)}</option>' for o in opts)
+               + "</select>")
+        out.append(f"<p>{_fb_esc(head)}{sel}{_fb_esc(tail.replace('___', '_____'))}</p>")
+    return "".join(out)
+
+
+def _fb_workbook(block, nm, idx, bidx):
+    out = ["<p><b>Quaderno:</b> scrivi la risposta.</p>"]
+    for wi, w in enumerate(_fb_dicts(block)):
+        # niente parole chiave: sono la chiave di scoring nascosta nel player
+        ai = (f"<details><summary>💡 Aiuto</summary><p>{_fb_esc(w['ai'])}</p></details>"
+              if w.get("ai") else "")
+        out.append(f"<p>{_fb_esc(w.get('q') or '')}{ai}<br>"
+                   f'<input type="text" name="{nm}w{wi}" '
+                   f'placeholder="Scrivi la risposta" aria-label="Risposta"></p>')
+    return "".join(out)
+
+
+def _fb_errore(block, nm, idx, bidx):
+    e = block if isinstance(block, dict) else {}
+    return (f"<p><b>Trova l'errore:</b> {_fb_esc(e.get('brano') or '')}</p>"
+            f'<p>Parola o frase sbagliata: <input type="text" name="{nm}e1" '
+            f'placeholder="..." aria-label="Parola o frase sbagliata"></p>'
+            f'<p>Correzione: <input type="text" name="{nm}e2" '
+            f'placeholder="..." aria-label="Correzione"></p>')
+
+
+def _fb_match(block, nm, idx, bidx):
+    mt = block if isinstance(block, dict) else {}
+    pairs = _fb_dicts(mt.get("pairs"))
+    # definizioni ruotate (non specchiate): lo specchio metteva la giusta
+    # sempre in posizione simmetrica, prevedibile
+    _rotm = (idx + bidx) % len(pairs) if pairs else 0
+    defs = pairs[_rotm:] + pairs[:_rotm] if pairs else []
+    out = ["<p><b>Abbinamenti:</b> collega ogni termine alla definizione giusta.</p>"]
+    for mi, pr in enumerate(pairs):
+        opts = '<option value="">— scegli —</option>' + "".join(
+            f'<option value="{chr(65 + di)}">{chr(65 + di)}) {_fb_esc(d.get("def") or "")}</option>'
+            for di, d in enumerate(defs))
+        out.append(f'<p><label><b>{mi + 1}. {_fb_esc(pr.get("term") or "")}</b><br>'
+                   f'<select name="{nm}m{mi}">{opts}</select></label></p>')
+    return "".join(out)
+
+
+def _fb_flashcards(block, nm, idx, bidx):
+    fl = block if isinstance(block, dict) else {}
+    out = ["<p><b>Flashcards:</b> tocca un termine per vedere la definizione.</p>"]
+    for c in _fb_dicts(fl.get("cards")):
+        out.append(f"<details><summary><b>{_fb_esc(c.get('t') or '')}</b></summary>"
+                   f"<p>{_fb_esc(c.get('d') or '')}</p></details>")
+    return "".join(out)
+
+
+def _fb_classifica(block, nm, idx, bidx):
+    cl = block if isinstance(block, dict) else {}
+    cats = []
+    for x in (cl.get("cats") or [])[:4]:
+        if isinstance(x, str):
+            cats.append(x)
+        elif isinstance(x, dict):
+            cats.append(x.get("n") or "Categoria")
+        else:
+            cats.append("Categoria")
+    out = [f"<p><b>Classifica:</b> {_fb_esc(cl.get('instr') or 'Scegli la categoria giusta per ogni elemento.')}</p>"]
+    for ci, it in enumerate(_fb_dicts(cl.get("items"))[:10]):
+        opts = '<option value="">— scegli —</option>' + "".join(
+            f'<option value="{k}">{_fb_esc(cn)}</option>' for k, cn in enumerate(cats))
+        out.append(f'<p><label>{_fb_esc(it.get("t") or "")}<br>'
+                   f'<select name="{nm}k{ci}">{opts}</select></label></p>')
+    return "".join(out)
+
+
 # --------------------------------------------------------------- validazione blocchi
 def _val_quiz(block, slide_no):
     errs = []
@@ -593,38 +739,45 @@ class ActivitySpec:
     validate: Callable[[Any, int], list]
     stat: str                      # chiave nelle statistiche di validate_lesson
     schema_order: int = 99
+    fallback: Optional[Callable[[Any, str, int, int], str]] = None
 
 
 _SPECS_LIST = [
     ActivitySpec("quiz", "quiz", "quiz", "quiz", "quiz",
-                 _norm_quiz, _usable_quiz, None, _val_quiz, "quiz", 1),
+                 _norm_quiz, _usable_quiz, None, _val_quiz, "quiz", 1,
+                 fallback=_fb_quiz),
     ActivitySpec("match", "abbinamenti", "match", "abbinamenti", "abbinamenti",
                  _norm_abbinamenti, _usable_abbinamenti, None,
-                 _val_match, "matching", 2),
+                 _val_match, "matching", 2, fallback=_fb_match),
     ActivitySpec("vf", "vero_falso", "vf", "vero/falso", "vero_falso",
-                 _norm_vf, _usable_vf, _build_vf, _val_vf, "vf", 3),
+                 _norm_vf, _usable_vf, _build_vf, _val_vf, "vf", 3,
+                 fallback=_fb_vf),
     ActivitySpec("seq", "sequenza", "seq", "sequenza", "sequenza",
-                 _norm_seq, _usable_seq, _build_seq, _val_seq, "seq", 4),
+                 _norm_seq, _usable_seq, _build_seq, _val_seq, "seq", 4,
+                 fallback=_fb_seq),
     ActivitySpec("compila", "compila", "compila", "compila il vuoto", "compila",
                  _norm_compila, _usable_compila, _build_compila, _val_compila,
-                 "compila", 5),
+                 "compila", 5, fallback=_fb_compila),
     ActivitySpec("scenario", "scenari", "scenario", "scenario", "scenari",
                  _norm_scenario, _usable_scenario, _build_scenario,
-                 _val_scenario, "scenario", 6),
+                 _val_scenario, "scenario", 6, fallback=_fb_scenario),
     ActivitySpec("errore", "errori", "errore", "trova l'errore", "errori",
                  _norm_errori, _usable_errori, _build_errori, _val_errore,
-                 "errore", 7),
+                 "errore", 7, fallback=_fb_errore),
     ActivitySpec("classifica", "classificazione", "classifica", "classificazione",
                  "classificazione", _norm_classifica, _usable_classifica,
-                 _build_classifica, _val_classifica, "classifica", 9),
+                 _build_classifica, _val_classifica, "classifica", 9,
+                 fallback=_fb_classifica),
     ActivitySpec("flashcards", "flashcards", "flashcards", "flashcards",
                  "flashcards", _norm_flashcards, _usable_flashcards,
-                 _build_flashcards, _val_flashcards, "flashcards", 10),
+                 _build_flashcards, _val_flashcards, "flashcards", 10,
+                 fallback=_fb_flashcards),
     ActivitySpec("workbook", "workbook", "workbook", "quaderno", "workbook",
                  _norm_workbook, _usable_workbook, _build_workbook,
-                 _val_workbook, "workbook", 11),
+                 _val_workbook, "workbook", 11, fallback=_fb_workbook),
     ActivitySpec("esame", "quiz_esame", "quiz", "esame", "quiz_esame",
-                 _norm_quiz, _usable_quiz, None, _val_quiz, "quiz", 12),
+                 _norm_quiz, _usable_quiz, None, _val_quiz, "quiz", 12,
+                 fallback=_fb_quiz),
 ]
 
 # Specs con chiave -> oggetto (comprende i tipi che non vanno in rotazione)
@@ -632,6 +785,22 @@ SPECS = {s.key: s for s in _SPECS_LIST}
 # Solo le attività extra che possono finire in una slide di modulo
 EXTRA_SPECS = {s.key: s for s in _SPECS_LIST
                if s.key not in ("quiz", "match", "esame")}
+# Ordine storico di precedenza nel ripiego statico iPhone
+_FALLBACK_KEYS = ("quiz", "scenario", "vf", "seq", "compila", "workbook",
+                  "errore", "match", "flashcards", "classifica")
+
+
+def render_fallback_block(block, nm, idx, bidx):
+    """HTML statico di un blocco attività per il ripiego iPhone (no JS)."""
+    if not isinstance(block, dict):
+        return None
+    for key in _FALLBACK_KEYS:
+        if key in block:
+            spec = SPECS[key]
+            if spec.fallback is not None:
+                return spec.fallback(block[key], nm, idx, bidx)
+            return None
+    return None
 
 # Campi copiati dalla risposta LLM nel modulo (ordine storico)
 MODULE_ACTIVITY_FIELDS = (
@@ -740,6 +909,34 @@ def planned_extra_keys(i, profilo=None, modulo=None) -> list:
     return list(dict.fromkeys(ordine))
 
 
+def domanda_norm(value) -> str:
+    """Forma canonica di una domanda per confronti anti-duplicato."""
+    testo = str(value or "").strip().lower()
+    testo = re.sub(r"^(?:\[[^\]]*\]\s*)+", "", testo)
+    testo = unicodedata.normalize("NFKD", testo)
+    testo = "".join(ch for ch in testo if not unicodedata.combining(ch))
+    testo = re.sub(r"[^\w\s]", " ", testo)
+    return " ".join(testo.split())
+
+
+def domanda_ripetuta(domanda_esame, domanda_quiz) -> bool:
+    """True se la domanda d'esame coincide con quella del quiz del modulo."""
+    a = domanda_norm(domanda_esame)
+    b = domanda_norm(domanda_quiz)
+    return bool(a and b and a == b)
+
+
+def esame_ripete_quiz(modulo) -> bool:
+    """True se il modulo ha un quiz_esame uguale al proprio quiz."""
+    if not isinstance(modulo, dict):
+        return False
+    q = modulo.get("quiz")
+    e = modulo.get("quiz_esame")
+    if not isinstance(q, dict) or not isinstance(e, dict):
+        return False
+    return domanda_ripetuta(e.get("domanda"), q.get("domanda"))
+
+
 def planned_fields(i, profilo=None, modulo=None) -> list:
     """Campi dello schema modulo da chiedere all'LLM in fase 2."""
     extra = planned_extra_keys(i, profilo, modulo)
@@ -826,6 +1023,17 @@ def validate_slides_activities(slides) -> tuple:
     errs = []
     stats = {s.stat: 0 for s in _SPECS_LIST}
     stats["glossario"] = 0
+    # domanda dei quiz di modulo -> slide: serve a scoprire l'esame che le ripete
+    domande_modulo: dict[str, int] = {}
+    for i, s in enumerate(slides):
+        for b in s.get("blocks", []):
+            if not isinstance(b, dict):
+                continue
+            qb = b.get("quiz")
+            if isinstance(qb, dict) and not qb.get("exam"):
+                chiave = domanda_norm(qb.get("q"))
+                if chiave:
+                    domande_modulo.setdefault(chiave, i + 1)
     # ordine dei controlli identico a quello storico (e ordinato per blocco)
     ordine = [SPECS["quiz"], SPECS["match"], SPECS["vf"], SPECS["seq"],
               SPECS["compila"], SPECS["scenario"], SPECS["errore"],
@@ -842,6 +1050,14 @@ def validate_slides_activities(slides) -> tuple:
                 payload = b[spec.block_key]
                 stats[spec.stat] += 1
                 errs.extend(spec.validate(payload, slide_no))
+            qb = b.get("quiz")
+            if (isinstance(qb, dict) and qb.get("exam")
+                    and not qb.get("ripresa")):
+                chiave = domanda_norm(qb.get("q"))
+                if chiave in domande_modulo:
+                    errs.append(
+                        f"slide {slide_no}: la domanda d'esame ripete il quiz "
+                        f"del modulo (slide {domande_modulo[chiave]})")
             if "glossario" in b:
                 gl = b["glossario"]
                 groups = gl.get("groups", []) if isinstance(gl, dict) else []

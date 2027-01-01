@@ -32,6 +32,11 @@ from pathlib import Path
 
 from common import write_text_atomic
 
+try:
+    from .activity_types import render_fallback_block
+except ImportError:  # script: tools/ è in sys.path
+    from activity_types import render_fallback_block  # type: ignore[no-redef]
+
 # UTF-8 sul PRIMO import, non solo in main(): il pannello chiama
 # export_single() come libreria, senza passare da main(), e su una console
 # cp1252 un messaggio con caratteri non-ASCII moriva con UnicodeEncodeError.
@@ -135,7 +140,8 @@ def _parse_lesson_data(data_js):
 
 def _static_fallback_html(data):
     """HTML statico di tutte le slide, da mettere dentro #slide quando
-    JavaScript non parte (anteprima allegato iOS). Nessuna risposta marcata."""
+    JavaScript non parte (anteprima allegato iOS). Nessuna risposta marcata.
+    Il rendering delle attività arriva dal registro unico activity_types.py."""
     esc = lambda s: _html.escape("" if s is None else str(s))
 
     def _dicts(seq):
@@ -165,6 +171,7 @@ def _static_fallback_html(data):
             if not isinstance(b, dict):
                 continue
             nm = f"iph{idx}_{bidx}"
+            att_html = render_fallback_block(b, nm, idx, bidx)
             if b.get("callout"):
                 out.append(f'<div class="iph-call">{esc(b["callout"])}</div>')
             elif b.get("h1"):
@@ -196,112 +203,8 @@ def _static_fallback_html(data):
                     out.append(f'<figure><img loading="lazy" decoding="async" '
                                f'alt="{esc(img.get("cap") or "")}" '
                                f'src="{esc(src)}">{cap}</figure>')
-            elif b.get("quiz"):
-                q = b["quiz"] if isinstance(b["quiz"], dict) else {}
-                out.append(f"<fieldset><legend><b>Quiz:</b> {esc(q.get('q') or '')}</legend>")
-                for oi, o in enumerate(_dicts(q.get("opts"))):
-                    out.append(f'<label class="iph-opt"><input type="radio" name="{nm}" '
-                               f'value="{chr(65 + oi)}"> {chr(65 + oi)}) {esc(o.get("t") or "")}</label>')
-                out.append("</fieldset>")
-            elif b.get("scenario"):
-                sc = b["scenario"] if isinstance(b["scenario"], dict) else {}
-                out.append(f"<p><b>Cosa faresti?</b> {esc(sc.get('situazione') or '')}</p>"
-                           "<fieldset><legend>Scegli una risposta</legend>")
-                for oi, o in enumerate(_dicts(sc.get("opts"))):
-                    out.append(f'<label class="iph-opt"><input type="radio" name="{nm}" '
-                               f'value="{chr(65 + oi)}"> {chr(65 + oi)}) {esc(o.get("t") or "")}</label>')
-                out.append("</fieldset>")
-                if sc.get("conclusione"):
-                    out.append(f"<details><summary>Conclusione</summary><p>{esc(sc['conclusione'])}</p></details>")
-            elif b.get("vf"):
-                out.append("<fieldset><legend><b>Vero o falso:</b> scegli V oppure F</legend>")
-                for vi, v in enumerate(_dicts(b["vf"])):
-                    out.append(f"<p>{esc(v.get('t') or '')}</p>"
-                               f'<label class="iph-vf"><input type="radio" name="{nm}v{vi}" value="V"> Vero</label>'
-                               f'<label class="iph-vf"><input type="radio" name="{nm}v{vi}" value="F"> Falso</label>')
-                out.append("</fieldset>")
-            elif b.get("seq"):
-                sq = b["seq"] if isinstance(b["seq"], dict) else {}
-                instr = sq.get("instr") or "Scrivi il numero d'ordine accanto a ogni passaggio."
-                out.append(f"<p><b>Sequenza:</b> {esc(instr)}</p>")
-                passi = sq.get("passi") if isinstance(sq.get("passi"), list) else []
-                for pi, passo in enumerate(reversed(passi)):
-                    out.append(f'<p><label><input type="number" min="1" max="{max(1, len(passi))}" '
-                               f'name="{nm}p{pi}" placeholder="posizione" '
-                               f'aria-label="Posizione del passaggio"> {esc(passo)}</label></p>')
-            elif b.get("compila"):
-                out.append("<p><b>Completa le frasi:</b></p>")
-                for ci, item in enumerate(_dicts(b["compila"])):
-                    frase = str(item.get("frase") or "")
-                    head, _, tail = frase.partition("___")
-                    opts = list(item.get("aiuto") or []) + [item.get("risposta") or ""]
-                    # MAI la risposta giusta come prima opzione (con il
-                    # vecchio reversed lo era sempre: fuga della soluzione).
-                    # Rotazione deterministica dal testo della frase, con la
-                    # giusta in posizione 1..n-1 (mai in testa).
-                    if len(opts) > 1:
-                        _pos = 1 + (sum(ord(c) for c in frase) % (len(opts) - 1))
-                        _rot = (len(opts) - 1 - _pos) % len(opts)
-                        opts = opts[_rot:] + opts[:_rot]
-                    sel = (f'<select class="iph-inline" name="{nm}c{ci}" aria-label="Parola mancante">'
-                           '<option value="">_____</option>'
-                           + "".join(f'<option value="{esc(o)}">{esc(o)}</option>' for o in opts)
-                           + "</select>")
-                    out.append(f"<p>{esc(head)}{sel}{esc(tail.replace('___', '_____'))}</p>")
-            elif b.get("workbook"):
-                out.append("<p><b>Quaderno:</b> scrivi la risposta.</p>")
-                for wi, w in enumerate(_dicts(b["workbook"])):
-                    # niente parole chiave: nel player sono la chiave di
-                    # scoring (nascoste); mostrarle nel ripiego darebbe
-                    # la risposta. Resta l'aiuto (💡), come nel player.
-                    ai = (f"<details><summary>💡 Aiuto</summary><p>{esc(w['ai'])}</p></details>"
-                          if w.get("ai") else "")
-                    out.append(f"<p>{esc(w.get('q') or '')}{ai}<br>"
-                               f'<input type="text" name="{nm}w{wi}" '
-                               f'placeholder="Scrivi la risposta" aria-label="Risposta"></p>')
-            elif b.get("errore"):
-                e = b["errore"] if isinstance(b["errore"], dict) else {}
-                out.append(f"<p><b>Trova l'errore:</b> {esc(e.get('brano') or '')}</p>"
-                           f'<p>Parola o frase sbagliata: <input type="text" name="{nm}e1" '
-                           f'placeholder="..." aria-label="Parola o frase sbagliata"></p>'
-                           f'<p>Correzione: <input type="text" name="{nm}e2" '
-                           f'placeholder="..." aria-label="Correzione"></p>')
-            elif b.get("match"):
-                mt = b["match"] if isinstance(b["match"], dict) else {}
-                pairs = _dicts(mt.get("pairs"))
-                # definizioni ruotate (non specchiate): lo specchio metteva
-                # la giusta sempre in posizione simmetrica, prevedibile
-                _rotm = (idx + bidx) % len(pairs) if pairs else 0
-                defs = pairs[_rotm:] + pairs[:_rotm] if pairs else []
-                out.append("<p><b>Abbinamenti:</b> collega ogni termine alla definizione giusta.</p>")
-                for mi, pr in enumerate(pairs):
-                    opts = '<option value="">— scegli —</option>' + "".join(
-                        f'<option value="{chr(65 + di)}">{chr(65 + di)}) {esc(d.get("def") or "")}</option>'
-                        for di, d in enumerate(defs))
-                    out.append(f'<p><label><b>{mi + 1}. {esc(pr.get("term") or "")}</b><br>'
-                               f'<select name="{nm}m{mi}">{opts}</select></label></p>')
-            elif b.get("flashcards"):
-                fl = b["flashcards"] if isinstance(b["flashcards"], dict) else {}
-                out.append("<p><b>Flashcards:</b> tocca un termine per vedere la definizione.</p>")
-                for c in _dicts(fl.get("cards")):
-                    out.append(f"<details><summary><b>{esc(c.get('t') or '')}</b></summary>"
-                               f"<p>{esc(c.get('d') or '')}</p></details>")
-            elif b.get("classifica"):
-                cl = b["classifica"] if isinstance(b["classifica"], dict) else {}
-                cats = []
-                for x in (cl.get("cats") or [])[:4]:
-                    if isinstance(x, str):
-                        cats.append(x)
-                    elif isinstance(x, dict):
-                        cats.append(x.get("n") or "Categoria")
-                    else:
-                        cats.append("Categoria")
-                out.append(f"<p><b>Classifica:</b> {esc(cl.get('instr') or 'Scegli la categoria giusta per ogni elemento.')}</p>")
-                for ci, it in enumerate(_dicts(cl.get("items"))[:10]):
-                    opts = '<option value="">— scegli —</option>' + "".join(
-                        f'<option value="{k}">{esc(cn)}</option>' for k, cn in enumerate(cats))
-                    out.append(f'<p><label>{esc(it.get("t") or "")}<br>'
-                               f'<select name="{nm}k{ci}">{opts}</select></label></p>')
+            elif att_html is not None:
+                out.append(att_html)
             elif b.get("glossario"):
                 gl = b["glossario"] if isinstance(b["glossario"], dict) else {}
                 out.append("<p><b>Glossario:</b></p>")

@@ -1907,6 +1907,11 @@ def build_final_exam(moduli, max_q=5):
             opts = _norm_opts(q["opzioni"], maxn=4)
             if len(opts) < 2:
                 continue
+            ripresa = chiave == "quiz"
+            duplicata = (not ripresa and activities.domanda_ripetuta(
+                q.get("domanda"),
+                (m.get("quiz") or {}).get("domanda")
+                if isinstance(m.get("quiz"), dict) else ""))
             out.append({"modulo": m.get("titolo") or f"Modulo {i + 1}",
                         "domanda": str(q["domanda"]),
                         "opzioni": [{"t": str(o["testo"])[:300],
@@ -1914,7 +1919,7 @@ def build_final_exam(moduli, max_q=5):
                                      "fb": str(o.get("feedback") or "")} for o in opts],
                         "ok": str(q.get("ok") or "Esatto!"),
                         "ko": str(q.get("ko") or "Rileggi il modulo e riprova."),
-                        "ripresa": chiave == "quiz"})
+                        "ripresa": ripresa, "duplicata": duplicata})
             break
         if len(out) >= max_q:
             break
@@ -2167,13 +2172,17 @@ def build_slides(struct, profilo=None):
     for j, eq in enumerate(exam):
         # la soglia è calcolata sul totale REALE delle domande emesse e
         # mostrata al docente nel report; il player la ricalcola e la applica
+        dupl = bool(eq.get("duplicata"))
+        stato_esame = (" (ripresa dal quiz del modulo)" if eq.get("ripresa")
+                       else " (ripete il quiz del modulo)" if dupl
+                       else " (sintesi)")
         add(f"Esame finale {j + 1}/{len(exam)}",
             [{"callout": (f"Esame finale — domanda {j + 1} di {len(exam)}"
-                          + (" (ripresa dal quiz del modulo)" if eq.get("ripresa")
-                             else " (sintesi)"))},
+                          + stato_esame)},
              {"quiz": {"q": f"[{eq['modulo'][:50]}] {eq['domanda']}",
                        "opts": eq["opzioni"], "ok": eq["ok"], "ko": eq["ko"],
                        "exam": True, "ripresa": bool(eq.get("ripresa")),
+                       "duplicata": dupl,
                        "modulo_slide": mod_slide_idx.get(
                            next((k for k, mm in enumerate(moduli)
                                  if (mm.get("titolo") or "") == eq["modulo"]), -1), -1)
@@ -2185,6 +2194,10 @@ def build_slides(struct, profilo=None):
         if riprese:
             print(f"  ⚠ esame: {riprese}/{len(exam)} domande riprese dai quiz di modulo "
                   "(l'LLM non ha prodotto domande d'esame dedicate)")
+        duplicate = sum(1 for eq in exam if eq.get("duplicata"))
+        if duplicate:
+            print(f"  ⚠ esame: {duplicate}/{len(exam)} domande ripetono il quiz "
+                  "del modulo (l'LLM ha copiato la domanda del quiz)")
 
     # conclusione
     add("Conclusione",

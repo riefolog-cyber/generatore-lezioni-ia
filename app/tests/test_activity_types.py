@@ -217,3 +217,82 @@ def test_validazione_regole_di_attivita_e_glossario_legacy():
     assert any("classifica con meno di 4" in e for e in errs)
     assert any("blocco non valido (str)" in e for e in errs)
     assert not any("glossario" in e for e in errs)
+
+
+def test_ripiego_statico_gestito_dal_registro():
+    """Anche il ripiego iPhone senza JavaScript usa il registro attività."""
+    payloads = {
+        "quiz": {"q": "Domanda?", "opts": [
+            {"t": "A", "ok": True}, {"t": "B", "ok": False}]},
+        "match": {"pairs": [{"term": "A", "def": "da"},
+                            {"term": "B", "def": "db"}]},
+        "vf": [{"t": "Uno", "ok": True}, {"t": "Due", "ok": False}],
+        "seq": {"instr": "Ordina", "passi": ["a", "b", "c"]},
+        "compila": [{"frase": "La ___ è blu", "risposta": "mela",
+                     "aiuto": ["pera"]}],
+        "scenario": {"situazione": "Caso", "opts": [
+            {"t": "Giusta", "ok": True}, {"t": "Sbagliata", "ok": False}],
+            "conclusione": "fine"},
+        "errore": {"brano": "Brano con errore", "correzione": "giusta"},
+        "flashcards": {"cards": [{"t": "Termine", "d": "Definizione"}]},
+        "classifica": {"cats": ["A", "B"], "items": [{"t": "x", "cat": 0}]},
+        "workbook": [{"q": "Scrivi", "ai": "aiuto"}],
+    }
+    for chiave, payload in payloads.items():
+        spec = act.SPECS[chiave]
+        assert spec.fallback is not None, chiave
+        html = act.render_fallback_block({spec.block_key: payload}, "iph0_1", 0, 1)
+        assert html and "<" in html, chiave
+        assert "data-ok" not in html
+    # un blocco normale non passa dal ripiego attività
+    assert act.render_fallback_block({"p": "testo"}, "iph0_0", 0, 0) is None
+    # escape del contenuto ostile
+    ostile = act.render_fallback_block(
+        {"quiz": {"q": "<script>x</script>", "opts": []}}, "n", 0, 0)
+    assert "&lt;script&gt;" in ostile and "<script>" not in ostile
+
+
+def test_esame_che_ripete_il_quiz_viene_segnalato(tmp_path):
+    """La domanda d'esame uguale al quiz del modulo deve emergere."""
+    q = {"domanda": "Cos'è l'acqua?", "opzioni": [
+        {"testo": "Sostanza", "corretta": True},
+        {"testo": "Colore", "corretta": False}],
+        "ok": "Sì", "ko": "No"}
+    q_esame = {"domanda": "[Modulo di prova] cos e l'acqua", "opzioni": [
+        {"testo": "Sostanza", "corretta": True},
+        {"testo": "Colore", "corretta": False}],
+        "ok": "Sì", "ko": "No"}
+    struct = _struttura(quiz=q, quiz_esame=q_esame)
+    nl._check_struct(struct)
+    slides = nl.build_slides(struct, profilo={"obiettivo": "auto"})
+    esame = nl.build_final_exam(struct["moduli"])
+    assert esame and esame[0].get("duplicata") is True
+    assert esame[0].get("ripresa") is False
+    callout = [b["callout"] for s in slides for b in s["blocks"]
+               if isinstance(b.get("callout"), str) and "Esame finale" in b["callout"]]
+    assert any("ripete il quiz del modulo" in c for c in callout)
+    out = tmp_path / "dup_lesson"
+    out.mkdir()
+    (out / "index.html").write_text("x", encoding="utf-8")
+    (out / "lesson-data.js").write_text("x", encoding="utf-8")
+    ok, errs, _stats = validate_lesson(out, slides)
+    assert not ok
+    assert any("la domanda d'esame ripete il quiz del modulo" in e for e in errs)
+
+
+def test_esame_diverso_dal_quiz_non_viene_segnalato(tmp_path):
+    q_esame = {"domanda": "Domanda di sintesi su tutto il modulo?", "opzioni": [
+        {"testo": "Sostanza", "corretta": True},
+        {"testo": "Colore", "corretta": False}],
+        "ok": "Sì", "ko": "No"}
+    struct = _struttura(quiz_esame=q_esame)
+    nl._check_struct(struct)
+    slides = nl.build_slides(struct, profilo={"obiettivo": "auto"})
+    esame = nl.build_final_exam(struct["moduli"])
+    assert esame and esame[0].get("duplicata") is False
+    out = tmp_path / "ok_lesson"
+    out.mkdir()
+    (out / "index.html").write_text("x", encoding="utf-8")
+    (out / "lesson-data.js").write_text("x", encoding="utf-8")
+    ok, errs, _stats = validate_lesson(out, slides)
+    assert ok, errs
