@@ -6,7 +6,7 @@ import re
 import urllib.parse
 
 
-def parse_multipart(body: bytes, content_type: str):
+def parse_multipart(body: bytes, content_type: str) -> list[tuple[str, bytes]]:
     """Ritorna [(nome_file, dati)] validando boundary e file vuoti."""
     match = re.search(r'boundary=(?:"([^"]+)"|([^;\s]+))', content_type or "")
     if not match:

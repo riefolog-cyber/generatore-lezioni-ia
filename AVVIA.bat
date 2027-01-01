@@ -50,7 +50,8 @@ if not defined VENV_OK (
   )
   call "%VENV%\Scripts\activate.bat"
   python -m pip install --upgrade pip
-  python -m pip install -r config/requirements.txt -r config/requirements-extra.txt
+  rem requirements.lock fissa le versioni gia' testate (constraints)
+  python -m pip install -r config/requirements.txt -r config/requirements-extra.txt -c config/requirements.lock
 ) else (
   call "%VENV%\Scripts\activate.bat"
 )

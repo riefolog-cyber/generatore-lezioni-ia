@@ -242,7 +242,7 @@ class WhisperCppModel:
         except AttributeError:
             return bool(self._cancel and self._cancel())
 
-    def _run(self, cmd, out_base: Path) -> str:
+    def _run(self, cmd: list[str], out_base: Path) -> str:
         # stdout va in DEVNULL: l'output utile è il file JSON (-oj) e lasciare
         # la pipe aperta senza leggerla può far bloccare il figlio quando il
         # buffer si riempie, bloccando a sua volta questo thread per sempre.

@@ -1,6 +1,8 @@
 # Dipendenze di sviluppo (test unitari)
 #   pip install -r config/requirements-dev.txt
 pytest>=8.0.0,<10
+# Test in parallelo (pytest -n auto): usato in CI e disponibile in locale.
+pytest-xdist>=3.5,<4
 # Lint statico: nomi indefiniti, import inutilizzati, variabili scartate.
 # Non e' un vezzo estetico: ha gia' trovato quattro bug che crashavano a
 # runtime (preview con normalize_profilo, avvia.py che chiamava

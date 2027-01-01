@@ -288,6 +288,44 @@ def test_probe_candidates_salto_models_e_primo_attivo(monkeypatch):
     assert st["used_model"] == "reale/modello"
 
 
+def test_llm_json_fallback_automatico_e_modello_usato(monkeypatch, tmp_path):
+    """Se tutte le rotte della catena sono morte, la build prova da sola un
+    modello diretto di 9router e il pannello mostra quale ha risposto."""
+    monkeypatch.setattr(nl, "_LLM_HISTORY_FILE", tmp_path / "llm_probe_history.json")
+    monkeypatch.setitem(nl._LLM_METRICS, "fallback_refresh", 0)
+    nl._LLM_METRICS["history"] = []
+    nl._LLM_MORTE.clear()
+    monkeypatch.setattr(nl, "_llm_model_meta", lambda model: {})
+    monkeypatch.setattr(nl, "_backoff_sleep", lambda *a, **k: None)
+    monkeypatch.setattr(nl, "_trova_modello_alternativo",
+                        lambda escludi=(), limite=4, timeout=8: "diretto/modello")
+    chiamate = []
+
+    def finto(payload, timeout=None):
+        chiamate.append(payload["model"])
+        if payload["model"] == "primario":
+            raise RuntimeError("HTTP 404: model does not exist")
+        out = {"model": "reale/modello",
+               "choices": [{"message": {"content": '{"ok": true}'},
+                            "finish_reason": "stop"}]}
+        nl._llm_note_used(payload["model"], out)
+        return out
+
+    monkeypatch.setattr(nl, "_llm_richiesta", finto)
+    out, modello = nl._llm_json("prompt", ["primario"], max_tokens=1000)
+    assert out == {"ok": True}
+    assert modello == "diretto/modello"
+    assert chiamate == ["primario", "diretto/modello"]
+    st = nl.llm_probe_status()
+    assert st["last_requested"] == "diretto/modello"
+    assert st["last_used"] == "reale/modello"
+    assert st["used_model"] == "reale/modello"
+    assert st["metrics"]["fallback_refresh"] >= 1
+    assert any(ev.get("kind") == "fallback_refresh"
+               for ev in st["metrics"]["history"])
+    assert "diretto/modello" not in nl._LLM_MORTE
+
+
 def test_probe_reasoning_only_truncated_counts_as_alive(monkeypatch):
     """Un modello reasoning puo' consumare il budget in reasoning_content e
     restituire content vuoto con finish_reason=length: la chiamata e' riuscita

@@ -157,27 +157,68 @@ def test_piano_attivita_segue_il_bloom_e_taglia_lo_schema():
     analisi = {"obiettivo": "analisi"}
     campi = act.planned_fields(0, analisi, {})
     for atteso in ("quiz", "quiz_esame", "abbinamenti", "errori",
-                   "classificazione", "workbook", "sequenza"):
+                   "classificazione", "workbook", "sequenza", "scenari"):
         assert atteso in campi
-    for escluso in ("flashcards", "compila", "scenari", "vero_falso"):
+    for escluso in ("flashcards", "compila", "vero_falso"):
         assert escluso not in campi
     schema = act.schema_modulo(campi)
     assert '"errori":' in schema and '"flashcards":' not in schema
 
 
 def test_piano_attivita_ricco_e_variato():
-    """Ogni modulo riceve 3 attività extra e la rotazione copre più tipi."""
-    assert act.EXTRA_MAX == 3
-    assert act.extra_max({}) == 3
+    """Ogni modulo riceve 4 attività extra (+1 di riserva) e i tipi variano."""
+    assert act.EXTRA_MAX == 4
+    assert act.extra_max({}) == 4
     p0 = act.planned_extra_keys(0, {"obiettivo": "auto"}, {})
     p1 = act.planned_extra_keys(1, {"obiettivo": "auto"}, {})
-    assert len(p0) == 4 and len(p1) == 4
-    assert len(set(p0) | set(p1)) >= 6
+    assert len(p0) == 5 and len(p1) == 5
+    assert len(set(p0) | set(p1)) >= 8
     for bloom in ("conoscenza", "comprensione", "applicazione", "analisi"):
         assert set(act.ROT_PER_BLOOM[bloom]) == set(act.EXTRA_ROTATION)
     schema = act.schema_modulo(["quiz"])
     assert schema.count('"corretta": true') == 1
     assert schema.count('"corretta": false') == 3
+
+
+def test_piano_lezione_alterna_i_tipi_tra_i_moduli():
+    """Il piano dell'intera lezione non ripete lo stesso mix nei moduli vicini
+    e, già con due moduli, copre tutti gli 8 tipi extra."""
+    moduli = [_modulo_con(bloom=b) for b in ("analisi", "analisi", "analisi")]
+    piano = act.piano_moduli(moduli, {"obiettivo": "analisi"})
+    assert len(piano) == 3
+    base = {"quiz_narrazione", "quiz", "abbinamenti", "quiz_esame"}
+    extras = [set(c) - base for c in piano]
+    for e in extras:
+        assert len(e) == 5, e  # 4 attività extra + 1 di riserva
+    assert extras[0] != extras[1] and extras[1] != extras[2]
+    assert len(extras[0] | extras[1]) == 8
+    # ogni campo del piano esiste nello schema del modulo
+    for campi in piano:
+        assert all(c in act.SCHEMA_ORDER for c in campi)
+    # un modulo senza Bloom usa l'obiettivo del profilo, non va in errore
+    piano_auto = act.piano_moduli([_modulo_con()], {"obiettivo": "conoscenza"})
+    assert piano_auto and len(piano_auto[0]) >= 4
+
+
+def test_problemi_segnala_contenuti_ripetuti_tra_moduli():
+    """La stessa affermazione o lo stesso termine in due moduli è segnalato,
+    così la correzione mirata chiede contenuti nuovi."""
+    m1 = _modulo_con(vero_falso=[
+        {"affermazione": "Il sole scalda l'acqua", "vero": True, "spiegazione": "s\u00ec"},
+        {"affermazione": "La terra e piatta", "vero": False, "spiegazione": "no"}],
+        flashcards=[{"termine": "Evaporazione", "definizione": "passaggio"},
+                    {"termine": "Condensazione", "definizione": "passaggio"}])
+    m2 = _modulo_con(titolo="Secondo", vero_falso=[
+        {"affermazione": "Il sole scalda l'acqua", "vero": True, "spiegazione": "s\u00ec"},
+        {"affermazione": "Il mare e salato", "vero": True, "spiegazione": "s\u00ec"}],
+        flashcards=[{"termine": "evaporazione", "definizione": "passaggio"},
+                    {"termine": "Pioggia", "definizione": "caduta"}])
+    problemi = act.problemi_moduli_attivita([m1, m2], {"obiettivo": "auto"})
+    assert 1 in problemi, problemi
+    assert any("modulo 1" in m for m in problemi[1]["duplicati"].get("vero_falso", []))
+    assert any("modulo 1" in m for m in problemi[1]["duplicati"].get("flashcards", []))
+    assert "vero_falso" in problemi[1]["campi"]
+    assert "flashcards" in problemi[1]["campi"]
 
 
 def test_prompt_modulo_chiede_solo_le_attivita_previste(monkeypatch):
@@ -188,10 +229,10 @@ def test_prompt_modulo_chiede_solo_le_attivita_previste(monkeypatch):
         prompts.append(prompt)
         if '"Secondo"' in prompt:
             att = _att_completa(domanda="Qual e' la capitale della Francia?",
-                                esame="Descrivi il sistema solare.")
+                                esame="Descrivi il sistema solare.", variante="Secondo")
         else:
             att = _att_completa(domanda="Cos'e' l'acqua?",
-                                esame="Spiega il ciclo dell'acqua.")
+                                esame="Spiega il ciclo dell'acqua.", variante="Primo")
         return att, "modello"
 
     monkeypatch.setattr(nl, "_llm_json", finto_llm_json)
@@ -204,11 +245,15 @@ def test_prompt_modulo_chiede_solo_le_attivita_previste(monkeypatch):
     for p in prompts:
         assert "ATTIVITÀ RICHIESTE PER QUESTO MODULO" in p
         assert "TAGLIO DI QUESTO MODULO:" in p
-        assert '"flashcards": [' not in p
-    # moduli consecutivi: tipi diversi, non lo stesso elenco ripetuto
+    # moduli consecutivi: mix di tipi diversi, non lo stesso elenco ripetuto
     assert '"errori": [' in prompts[0] and '"sequenza": {' in prompts[0]
+    assert '"scenari": [' in prompts[0]
+    assert '"flashcards": [' not in prompts[0]
     assert '"compila": [' not in prompts[0]
-    assert '"scenari": [' in prompts[1] and '"compila": [' in prompts[1]
+    # il secondo modulo riceve i tipi rimasti (flashcards, compila, vero/falso)
+    assert '"flashcards": [' in prompts[1] and '"compila": [' in prompts[1]
+    assert '"vero_falso": [' in prompts[1]
+    assert '"sequenza": {' not in prompts[1]
     assert all(m.get("quiz") and m.get("quiz_esame") for m in struct["moduli"])
 
 
@@ -293,8 +338,14 @@ def test_esame_che_ripete_il_quiz_viene_segnalato(tmp_path):
     assert any("la domanda d'esame ripete il quiz del modulo" in e for e in errs)
 
 
-def _att_completa(domanda="Cos'e' l'acqua?", esame="Spiega il ciclo dell'acqua."):
-    """Risposta attività completa e valida (per i test della correzione mirata)."""
+def _att_completa(domanda="Cos'e' l'acqua?", esame="Spiega il ciclo dell'acqua.",
+                  variante=""):
+    """Risposta attività completa e valida (per i test della correzione mirata).
+
+    Con `variante` i contenuti cambiano da un modulo all'altro, come nella
+    realtà: così i controlli anti-duplicato tra moduli non scattano a torto.
+    """
+    v = (" " + variante) if variante else ""
     return {
         "quiz_narrazione": "Ora verifica le tue conoscenze.",
         "quiz": {"domanda": domanda, "opzioni": [
@@ -309,14 +360,14 @@ def _att_completa(domanda="Cos'e' l'acqua?", esame="Spiega il ciclo dell'acqua."
             {"termine": "Termine A", "definizione": "Definizione A"},
             {"termine": "Termine B", "definizione": "Definizione B"}],
         "vero_falso": [
-            {"affermazione": "Il sole e' caldo", "vero": True, "spiegazione": "si'"},
-            {"affermazione": "La terra e' piatta", "vero": False, "spiegazione": "no"}],
+            {"affermazione": "Il sole e' caldo" + v, "vero": True, "spiegazione": "si'"},
+            {"affermazione": "La terra e' piatta" + v, "vero": False, "spiegazione": "no"}],
         "sequenza": {"istruzione": "Ordina i passi",
                      "passi": ["primo", "secondo", "terzo"]},
         "compila": [
-            {"frase": "La ___ e' blu", "risposta": "acqua", "aiuto": ["fuoco"]},
-            {"frase": "Il ___ e' giallo", "risposta": "sole", "aiuto": ["mare"]}],
-        "scenari": [{"situazione": "Caso pratico", "opzioni": [
+            {"frase": "La ___ e' blu" + v, "risposta": "acqua", "aiuto": ["fuoco"]},
+            {"frase": "Il ___ e' giallo" + v, "risposta": "sole", "aiuto": ["mare"]}],
+        "scenari": [{"situazione": "Caso pratico" + v, "opzioni": [
             {"testo": "Azione giusta", "corretta": True},
             {"testo": "Azione sbagliata", "corretta": False}],
             "conclusione": "Fine."}],
@@ -329,12 +380,12 @@ def _att_completa(domanda="Cos'e' l'acqua?", esame="Spiega il ciclo dell'acqua."
                          {"testo": "tre", "categoria": "A"},
                          {"testo": "quattro", "categoria": "B"}]},
         "flashcards": [
-            {"termine": "Termine uno", "definizione": "Definizione uno"},
-            {"termine": "Termine due", "definizione": "Definizione due"}],
+            {"termine": "Termine " + (variante or "uno") + " A", "definizione": "Definizione uno"},
+            {"termine": "Termine " + (variante or "due") + " B", "definizione": "Definizione due"}],
         "workbook": [
-            {"domanda": "Definisci A?", "risposta": "unita base della vita",
+            {"domanda": "Definisci A?" + v, "risposta": "unita base della vita",
              "chiavi": ["unita", "vita"], "spiegazione": "perche'", "aiuto": "suggerimento"},
-            {"domanda": "Definisci B?", "risposta": "processo delle piante",
+            {"domanda": "Definisci B?" + v, "risposta": "processo delle piante",
              "chiavi": ["processo", "piante"], "spiegazione": "perche'", "aiuto": "suggerimento"}],
     }
 
@@ -496,11 +547,14 @@ def test_correzione_mirata_recupera_quiz_duplicato(monkeypatch, capsys):
         if '"Secondo"' in prompt:
             if correzione:
                 return _att_completa(domanda="Qual e' la capitale della Francia?",
-                                     esame="Spiega il ciclo dell'acqua."), "modello"
+                                     esame="Spiega il ciclo dell'acqua.",
+                                     variante="Secondo"), "modello"
             return _att_completa(domanda="Cos'e' l'acqua?",
-                                 esame="Spiega il ciclo dell'acqua."), "modello"
+                                 esame="Spiega il ciclo dell'acqua.",
+                                 variante="Secondo"), "modello"
         return _att_completa(domanda="Cos'e' l'acqua?",
-                             esame="Descrivi il sistema solare."), "modello"
+                             esame="Descrivi il sistema solare.",
+                             variante="Primo"), "modello"
 
     monkeypatch.setattr(nl, "_llm_json", finto)
     monkeypatch.setitem(nl.CONFIG, "llm_cache_attivita", False)

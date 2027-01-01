@@ -223,7 +223,7 @@ def _js():
     return main_js()
 
 
-def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
+def write_player(out_dir: Path, titolo: str, tema: str = 'dark') -> None:
     """Scrive index.html, main.css, main.js adattati alla lezione.
     Il tema (dark/light) è il predefinito; l'utente può cambiarlo al volo dal
     player e la tinta accent deriva dal titolo. lesson-data.js viene scritto
@@ -566,7 +566,7 @@ def activity_contract_errors(player_js=None):
     return errori
 
 
-def bust_cache(out_dir: Path):
+def bust_cache(out_dir: Path) -> None:
     """Versiona i riferimenti css/js/dati nell'index con l'hash del contenuto:
     il browser ricarica sempre la versione giusta, mai una cache stantia
     (niente più pagine bianche per index vecchio + js nuovo)."""

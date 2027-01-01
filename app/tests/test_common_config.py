@@ -44,13 +44,3 @@ def test_load_config_clamps_llm_diagnostics(monkeypatch, tmp_path):
     assert cfg["llm_deadline"] == 240
     assert cfg["llm_parallel"] == 1
     assert cfg["llm_modo"] == "due_fasi"
-
-
-
-
-def test_save_config_roundtrip(monkeypatch, tmp_path):
-    monkeypatch.setattr(common, "_CFG_CACHE", None)
-    p = common.save_config({"porta": 9000, "theme": "dark"}, base=tmp_path)
-    assert p.exists()
-    data = json.loads(p.read_text(encoding="utf-8"))
-    assert data["porta"] == 9000

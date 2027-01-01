@@ -57,15 +57,19 @@ def test_scheda_lezione_menu_azioni_etichette():
     assert "action === 'share'" in js
 
 
-def test_preset_e_avviso_tempo():
+def test_scelta_durata_e_avviso_tempo():
     html = _html()
-    assert 'id="presetOra"' in html and "Lezione di un'ora" in html
+    # la durata è una scelta visibile sotto le linguette, non un pulsante fisso
+    assert 'id="presetOra"' not in html and "Lezione di un'ora" not in html
+    assert 'id="profDurata"' in html
+    assert html.index('id="profDurata"') < html.index('Opzioni avanzate')
+    for valore in ('value="breve"', 'value="standard"', 'value="approfondita"'):
+        assert valore in html
     assert 'id="tempoStimato"' in html
     js = _js()
     assert "function aggiornaTempo()" in js
     assert "d === 'approfondita' && lv === 'avanzato'" in js
-    assert "_presetOra.onclick" in js
-    assert "profDurata').value = 'standard'" in js
+    assert "_presetOra" not in js
 
 
 def test_progresso_a_job_fermo_usa_esito_vero():
@@ -125,6 +129,6 @@ def test_documentazione_allineata_al_nuovo_layout():
     doc = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
     assert "AVVIA.bat" in doc and "app/" in doc
     assert "Strumenti tecnici e assistenza" in doc
-    assert "Lezione di un'ora" in doc
+    assert "si sceglie la **Durata**" in doc
     assert "llm_timeout" in doc and "180–300" in doc
     assert "GUIDA_RETE_CLASSE" not in doc

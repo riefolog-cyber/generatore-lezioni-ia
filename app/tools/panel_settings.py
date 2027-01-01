@@ -13,8 +13,18 @@ import tempfile
 import threading
 from pathlib import Path
 
+try:  # importato come tools.panel_settings
+    from .common import config_path
+except ImportError:  # tools/ e' in sys.path
+    from common import config_path  # type: ignore[no-redef]
+
 BASE = Path(__file__).resolve().parent.parent
 CONFIG_FILE = BASE / "config.json"
+
+
+def _default_path():
+    """Stesso file letto dalla pipeline: config.json in radice o in config/."""
+    return config_path(BASE)
 
 _UPDATE_LOCK = threading.Lock()
 
@@ -83,7 +93,7 @@ def _validate(name, value):
 
 def public_config(path=None):
     """Valori non sensibili pronti per la UI."""
-    path = Path(path or CONFIG_FILE)
+    path = Path(path) if path else _default_path()
     data = {}
     if path.exists():
         try:
@@ -113,7 +123,7 @@ def update_public(values, path=None):
     if not isinstance(values, dict):
         raise ValueError("Configurazione non valida.")
     clean = {k: _validate(k, v) for k, v in values.items() if k in PUBLIC_FIELDS}
-    path = Path(path or CONFIG_FILE)
+    path = Path(path) if path else _default_path()
     with _UPDATE_LOCK:
         current = {}
         if path.exists():

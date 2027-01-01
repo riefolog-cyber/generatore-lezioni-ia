@@ -21,7 +21,7 @@ import html as _html
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 
 # --------------------------------------------------------------- opzioni
@@ -60,12 +60,12 @@ def norm_opts(raw, maxn=4):
     return out
 
 
-def extra_max(profilo) -> int:
-    """Quante attività extra per modulo."""
-    return 3
+def extra_max(profilo: Any) -> int:
+    """Quante attività extra mostrare per modulo."""
+    return EXTRA_MAX
 
 
-def max_opzioni(profilo) -> int:
+def max_opzioni(profilo: Any) -> int:
     """Numero massimo di opzioni per domanda."""
     return 4
 
@@ -151,6 +151,11 @@ def _norm_compila(value):
 
 
 def _norm_scenario(value):
+    # idempotente: accetta anche la forma già normalizzata (un oggetto), cosi'
+    # normalizzare due volte (es. _check_struct e poi il validatore) non perde
+    # l'attività.
+    if isinstance(value, dict) and value.get("situazione"):
+        value = [value]
     if not (isinstance(value, list) and value and isinstance(value[0], dict)):
         return None
     s0 = value[0]
@@ -176,7 +181,9 @@ def _norm_errori(value):
         if chiave in visti:
             continue
         visti.add(chiave)
-        wrong = str(e0.get("errore") or "").strip()
+        # "sbagliato" e' la chiave della forma gia' normalizzata: cosi'
+        # normalizzare due volte non perde la parola sbagliata.
+        wrong = str(e0.get("errore") or e0.get("sbagliato") or "").strip()
         if wrong:
             bw = set(w.lower().strip(".,;:!?»«()")
                      for w in wrong.split() if len(w) > 2)
@@ -727,7 +734,8 @@ SCHEMA_FRAGMENTS = {
     "abbinamenti": '''"abbinamenti": [
       {"termine": "concetto 1", "definizione": "definizione corretta"},
       {"termine": "concetto 2", "definizione": "definizione corretta"},
-      {"termine": "concetto 3", "definizione": "definizione corretta"}
+      {"termine": "concetto 3", "definizione": "definizione corretta"},
+      {"termine": "concetto 4", "definizione": "definizione corretta"}
     ],''',
     "vero_falso": '''"vero_falso": [
       {"affermazione": "frase vera da giudicare Vero o Falso", "vero": true,
@@ -816,7 +824,7 @@ SCHEMA_ORDER = ("quiz_narrazione", "quiz", "abbinamenti", "vero_falso",
                 "classificazione", "flashcards", "workbook", "quiz_esame")
 
 
-def schema_modulo(campi=None) -> str:
+def schema_modulo(campi: Optional[list[str]] = None) -> str:
     """Schema JSON del modulo, completo o limitato ai campi richiesti."""
     campi = list(SCHEMA_ORDER if campi is None else campi)
     ordine = [c for c in SCHEMA_ORDER if c in campi]
@@ -974,15 +982,17 @@ FOCUS_ROTATION = (
     "errori frequenti e distinzioni sottili",
     "confronti e relazioni tra concetti",
 )
-EXTRA_MAX = 3
+# Attività extra mostrate per modulo (oltre a quiz, abbinamenti, quiz d'esame e
+# narrazione): 4 tipi diversi per modulo, più 1 di riserva chiesto al modello.
+EXTRA_MAX = 4
 
 
-def focus_modulo(i) -> str:
+def focus_modulo(i: int) -> str:
     """Taglio suggerito per il modulo i: varia esempi e formulazioni."""
     return FOCUS_ROTATION[int(i) % len(FOCUS_ROTATION)]
 
 
-def modulo_ha(modulo, tipo) -> bool:
+def modulo_ha(modulo: dict, tipo: str) -> bool:
     """True se il modulo contiene un'attività UTILIZZABILE per quel tipo.
 
     Usa le stesse soglie del normalizzatore e del costruttore: se fosse più
@@ -997,7 +1007,8 @@ def modulo_ha(modulo, tipo) -> bool:
     return bool(v)
 
 
-def extra_keys(i, modulo=None, profilo=None, usati=()) -> list:
+def extra_keys(i: int, modulo: Optional[dict] = None, profilo: Optional[dict] = None,
+               usati: Iterable[str] = ()) -> list:
     """Le attività extra per il modulo i: rotazione per obiettivo/Bloom,
     senza sprecare turni su attività assenti e senza ripetere sempre le stesse."""
     obiettivo = _bloom_norm((modulo or {}).get("bloom")) \
@@ -1021,12 +1032,13 @@ def extra_keys(i, modulo=None, profilo=None, usati=()) -> list:
     return (nuove + vecchie)[:maxn]
 
 
-def _bloom_norm(value) -> str:
+def _bloom_norm(value: Any) -> str:
     s = str(value or "").strip().lower()
     return s if s in ROT_PER_BLOOM else ""
 
 
-def planned_extra_keys(i, profilo=None, modulo=None) -> list:
+def planned_extra_keys(i: int, profilo: Optional[dict] = None,
+                       modulo: Optional[dict] = None) -> list:
     """Tipi extra da CHIEDERE all'LLM per il modulo i.
 
     Non dipende da cosa ha già prodotto il modello (siamo in fase di prompt):
@@ -1048,7 +1060,7 @@ def planned_extra_keys(i, profilo=None, modulo=None) -> list:
     return list(dict.fromkeys(ordine))
 
 
-def domanda_norm(value) -> str:
+def domanda_norm(value: Any) -> str:
     """Forma canonica di una domanda per confronti anti-duplicato."""
     testo = str(value or "").strip().lower()
     testo = re.sub(r"^(?:\[[^\]]*\]\s*)+", "", testo)
@@ -1080,7 +1092,7 @@ def _parole_domanda(testo_norm: str) -> set:
             if len(w) > 1 and w not in _STOP_DOMANDA}
 
 
-def domande_simili(domanda_a, domanda_b) -> bool:
+def domande_simili(domanda_a: Any, domanda_b: Any) -> bool:
     """True se due domande coincidono o sono troppo simili.
 
     Confronta la forma canonica, le parole chiave (ignorando articoli e
@@ -1116,31 +1128,56 @@ def domande_simili(domanda_a, domanda_b) -> bool:
     return difflib.SequenceMatcher(None, na, nb).ratio() >= 0.92
 
 
-def domanda_ripetuta(domanda_esame, domanda_quiz) -> bool:
+def domanda_ripetuta(domanda_esame: Any, domanda_quiz: Any) -> bool:
     """True se la domanda d'esame coincide o e' troppo simile al quiz."""
     return domande_simili(domanda_esame, domanda_quiz)
 
 
-def esame_ripete_quiz(modulo) -> bool:
-    """True se il modulo ha un quiz_esame uguale al proprio quiz."""
-    if not isinstance(modulo, dict):
-        return False
-    q = modulo.get("quiz")
-    e = modulo.get("quiz_esame")
-    if not isinstance(q, dict) or not isinstance(e, dict):
-        return False
-    return domanda_ripetuta(e.get("domanda"), q.get("domanda"))
+def piano_moduli(moduli: Any, profilo: Optional[dict] = None) -> list[list[str]]:
+    """Piano attività dell'INTERA lezione: campi da chiedere per ogni modulo.
+
+    Per ogni modulo sceglie le attività extra (EXTRA_MAX + 1 di riserva)
+    partendo da quelle usate MENO nei moduli precedenti, così i tipi variano
+    il più possibile lungo la lezione invece di ripetersi. A parità di uso
+    vince l'ordine Bloom del modulo (il tipo più adatto al suo livello).
+    """
+    mods = [m if isinstance(m, dict) else {} for m in (moduli or [])]
+    base = {"quiz_narrazione", "quiz", "abbinamenti", "quiz_esame"}
+    maxn = extra_max(profilo)
+    uso = {k: 0 for k in EXTRA_ROTATION}
+    piano: list[list[str]] = []
+    for m in mods:
+        obiettivo = (_bloom_norm(m.get("bloom"))
+                     or _bloom_norm((profilo or {}).get("obiettivo")) or "auto")
+        rot = ROT_PER_BLOOM.get(obiettivo) or EXTRA_ROTATION
+        quanti = min(len(rot), maxn + 1)
+        ordine = sorted(range(len(rot)), key=lambda k: (uso.get(rot[k], 0), k))
+        scelti = [rot[k] for k in ordine[:quanti]]
+        for k in scelti:
+            uso[k] = uso.get(k, 0) + 1
+        campi_extra = {EXTRA_SPECS[k].schema_field for k in scelti if k in EXTRA_SPECS}
+        piano.append([c for c in SCHEMA_ORDER if c in base or c in campi_extra])
+    return piano
 
 
-def planned_fields(i, profilo=None, modulo=None) -> list:
-    """Campi dello schema modulo da chiedere all'LLM in fase 2."""
+def planned_fields(i: int, profilo: Optional[dict] = None,
+                   modulo: Optional[dict] = None,
+                   piano: Optional[list[list[str]]] = None) -> list:
+    """Campi dello schema modulo da chiedere all'LLM in fase 2.
+
+    Con `piano` (da piano_moduli) usa il piano dell'intera lezione; senza,
+    calcola il piano del solo modulo (compatibilità).
+    """
+    if piano is not None and 0 <= int(i) < len(piano):
+        return list(piano[int(i)])
     extra = planned_extra_keys(i, profilo, modulo)
     campi_extra = {EXTRA_SPECS[k].schema_field for k in extra if k in EXTRA_SPECS}
     base = {"quiz_narrazione", "quiz", "abbinamenti", "quiz_esame"}
     return [c for c in SCHEMA_ORDER if c in base or c in campi_extra]
 
 
-def richieste_label(i, profilo=None, modulo=None) -> str:
+def richieste_label(i: int, profilo: Optional[dict] = None,
+                    modulo: Optional[dict] = None) -> str:
     """Elenco leggibile delle attività richieste (per il prompt)."""
     campi = planned_fields(i, profilo, modulo)
     etichette = {
@@ -1155,7 +1192,7 @@ def richieste_label(i, profilo=None, modulo=None) -> str:
     return ", ".join(etichette.get(c, c) for c in campi)
 
 
-def regole_attivita(campi, scarso=False) -> str:
+def regole_attivita(campi: Any, scarso: bool = False) -> str:
     """Regole di qualità SOLO per le attività richieste a questo modulo.
 
     Prima il prompt riceveva le regole di tutte e 8 le attività anche quando
@@ -1171,7 +1208,8 @@ def regole_attivita(campi, scarso=False) -> str:
         regole.append("- quiz_esame: domanda di SINTESI su più concetti del modulo, "
                       "con 4 opzioni, una sola corretta, mai identica al quiz del modulo.")
     if "abbinamenti" in campi:
-        regole.append("- Abbinamenti: 3 coppie termine/definizione brevi e distinte.")
+        n_ab = 3 if scarso else 4
+        regole.append(f"- Abbinamenti: {n_ab} coppie termine/definizione brevi e distinte.")
     if "vero_falso" in campi:
         n = 3 if scarso else 4
         regole.append(f"- Vero/falso: {n} affermazioni, mescola vere e false, "
@@ -1210,7 +1248,26 @@ def regole_attivita(campi, scarso=False) -> str:
     return "\n".join(regole)
 
 
-def problemi_moduli_attivita(moduli, profilo=None) -> dict:
+def _testi_campo(modulo: dict, campo: str) -> list[str]:
+    """Testi da confrontare tra i moduli per un tipo di attività extra."""
+    v = modulo.get(campo)
+    if campo == "vero_falso" and isinstance(v, list):
+        testi = [x.get("affermazione") for x in v if isinstance(x, dict)]
+    elif campo == "flashcards" and isinstance(v, list):
+        testi = [x.get("termine") for x in v if isinstance(x, dict)]
+    elif campo == "compila" and isinstance(v, list):
+        testi = [x.get("frase") for x in v if isinstance(x, dict)]
+    elif campo == "scenari" and isinstance(v, dict):
+        testi = [v.get("situazione")]
+    elif campo == "workbook" and isinstance(v, list):
+        testi = [x.get("domanda") for x in v if isinstance(x, dict)]
+    else:
+        testi = []
+    return [str(t).strip() for t in testi if t and str(t).strip()]
+
+
+def problemi_moduli_attivita(moduli: Any, profilo: Optional[dict] = None,
+                             piano: Optional[list[list[str]]] = None) -> dict:
     """Trova attività mancanti o domande duplicate/simili nei moduli.
 
     Guarda il piano attività del modulo (`planned_fields`): un campo previsto
@@ -1235,7 +1292,7 @@ def problemi_moduli_attivita(moduli, profilo=None) -> dict:
 
     for i, m in enumerate(norm):
         mancanti = []
-        for campo in planned_fields(i, profilo, m):
+        for campo in planned_fields(i, profilo, m, piano=piano):
             if campo == "quiz_narrazione":
                 continue  # narrazione, non attività di verifica
             spec = SPEC_PER_CAMPO.get(campo)
@@ -1278,6 +1335,20 @@ def problemi_moduli_attivita(moduli, profilo=None) -> dict:
                 break
         esami_testi.append((i, testo_e))
 
+    # Attività extra: un'affermazione, una frase, un termine o una situazione
+    # ripetuta (o troppo simile) in due moduli è contenuto ripetuto.
+    for campo in ("vero_falso", "flashcards", "scenari", "compila", "workbook"):
+        visti_campo: list[tuple[int, str]] = []
+        for i, m in enumerate(norm):
+            testi = _testi_campo(m, campo)
+            for testo in testi:
+                for j, prev in visti_campo:
+                    if domande_simili(testo, prev):
+                        _issue(i)["duplicati"].setdefault(campo, []).append(
+                            f"contenuto simile a quello del modulo {j + 1}: {prev[:160]}")
+                        break
+            visti_campo.extend((i, t) for t in testi)
+
     for issue in problemi.values():
         campi = list(issue["mancanti"])
         for campo in issue["duplicati"]:
@@ -1290,7 +1361,7 @@ def problemi_moduli_attivita(moduli, profilo=None) -> dict:
 
 
 # --------------------------------------------------------------- validazione slide
-def validate_slides_activities(slides) -> tuple:
+def validate_slides_activities(slides: Any) -> tuple:
     """Valida tutti i blocchi attività delle slide e restituisce (errori, stats).
 
     stats contiene tutte le chiavi storiche (quiz, vf, seq, compila, scenario,

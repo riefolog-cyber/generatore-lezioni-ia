@@ -88,7 +88,7 @@ def _check_no_bozza(bozza):
 
 MIN_MODULI = int(CONFIG.get("num_moduli_min", 4))
 MAX_MODULI = int(CONFIG.get("num_moduli_max", 7))
-CACHE_VERSION = "v7"  # bump: attività più ricche, più tipi per modulo e rotazione ampliata
+CACHE_VERSION = "v8"  # bump: 4 attività extra per modulo e piano vario su tutta la lezione
 
 
 def _is_retryable(msg):
@@ -449,25 +449,6 @@ def probe_llm_candidates(force=True):
                       "results": results})
     return {"active": active, "used": active_used, "configured": LLM_MODEL or "comboact",
             "ttl": _LLM_VERIFY_TTL, "results": results}
-
-
-def pick_model():
-    models = resolve_llm_models([LLM_MODEL or "comboact", "comboact"])
-    if models:
-        return models[0]
-    if LLM_MODEL:
-        return LLM_MODEL
-    try:
-        ids = available_llm_models()
-        for pref in ("comboact", "gpt-4o-mini", "gpt-4o", "claude", "gemini/gemini-3"):
-            for i in ids:
-                if pref in i:
-                    return i
-        if ids:
-            return ids[0]
-    except Exception:
-        pass
-    return "comboact"
 
 
 _VISION_MODELS = None  # cache dei modelli con visione noti a 9router (una per processo)
@@ -1420,7 +1401,8 @@ MODULO:
   altre attività non si applicano a questo modulo.
 - Compila TUTTI i campi dello schema ridotto con il numero massimo di elementi
   previsto dalle regole, non il minimo. Varia formulazioni, esempi e prospettiva:
-  nessuna domanda, frase o coppia deve ripetersi.
+  nessuna domanda, affermazione, frase, termine o coppia deve ripetersi negli
+  altri moduli, e nessuna attività deve avere lo stesso taglio delle altre.
 - TAGLIO DI QUESTO MODULO: {focus_modulo}. Usalo per dare un angolo diverso alle
   domande e agli esempi, senza inventare contenuti estranei al modulo.
 - Ogni attività deve riferirsi SOLO al contenuto del modulo qui sopra.
@@ -1454,8 +1436,9 @@ MODULO:
 {problemi}
 - Per i campi MANCANTI: compilali con il numero massimo di elementi previsto
   dalle regole, usando solo il contenuto del modulo qui sopra.
-- Per le domande DUPLICATE o TROPPO SIMILI: scrivi domande nuove, diverse da
-  quelle indicate nei problemi e da quelle degli altri moduli.
+- Per le attività DUPLICATE o TROPPO SIMILI (domande, affermazioni vero/falso,
+  frasi da completare, termini delle flashcards, situazioni): scrivi contenuti
+  nuovi, diversi da quelli indicati nei problemi e da quelli degli altri moduli.
 - TAGLIO DI QUESTO MODULO: {focus_modulo}.
 - Rispondi SOLO con il JSON dello schema, nessun testo fuori dal JSON.
 
@@ -1676,12 +1659,14 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
     reuse = CONFIG.get("llm_cache_attivita", True)
     n_cache = 0
     chiavi_modulo = {}
+    piano = activities.piano_moduli(moduli, profilo)
 
     errori = []
 
     def una(posizione, modulo):
         nonlocal n_cache
-        key = _llm_cache_key_attivita(modulo, profilo, models, posizione) if reuse else None
+        key = (_llm_cache_key_attivita(modulo, profilo, models, posizione, piano=piano)
+               if reuse else None)
         chiavi_modulo[posizione] = key
         if key:
             hit = _llm_cache_get_raw(key)
@@ -1703,7 +1688,7 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
             f"- Livello Bloom di QUESTO modulo: {bloom}. Scegli le attività "
             f"adatte a {BLOOM_LABEL.get(bloom, bloom)}: "
             f"{_ATTIVITA_PER_BLOOM.get(bloom, '')}\n" if bloom else "")
-        piano_campi = activities.planned_fields(posizione, profilo, modulo)
+        piano_campi = activities.planned_fields(posizione, profilo, modulo, piano=piano)
         regole_modulo = activities.regole_attivita(piano_campi, scarso=len(testo) < 3500)
         prompt = PROMPT_ATTIVITA.format(
             indice=posizione + 1, totale=len(moduli),
@@ -1742,7 +1727,7 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
     # Seconda passata mirata: UNA richiesta correttiva per ogni modulo con
     # attività mancanti o domande duplicate/troppo simili. Poi si chiude con
     # l'avviso: niente cicli di ritentativi che allungano la build.
-    problemi = activities.problemi_moduli_attivita(moduli, profilo)
+    problemi = activities.problemi_moduli_attivita(moduli, profilo, piano=piano)
     for posizione in sorted(problemi):
         issue = problemi[posizione]
         modulo = moduli[posizione]
@@ -1810,7 +1795,7 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
                          if modulo.get(k) not in (None, [], "")}
             _llm_cache_put_raw(chiavi_modulo[posizione], {"att": att_cache})
 
-    problemi_dopo = activities.problemi_moduli_attivita(moduli, profilo)
+    problemi_dopo = activities.problemi_moduli_attivita(moduli, profilo, piano=piano)
     avvisi = []
     for posizione in sorted(problemi_dopo):
         issue = problemi_dopo[posizione]
@@ -1994,7 +1979,7 @@ def _llm_cache_key(ext, profilo=None):
     return hashlib.sha1(payload.encode("utf-8")).hexdigest()
 
 
-def _llm_cache_key_attivita(modulo, profilo, modelli, posizione=None):
+def _llm_cache_key_attivita(modulo, profilo, modelli, posizione=None, piano=None):
     """Chiave della cache delle attività di UN singolo modulo.
 
     Senza questo, la cache delle attività esisteva solo a fine processo: se un
@@ -2004,7 +1989,8 @@ def _llm_cache_key_attivita(modulo, profilo, modelli, posizione=None):
     """
     campi = ""
     if posizione is not None:
-        campi = ",".join(activities.planned_fields(posizione, profilo, modulo))
+        campi = ",".join(activities.planned_fields(posizione, profilo, modulo,
+                                                   piano=piano))
     payload = "\x1f".join([
         json.dumps({k: (modulo or {}).get(k) for k in
                     ("titolo", "testo", "punti", "keywords")},
@@ -2193,16 +2179,11 @@ def bloom_rubric_text(profilo, stats):
             f"Profilo: {profilo.get('durata', '?')}/{profilo.get('livello', '?')}/{ob}.")
 
 # Rotazione, priorità e soglie vivono nel registro unico activity_types.py;
-# qui restano gli alias storici usati dai test e dal resto della pipeline.
-EXTRA_ROTATION_CLASS = activities.EXTRA_ROTATION
+# qui restano gli alias usati dalla pipeline.
 EXTRA_PRIORITY = activities.EXTRA_PRIORITY
 ROT_PER_BLOOM = activities.ROT_PER_BLOOM
 EXTRA_MAX = activities.EXTRA_MAX
 CAMPO_DI = activities.CAMPO_DI
-
-
-def _extra_max(profilo):
-    return activities.extra_max(profilo)
 
 
 def _max_opzioni(profilo):
@@ -2211,10 +2192,6 @@ def _max_opzioni(profilo):
 
 def _taglia_opzioni(opts, maxn):
     return activities.taglia_opzioni(opts, maxn)
-
-
-def _modulo_ha(modulo, tipo):
-    return activities.modulo_ha(modulo, tipo)
 
 
 def _extra_keys(i, modulo=None, profilo=None, usati=()):
@@ -3552,12 +3529,6 @@ def add_slide(lesson_dir, title, narration):
     return pos
 
 
-# Alias storici: le funzioni non accettano solo .docx ma anche URL, PDF,
-# .txt, .md, .html e audio. Il nome "docx" induceva a credere il
-# contrario; gli alias restano per non rompere script esistenti.
-build_from_docx = build_from_source
-preview_from_docx = preview_from_source
-
 def _parse_cli(argv):
     """Parsing puro degli argomenti CLI: nessun effetto collaterale.
 
@@ -3588,7 +3559,7 @@ def _parse_cli(argv):
 
 def main():
     try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
     args, _topic, _opt, _flags = _parse_cli(sys.argv[1:])

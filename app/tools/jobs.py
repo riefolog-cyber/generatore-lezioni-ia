@@ -206,9 +206,9 @@ class JobManager:
         """Passa il job a 'in corso' con il lock già tenuto.
 
         Prima il finally del job precedente rilasciava il lock, registrava la
-        cronologia e solo dopo chiamava run_next(): in quella finestra una
+        cronologia e solo dopo avviava il job successivo: in quella finestra una
         nuova start() vedeva running=False e partiva subito, scavalcando la
-        coda; poi run_next() ripescava il primo in coda mentre il nuovo era
+        coda; poi veniva ripescato il primo in coda mentre il nuovo era
         già in esecuzione. Ora la scelta del prossimo job e il passaggio di
         consegna avvengono nello stesso blocco critico: la coda resta FIFO.
         """
@@ -281,13 +281,6 @@ class JobManager:
                     self._spawn(nxt)
 
         threading.Thread(target=work, daemon=True).start()
-
-    def run_next(self):
-        with self.lock:
-            if self.state["running"] or not self.queue:
-                return
-            job = self._arm_locked(*self.queue.popleft())
-        self._spawn(job)
 
     def cancel_queue(self):
         with self.lock:

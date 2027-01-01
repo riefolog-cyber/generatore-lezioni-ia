@@ -41,7 +41,6 @@ def test_panel_llm_flow(monkeypatch, tmp_path):
     monkeypatch.setattr(nl, "LLM_URL", router_url)
     monkeypatch.setattr(nl, "LLM_MODEL", "comboact")
     monkeypatch.setattr(nl, "_LLM_HISTORY_FILE", tmp_path / "llm_probe_history.json")
-    monkeypatch.setattr(common, "save_config", lambda cfg: None, raising=False)
     monkeypatch.setattr(common, "load_config", lambda: {**panel.CONFIG})
     sys.modules['common'] = common
     with nl._LLM_VERIFIED_LOCK:

@@ -135,7 +135,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     `http://example.com` che risponde 302 verso 127.0.0.1 eluderebbe il
     controllo fatto all'URL iniziale."""
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
+    def redirect_request(self, req, fp, code, msg, headers, _newurl):
         raise ValueError("Redirect non consentito nel download")
 
 
@@ -647,7 +647,7 @@ class _HtmlExtractor(HTMLParser):
         self._head_buf = ""
         self._skip = 0
 
-    def handle_starttag(self, tag, attrs):
+    def handle_starttag(self, tag, _attrs):
         if tag in ("script", "style", "noscript"):
             self._skip += 1
         elif tag == "title":

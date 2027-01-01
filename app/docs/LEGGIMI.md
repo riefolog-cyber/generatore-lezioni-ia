@@ -11,7 +11,8 @@ Lo script:
 
 1. crea o ripara l'ambiente `.venv` nella cartella principale (preferisce
    Python 3.15, altrimenti usa il `python` del PATH);
-2. installa le dipendenze da `app/config/requirements.txt`;
+2. installa le dipendenze da `app/config/requirements.txt` alle versioni
+   bloccate in `app/config/requirements.lock`;
 3. avvia il pannello del docente e apre il browser;
 4. attiva di default la **rete di classe** (`LEZIONI_LAN=1`), così PC e
    tablet sulla stessa Wi-Fi possono aprire le lezioni.
@@ -26,7 +27,7 @@ AVVIA.bat            unico file visibile in radice: avvia tutto
 app/
   src/               pannello (panel.py), generazione (new_lesson.py), server (start_lesson.py)
   tools/             player, export, import, sicurezza, UI del pannello (panel_ui/)
-  config/            requirements, config.example.json, ruff.toml, mypy.ini
+  config/            requirements, requirements.lock (versioni bloccate), config.example.json, ruff.toml, mypy.ini
   docs/              questo file
   tests/             suite pytest
   lezioni/           lezioni generate (*_lesson/) e file unici (*_singola.html)
@@ -43,10 +44,10 @@ La pagina mostra tre passi, nell'ordine:
    YouTube, anche più link per riga: diventano una sola lezione), *Da testo*
    (testo incollato, almeno 50 caratteri), *Da argomento* (descrizione breve
    espansa dal modello).
-   Il pulsante **Lezione di un'ora** imposta durata standard, livello
-   intermedio e obiettivo automatico; accanto compare il tempo stimato e un
-   avviso per le combinazioni *Approfondita + Avanzato*. Durata, livello,
-   obiettivo, rigenerazione, file unico e trascrizione Whisper stanno in
+   Subito sotto le linguette si sceglie la **Durata** (Breve, Standard o
+   Approfondita); accanto compare il tempo stimato in classe e un avviso per
+   le combinazioni *Approfondita + Avanzato*. Livello, obiettivo,
+   rigenerazione, file unico e trascrizione Whisper stanno in
    **Opzioni avanzate** (chiuse di default).
 2. **Lezioni generate** — schede con **Apri**, **Mostra in classe** e menu
    **Azioni** (modifica slide, HTML singolo, ZIP, duplica, rinomina, archivia,
@@ -75,6 +76,28 @@ pulizia file temporanei e cestino.
 - I file del progetto (config, sorgenti, log) non vengono mai serviti.
 - La condivisione in classe è consentita solo dal PC del docente.
 
+### Cosa vedono gli studenti in classe (LAN)
+
+Con `LEZIONI_LAN=1` (predefinito in `AVVIA.bat`) l'indice e le lezioni sono
+raggiungibili da tablet e telefoni sulla stessa Wi-Fi; tutto il resto no.
+
+- Gli studenti vedono l'indice (`/`) con l'elenco delle lezioni e possono
+  aprire qualsiasi lezione dell'elenco, non solo quella scelta per la classe.
+  La lezione scelta è evidenziata con «In classe».
+- In una lezione il server serve solo i file del player (`index.html`,
+  `main.css`, `main.js`, `lesson-data.js`, `manifest.json`, `sw.js`) e gli
+  asset ammessi in `assets/` (audio, sottotitoli, immagini).
+- `report.html` (le valutazioni del docente), il file `*_singola.html`, i
+  materiali, `config.json`, sorgenti, log, stato e `.git` rispondono 404,
+  anche dalla LAN.
+- Le API `/api/*` (pannello, modifiche, upload, diagnostica) rispondono solo
+  dal PC del docente (loopback). Un PIN docente, se attivo, protegge comunque
+  ogni operazione che modifica dati.
+- Per usare il PC solo in locale: `LEZIONI_LAN=0` prima di avviare.
+- Se `lan_ip_fisso` è vuoto, l'IP mostrato è quello del PC sulla rete: chi è
+  sulla stessa Wi-Fi lo può aprire. Durante la spiegazione conviene mostrare
+  solo la lezione scelta.
+
 ## Generazione e LLM
 
 La generazione richiede un LLM raggiungibile (predefinito 9Router locale su
@@ -95,8 +118,11 @@ URL, modello, chiave o parametri. La configurazione locale non va su git.
 
 Le attività di verifica sono pianificate per modulo in base al livello Bloom:
 il prompt chiede solo i tipi previsti, con uno schema ridotto e un taglio
-specifico per ogni modulo; ogni modulo riceve fino a 3 attività extra in
-rotazione tra i tipi previsti, con più elementi per esercizio. Il registro
+specifico per ogni modulo; ogni modulo riceve 4 attività extra, scelte lungo
+la lezione tra i tipi previsti in modo che non si ripetano tra moduli vicini,
+più una di riserva, con più elementi per esercizio. La correzione
+mirata segnala anche affermazioni, frasi, termini, situazioni e domande
+ripetute tra moduli. Il registro
 unico `app/tools/activity_types.py` definisce schema, normalizzazione, soglie,
 costruzione della slide e validazione di ogni tipo.
 

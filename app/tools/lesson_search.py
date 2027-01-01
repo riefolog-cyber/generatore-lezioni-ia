@@ -7,12 +7,16 @@ Il confronto è case-insensitive e ignora gli accenti ("citta" trova "città").
 """
 from __future__ import annotations
 
-import json
 import logging
 import re
 import threading
 import unicodedata
 from pathlib import Path
+
+try:  # importato come tools.lesson_search
+    from .common import estrai_lesson_data
+except ImportError:  # tools/ e' in sys.path
+    from common import estrai_lesson_data  # type: ignore[no-redef]
 
 _log = logging.getLogger(__name__)
 
@@ -63,10 +67,9 @@ def _costruisci_indice(percorso):
             return vecchio
     try:
         raw = percorso.read_text(encoding="utf-8")
-        m = re.search(r"window\.LESSON_DATA\s*=\s*(\{.*\})\s*;?\s*$", raw, re.S)
-        if not m:
+        data = estrai_lesson_data(raw)
+        if data is None:
             return None
-        data = json.loads(m.group(1))
     except (OSError, ValueError, TypeError):
         return None
     if not isinstance(data, dict) or not isinstance(data.get("slides"), list):

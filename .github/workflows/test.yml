@@ -3,9 +3,11 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  test:
+  # Controlli rapidi: lint, tipi, ambiente. Girano in un job a parte cosi'
+  # il feedback su un commit arriva in pochi minuti, senza aspettare pytest.
+  lint:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: app
@@ -16,8 +18,13 @@ jobs:
           # allineato alla versione di sviluppo (3.15): suite verde anche su
           # 3.13; su 3.11 la suite passava ma il progetto girava su 3.12
           python-version: "3.15"
-      - run: pip install -r config/requirements.txt -r config/requirements-extra.txt -r config/requirements-dev.txt
-      - run: python -m pytest tests/ -q
+          cache: pip
+          cache-dependency-path: |
+            app/config/requirements.txt
+            app/config/requirements-extra.txt
+            app/config/requirements-dev.txt
+            app/config/requirements.lock
+      - run: pip install -r config/requirements.txt -r config/requirements-extra.txt -r config/requirements-dev.txt -c config/requirements.lock
       - name: Layout radice (solo AVVIA.bat visibile)
         shell: pwsh
         working-directory: .
@@ -30,10 +37,6 @@ jobs:
           }
           if ($stray) { throw "File non organizzati nella radice: $($stray.Name -join ', ')" }
       - run: python src/check_env.py --allow-no-llm
-      - name: Test panel LLM (no probe)
-        env:
-          MINDSMITH_LLM_NO_PROBE: "1"
-        run: python -m pytest tests/test_llm_probe.py tests/test_panel_llm_endpoints.py -q
       - name: lint (pyflakes)
         # Non e' un vezzo estetico: pyflakes trova i nomi indefiniti che
         # crashano solo a runtime.
@@ -43,6 +46,47 @@ jobs:
         run: python -m ruff check --config config/ruff.toml .
       - name: type-check graduale (mypy)
         run: python -m mypy --config-file config/mypy.ini .
+
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          cache: pip
+          cache-dependency-path: |
+            app/config/requirements.txt
+            app/config/requirements-extra.txt
+            app/config/requirements-dev.txt
+            app/config/requirements.lock
+      - run: pip install -r config/requirements.txt -r config/requirements-extra.txt -r config/requirements-dev.txt -c config/requirements.lock
+      # I test che aprono un browser sono nel job `browser` (con
+      # CI_BROWSER_REQUIRED=1): qui si escludono per non eseguirli due volte.
+      # -n auto distribuisce i file su piu' processi (pytest-xdist).
+      - name: pytest (tranne i test di rendering browser)
+        run: >
+          python -m pytest tests/ -q -n auto
+          --ignore=tests/test_player_css.py
+          --ignore=tests/test_grading.py
+          --ignore=tests/test_browser_e2e.py
+          --ignore=tests/test_ui_a11y_smoke.py
+          --ignore=tests/test_panel_llm_ui_e2e.py
+          --ignore=tests/test_panel_llm_ui_flow_e2e.py
+          --ignore=tests/test_panel_llm_badges_e2e.py
+          --ignore=tests/test_panel_llm_clear_history_e2e.py
+          --ignore=tests/test_panel_diag_rapida_e2e.py
+          --ignore=tests/test_panel_diag_last_e2e.py
+          --ignore=tests/test_panel_copy_summary_e2e.py
+          --ignore=tests/test_panel_cleanup_archive_e2e.py
+      - name: Test panel LLM (no probe)
+        env:
+          MINDSMITH_LLM_NO_PROBE: "1"
+        run: python -m pytest tests/test_llm_probe.py tests/test_panel_llm_endpoints.py -q
 
   browser:
     # I test di rendering (il foglio di stile che il browser applica davvero,
@@ -59,7 +103,13 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
-      - run: pip install -r config/requirements.txt -r config/requirements-extra.txt -r config/requirements-dev.txt
+          cache: pip
+          cache-dependency-path: |
+            app/config/requirements.txt
+            app/config/requirements-extra.txt
+            app/config/requirements-dev.txt
+            app/config/requirements.lock
+      - run: pip install -r config/requirements.txt -r config/requirements-extra.txt -r config/requirements-dev.txt -c config/requirements.lock
       - name: browser presente
         run: |
           $paths = @(

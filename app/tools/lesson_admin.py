@@ -8,7 +8,7 @@ verso percorsi esterni tramite nomi inseriti dall'utente.
 import html
 import json
 
-from common import write_text_atomic
+from common import estrai_lesson_data, write_text_atomic
 import re
 import shutil
 from pathlib import Path
@@ -77,11 +77,10 @@ def lesson_info(base, name):
     duration = 0.0
     try:
         raw = (lesson / "lesson-data.js").read_text(encoding="utf-8")
-        match = re.search(r"window\.LESSON_DATA\s*=\s*(\{.*\})\s*;?\s*$", raw, re.S)
-        if match:
-            payload = json.loads(match.group(1))
+        payload = estrai_lesson_data(raw)
+        if isinstance(payload, dict):
             title = str(payload.get("titolo") or title)[:120]
-            duration = sum(float(s.get("duration") or 0) for s in payload.get("slides", []))
+            duration = sum(float(s.get("duration") or 0) for s in payload.get("slides") or [])
     except (OSError, ValueError, TypeError):
         pass
     return {
@@ -163,7 +162,8 @@ def rename_lesson(base, name, new_title):
         raise ValueError("Scrivi un nome per la lezione.")
     new_name = f"{clean[:100]}_lesson"
     old_name = lesson.name
-    dest = unique_destination(base, new_name)
+    # la copia/rinomina resta nella stessa cartella (radice o lezioni/)
+    dest = unique_destination(lesson.parent, new_name)
     if dest.name != old_name:
         lesson.rename(dest)
         _update_lesson_dir(dest, old_name, dest.name)
@@ -176,7 +176,7 @@ def duplicate_lesson(base, name):
     base = Path(base)
     lesson = safe_lesson(base, name)
     stem = lesson.name[:-7]
-    dest = unique_destination(base, f"{stem} copia_lesson")
+    dest = unique_destination(lesson.parent, f"{stem} copia_lesson")
     shutil.copytree(lesson, dest)
     _update_lesson_dir(dest, name, dest.name)
     return dest.name
@@ -203,7 +203,9 @@ def list_archived(base):
 def restore_lesson(base, name):
     base = Path(base)
     lesson = safe_archived(base, name)
-    dest = unique_destination(base, lesson.name)
+    # le lezioni nuove vivono in lezioni/: il ripristino le rimette lì
+    lez = base / "lezioni"
+    dest = unique_destination(lez if lez.is_dir() else base, lesson.name)
     shutil.move(str(lesson), str(dest))
     return dest.name
 

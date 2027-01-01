@@ -30,7 +30,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from common import write_text_atomic
+from common import estrai_lesson_data, write_text_atomic
 
 try:
     from .activity_types import render_fallback_block
@@ -126,11 +126,7 @@ def _parse_lesson_data(data_js):
     """Estrae LESSON_DATA da lesson-data.js; None se assente/illegibile
     (il ripiego e' best-effort: mai far fallire l'export per colpa sua)."""
     try:
-        m = re.search(r"window\.LESSON_DATA\s*=\s*(\{.*\})\s*;?\s*$",
-                      (data_js or "").strip(), re.S)
-        if not m:
-            return None
-        data = json.loads(m.group(1))
+        data = estrai_lesson_data(data_js)
         if isinstance(data, dict) and data.get("slides"):
             return data
     except Exception:
@@ -400,7 +396,7 @@ def rebuild_single_from_file(path, out_path=None):
 
 def main():
     try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
     args = sys.argv[1:]

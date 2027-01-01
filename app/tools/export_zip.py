@@ -25,6 +25,11 @@ except Exception:
 
 BASE = Path(__file__).resolve().parent.parent
 
+try:  # importato come script o dal pannello/tests
+    from common import lesson_roots, resolve_lesson_path
+except ImportError:  # importato come tools.export_zip
+    from tools.common import lesson_roots, resolve_lesson_path
+
 AVVIA_PY = '''# -*- coding: utf-8 -*-
 """Avvia la lezione esportata: server locale su una porta libera + browser.
 Nessuna dipendenza esterna: solo standard library."""
@@ -209,7 +214,13 @@ CONSIGLI PER IL DOCENTE
 
 
 def list_lessons():
-    return sorted(p.name for p in BASE.glob('*_lesson') if p.is_dir() and (p / 'index.html').exists())
+    """Nomi delle lezioni esportabili: in radice (compat) e in lezioni/."""
+    seen = set()
+    for root in lesson_roots(BASE):
+        for p in sorted(root.glob('*_lesson')):
+            if p.is_dir() and (p / 'index.html').exists():
+                seen.add(p.name)
+    return sorted(seen)
 
 
 def _scrivi_lezione(z, lesson_name, src):
@@ -236,13 +247,14 @@ def zip_bytes(lesson_name, base=None):
     if (not lesson_name or "\x00" in lesson_name or "/" in lesson_name
             or "\\" in lesson_name or ".." in lesson_name):
         raise ValueError("Nome lezione non valido.")
-    src = (base / lesson_name).resolve()
+    src = resolve_lesson_path(base, lesson_name)
+    if not src.exists() or not src.is_dir():
+        raise ValueError("Lezione non trovata.")
+    src = src.resolve()
     try:
         src.relative_to(base.resolve())
     except Exception:
         raise ValueError("Percorso lezione fuori da BASE.")
-    if not src.exists() or not src.is_dir():
-        raise ValueError("Lezione non trovata.")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
         _scrivi_lezione(z, lesson_name, src)
@@ -262,14 +274,15 @@ def export(lesson_name=None):
     if "\x00" in lesson_name or "/" in lesson_name or "\\" in lesson_name or ".." in lesson_name:
         print(f'ERRORE: nome lezione non valido: {lesson_name}')
         return None
-    src = (BASE / lesson_name).resolve()
+    src = resolve_lesson_path(BASE, lesson_name)
+    if not src.exists() or not src.is_dir():
+        print(f'ERRORE: cartella {lesson_name} non trovata')
+        return None
+    src = src.resolve()
     try:
         src.relative_to(BASE.resolve())
     except Exception:
         print(f'ERRORE: percorso lezione fuori da BASE: {lesson_name}')
-        return None
-    if not src.exists() or not src.is_dir():
-        print(f'ERRORE: cartella {lesson_name} non trovata')
         return None
     out = BASE / f'{lesson_name}_export.zip'
     # .part + os.replace: un'interruzione lasciava uno ZIP con CRC valido solo

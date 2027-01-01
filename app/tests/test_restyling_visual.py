@@ -1649,6 +1649,25 @@ def test_zip_bytes_valida_e_include_i_launcher(tmp_path):
     assert not list(tmp_path.glob("*_export.zip"))
 
 
+def test_zip_bytes_e_list_lessons_trovano_lezioni_in_sottocartella(tmp_path, monkeypatch):
+    """Le lezioni generate stanno in lezioni/: export ZIP e --list devono
+    trovarle come quelle in radice (prima sparivano solo perché spostate lì)."""
+    from tools import export_zip
+
+    lez = tmp_path / "lezioni" / "In_lezioni_lesson"
+    lez.mkdir(parents=True)
+    (lez / "index.html").write_text("<h1>ok</h1>", encoding="utf-8")
+    (lez / "lesson-data.js").write_text("window.LESSON_DATA={};", encoding="utf-8")
+    dati = export_zip.zip_bytes("In_lezioni_lesson", base=tmp_path)
+    with zipfile.ZipFile(io.BytesIO(dati)) as z:
+        assert "In_lezioni_lesson/index.html" in z.namelist()
+    monkeypatch.setattr(export_zip, "BASE", tmp_path)
+    assert "In_lezioni_lesson" in export_zip.list_lessons()
+    # un nome che non esiste resta un errore
+    with pytest.raises(ValueError):
+        export_zip.zip_bytes("Manca_lesson", base=tmp_path)
+
+
 @pytest.fixture
 def pannello_zip(tmp_path, monkeypatch):
     import panel

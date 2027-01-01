@@ -15,6 +15,11 @@ BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE / "src"))
 
+try:
+    from common import lesson_roots
+except ImportError:  # importato come tools.netdiag
+    from tools.common import lesson_roots
+
 
 def lan_ips():
     """Tutti gli IPv4 locali non-loopback (una per interfaccia)."""
@@ -101,8 +106,9 @@ def diagnose(port=None):
         "disk_free_gb": round(disco["liberi_mb"] / 1024, 1),
         "disco": disco,
         "warnings": ([] if primario else ["Nessun indirizzo LAN rilevato: controlla Wi-Fi o configura lan_ip_fisso in config.json."]),
-        "lezioni": len([p for p in BASE.glob("*_lesson")
-                        if p.is_dir() and (p / "index.html").exists()]),
+        "lezioni": sum(1 for root in lesson_roots(BASE)
+                       for p in root.glob("*_lesson")
+                       if p.is_dir() and (p / "index.html").exists()),
         "deps": {},
         "ok": bool(primario),
     }

@@ -1,0 +1,263 @@
+{
+  "titolo": "Il ciclo dell'acqua",
+  "sottotitolo": "Come l'acqua viaggia tra mare, cielo e terra",
+  "intro": "Ogni giorno l'acqua cambia stato e si sposta. Scopriamo come funziona il ciclo che porta la pioggia sulle montagne e riempie di nuovo i fiumi.",
+  "outro": "Dalla superficie dei mari alla pioggia: il ciclo dell'acqua collega ogni ambiente del pianeta.",
+  "citazione": "L'acqua non finisce: si trasforma e ritorna.",
+  "moduli": [
+    {
+      "titolo": "L'evaporazione",
+      "testo": "Il calore del Sole scalda la superficie di mari, laghi e suolo. Le molecole d'acqua acquistano energia e passano dallo stato liquido a quello gassoso: nasce il vapore acqueo.",
+      "punti": ["Il Sole fornisce l'energia per l'evaporazione", "L'acqua passa da liquido a vapore acqueo", "Il vapore acqueo sale verso l'atmosfera"],
+      "keywords": ["evaporazione", "vapore acqueo", "energia solare"],
+      "narrazione": "Il Sole riscalda il mare e l'acqua diventa vapore.",
+      "bloom": "conoscenza",
+      "quiz_narrazione": "Verifica che cosa ricordi sull'evaporazione.",
+      "quiz": {
+        "domanda": "Come si chiama il passaggio dell'acqua da liquido a vapore?",
+        "opzioni": [
+          {"testo": "Evaporazione", "corretta": true, "feedback": "Esatto: il liquido diventa vapore."},
+          {"testo": "Condensazione", "corretta": false, "feedback": "La condensazione è il passaggio inverso."},
+          {"testo": "Precipitazione", "corretta": false, "feedback": "La precipitazione è la caduta dell'acqua."},
+          {"testo": "Fusione", "corretta": false, "feedback": "La fusione riguarda il passaggio da solido a liquido."}
+        ],
+        "ok": "Corretto: è l'evaporazione.",
+        "ko": "Rileggi il modulo: il passaggio da liquido a vapore si chiama evaporazione."
+      },
+      "quiz_esame": {
+        "domanda": "Quale affermazione sul calore del Sole e sull'evaporazione è corretta?",
+        "opzioni": [
+          {"testo": "Il calore del Sole aumenta l'evaporazione dell'acqua", "corretta": true, "feedback": "Esatto."},
+          {"testo": "Il calore del Sole impedisce all'acqua di evaporare", "corretta": false, "feedback": "No: il calore aiuta."}
+        ],
+        "ok": "Sì, il calore aumenta l'evaporazione.",
+        "ko": "Ripensa al ruolo della temperatura."
+      },
+      "abbinamenti": [
+        {"termine": "Evaporazione", "definizione": "Passaggio da liquido a vapore"},
+        {"termine": "Vapore acqueo", "definizione": "Acqua allo stato gassoso"}
+      ],
+      "vero_falso": [
+        {"affermazione": "Il Sole fornisce l'energia per l'evaporazione", "vero": true, "spiegazione": "Il calore solare riscalda l'acqua."},
+        {"affermazione": "L'evaporazione avviene soprattutto quando l'acqua si raffredda", "vero": false, "spiegazione": "Il freddo rallenta l'evaporazione."}
+      ],
+      "sequenza": {
+        "istruzione": "Metti in ordine i passaggi del riscaldamento dell'acqua",
+        "passi": [
+          "Il Sole scalda la superficie del mare",
+          "Le molecole d'acqua acquistano energia",
+          "L'acqua passa allo stato di vapore"
+        ]
+      },
+      "compila": [
+        {"frase": "L'acqua evapora passando da ___ a vapore.", "risposta": "liquido", "aiuto": ["solido", "ghiaccio"]},
+        {"frase": "L'energia che fa evaporare l'acqua viene dal ___.", "risposta": "sole", "aiuto": ["vento", "gelo"]}
+      ],
+      "scenari": [
+        {
+          "situazione": "In una giornata calda una pozzanghera sparisce in poche ore.",
+          "opzioni": [
+            {"testo": "L'acqua evapora per il calore del Sole", "corretta": true},
+            {"testo": "L'acqua si trasforma in pietra", "corretta": false}
+          ],
+          "conclusione": "Il calore accelera l'evaporazione."
+        }
+      ],
+      "errori": [
+        {
+          "brano": "Il Sole raffredda il mare e l'acqua evapora più lentamente.",
+          "errore": "raffredda",
+          "correzione": "riscalda",
+          "spiegazione": "Il Sole riscalda l'acqua, non la raffredda."
+        }
+      ],
+      "classificazione": {
+        "istruzione": "Classifica le situazioni",
+        "categorie": ["Favorisce l'evaporazione", "Rallenta l'evaporazione"],
+        "elementi": [
+          {"testo": "Sole forte", "categoria": "Favorisce l'evaporazione"},
+          {"testo": "Ombra fresca", "categoria": "Rallenta l'evaporazione"},
+          {"testo": "Vaso esposto al caldo", "categoria": "Favorisce l'evaporazione"},
+          {"testo": "Cantina umida e fredda", "categoria": "Rallenta l'evaporazione"}
+        ]
+      },
+      "flashcards": [
+        {"termine": "Evaporazione", "definizione": "Passaggio da liquido a gas"},
+        {"termine": "Energia solare", "definizione": "Sorgente principale del calore"}
+      ],
+      "workbook": [
+        {"domanda": "Che cos'è l'evaporazione?", "risposta": "Il passaggio da liquido a vapore", "chiavi": ["passaggio", "liquido"], "spiegazione": "È il cambiamento di stato alla base del ciclo.", "aiuto": "Pensa al calore del Sole."},
+        {"domanda": "Quale fonte di energia alimenta l'evaporazione?", "risposta": "Il calore del Sole", "chiavi": ["calore", "sole"], "spiegazione": "Il Sole scalda la superficie dell'acqua.", "aiuto": "Guarda fuori dalla finestra."}
+      ]
+    },
+    {
+      "titolo": "La condensazione",
+      "testo": "Salendo in quota il vapore acqueo incontra aria più fredda. Le molecole rallentano e si riuniscono in minuscole goccioline: è la condensazione, che forma nuvole e nebbia.",
+      "punti": ["L'aria in quota è più fredda", "Il vapore si trasforma in goccioline", "Le nuvole sono fatte di goccioline d'acqua"],
+      "keywords": ["condensazione", "nuvole", "goccioline"],
+      "narrazione": "In alto il vapore si raffredda e forma le nuvole.",
+      "bloom": "comprensione",
+      "quiz_narrazione": "Controlla di aver capito perché si formano le nuvole.",
+      "quiz": {
+        "domanda": "Perché il vapore acqueo forma delle goccioline in quota?",
+        "opzioni": [
+          {"testo": "Perché l'aria in quota è più fredda", "corretta": true, "feedback": "Esatto: il raffreddamento fa condensare il vapore."},
+          {"testo": "Perché l'aria in quota è più calda", "corretta": false, "feedback": "Il calore non favorisce la condensazione."},
+          {"testo": "Perché il vento spinge le nuvole", "corretta": false, "feedback": "Il vento sposta le nuvole, non le crea."}
+        ],
+        "ok": "Giusto: il raffreddamento fa condensare il vapore.",
+        "ko": "Rileggi: il vapore si raffredda salendo."
+      },
+      "quiz_esame": {
+        "domanda": "Che differenza c'è tra evaporazione e condensazione?",
+        "opzioni": [
+          {"testo": "L'evaporazione trasforma il liquido in vapore, la condensazione il contrario", "corretta": true, "feedback": "Esatto."},
+          {"testo": "L'evaporazione forma le nuvole, la condensazione riempie i mari", "corretta": false, "feedback": "Le nuvole nascono dalla condensazione."}
+        ],
+        "ok": "Bene: sono due passaggi opposti.",
+        "ko": "Ricorda il senso dei due passaggi."
+      },
+      "abbinamenti": [
+        {"termine": "Condensazione", "definizione": "Passaggio da vapore a liquido"},
+        {"termine": "Nebbia", "definizione": "Goccioline sospese vicino al suolo"}
+      ],
+      "vero_falso": [
+        {"affermazione": "Le nuvole sono formate da goccioline d'acqua", "vero": true, "spiegazione": "Sono minuscole gocce d'acqua o cristalli di ghiaccio."},
+        {"affermazione": "Il vapore acqueo si condensa più facilmente nell'aria calda", "vero": false, "spiegazione": "Il freddo favorisce la condensazione."}
+      ],
+      "sequenza": {
+        "istruzione": "Metti in ordine la formazione di una nuvola",
+        "passi": [
+          "Il vapore acqueo sale in quota",
+          "L'aria fredda raffredda il vapore",
+          "Le molecole si riuniscono in goccioline",
+          "Si forma una nuvola"
+        ]
+      },
+      "compila": [
+        {"frase": "Il vapore acqueo, raffreddandosi, si trasforma in ___.", "risposta": "goccioline", "aiuto": ["cristalli", "polvere"]},
+        {"frase": "La nebbia è fatta di minuscole ___ sospese nell'aria.", "risposta": "gocce", "aiuto": ["fiamme", "sabbia"]}
+      ],
+      "scenari": [
+        {
+          "situazione": "Un bicchiere di acqua fredda diventa opaco e bagnato all'esterno.",
+          "opzioni": [
+            {"testo": "Il vapore dell'aria condensa sulla superficie fredda", "corretta": true},
+            {"testo": "Il bicchiere perde acqua dal fondo", "corretta": false}
+          ],
+          "conclusione": "Il freddo del bicchiere fa condensare il vapore dell'aria."
+        }
+      ],
+      "errori": [
+        {
+          "brano": "Le nuvole sono formate da vapore acqueo invisibile e non contengono acqua.",
+          "errore": "non contengono acqua",
+          "correzione": "contengono goccioline d'acqua",
+          "spiegazione": "Le nuvole sono fatte di goccioline e cristalli."
+        }
+      ],
+      "classificazione": {
+        "istruzione": "Classifica gli esempi di condensazione",
+        "categorie": ["È condensazione", "Non è condensazione"],
+        "elementi": [
+          {"testo": "Appannamento dello specchio caldo", "categoria": "È condensazione"},
+          {"testo": "Evaporazione di una pozzanghera", "categoria": "Non è condensazione"},
+          {"testo": "Nebbia sul prato all'alba", "categoria": "È condensazione"},
+          {"testo": "Fusione di un cubetto di ghiaccio", "categoria": "Non è condensazione"}
+        ]
+      },
+      "flashcards": [
+        {"termine": "Condensazione", "definizione": "Passaggio da vapore a liquido"},
+        {"termine": "Nuvola", "definizione": "Insieme di goccioline sospese in quota"}
+      ],
+      "workbook": [
+        {"domanda": "In che modo il vapore acqueo forma le goccioline?", "risposta": "Raffreddandosi in quota si condensa in gocce", "chiavi": ["raffredda", "condensa"], "spiegazione": "L'aria fredda fa rallentare le molecole.", "aiuto": "Pensa alla temperatura in alta quota."},
+        {"domanda": "Quale fenomeno spiega l'appannamento dello specchio?", "risposta": "La condensazione del vapore sulla superficie", "chiavi": ["condensazione", "vapore"], "spiegazione": "Il vapore dell'aria incontra il vetro.", "aiuto": "Guarda lo specchio dopo la doccia."}
+      ]
+    },
+    {
+      "titolo": "La precipitazione",
+      "testo": "Nelle nuvole le goccioline si uniscono e diventano pesanti. Quando il loro peso vince, cadono: è la precipitazione, che arriva sotto forma di pioggia, neve o grandine e riporta l'acqua al suolo.",
+      "punti": ["Le goccioline si uniscono e diventano pesanti", "La precipitazione può essere pioggia, neve o grandine", "L'acqua torna al suolo e ai corsi d'acqua"],
+      "keywords": ["precipitazione", "pioggia", "grandine"],
+      "narrazione": "Le gocce diventano pesanti e cadono come pioggia.",
+      "bloom": "applicazione",
+      "quiz_narrazione": "Applica quello che sai sulla precipitazione.",
+      "quiz": {
+        "domanda": "In che cosa si trasforma la pioggia quando incontra aria molto fredda in quota?",
+        "opzioni": [
+          {"testo": "Neve o grandine", "corretta": true, "feedback": "Esatto: il freddo gela le goccioline."},
+          {"testo": "Vapore acqueo", "corretta": false, "feedback": "Serve calore, non freddo."},
+          {"testo": "Sabbia", "corretta": false, "feedback": "La sabbia non deriva dalle nuvole."}
+        ],
+        "ok": "Bene: con il freddo la precipitazione è solida.",
+        "ko": "Rileggi: il freddo trasforma le gocce in neve o grandine."
+      },
+      "quiz_esame": {
+        "domanda": "Dopo la pioggia, dove torna l'acqua caduta sul suolo?",
+        "opzioni": [
+          {"testo": "Nei fiumi, nei laghi e nel mare", "corretta": true, "feedback": "Esatto."},
+          {"testo": "Solo nelle falde profonde, senza tornare in superficie", "corretta": false, "feedback": "L'acqua torna anche in superficie."}
+        ],
+        "ok": "Giusto: l'acqua torna ai corsi d'acqua e al mare.",
+        "ko": "Pensa al percorso dell'acqua sul terreno."
+      },
+      "abbinamenti": [
+        {"termine": "Precipitazione", "definizione": "Caduta dell'acqua dalle nuvole"},
+        {"termine": "Grandine", "definizione": "Gocce d'acqua gelate e pesanti"}
+      ],
+      "vero_falso": [
+        {"affermazione": "La grandine è fatta di goccioline d'acqua congelate", "vero": true, "spiegazione": "Si formano nuclei di ghiaccio nelle nuvole temporalesche."},
+        {"affermazione": "La pioggia non può cadere se le goccioline restano leggere", "vero": false, "spiegazione": "Finché sono leggere restano sospese; cadono quando sono pesanti."}
+      ],
+      "sequenza": {
+        "istruzione": "Metti in ordine la caduta della pioggia",
+        "passi": [
+          "Le goccioline si urtano e si uniscono",
+          "Le gocce diventano pesanti",
+          "Le gocce cadono al suolo"
+        ]
+      },
+      "compila": [
+        {"frase": "Quando le goccioline diventano troppo pesanti, ___ al suolo.", "risposta": "cadono", "aiuto": ["salgono", "evaporano"]},
+        {"frase": "Le gocce d'acqua gelate che cadono dai temporali sono la ___.", "risposta": "grandine", "aiuto": ["nebbia", "rugiada"]}
+      ],
+      "scenari": [
+        {
+          "situazione": "Un temporale estivo scarica chicchi di ghiaccio sui campi.",
+          "opzioni": [
+            {"testo": "La precipitazione è grandine", "corretta": true},
+            {"testo": "La precipitazione è rugiada", "corretta": false}
+          ],
+          "conclusione": "I chicchi di ghiaccio sono grandine."
+        }
+      ],
+      "errori": [
+        {
+          "brano": "La pioggia riporta l'acqua dal suolo verso l'alto, direttamente nelle nuvole.",
+          "errore": "dal suolo verso l'alto",
+          "correzione": "dalle nuvole verso il suolo",
+          "spiegazione": "La pioggia cade verso il basso."
+        }
+      ],
+      "classificazione": {
+        "istruzione": "Classifica il tipo di precipitazione",
+        "categorie": ["Precipitazione liquida", "Precipitazione solida"],
+        "elementi": [
+          {"testo": "Pioggia", "categoria": "Precipitazione liquida"},
+          {"testo": "Neve", "categoria": "Precipitazione solida"},
+          {"testo": "Pioviggine", "categoria": "Precipitazione liquida"},
+          {"testo": "Grandine", "categoria": "Precipitazione solida"}
+        ]
+      },
+      "flashcards": [
+        {"termine": "Precipitazione", "definizione": "Caduta al suolo di acqua o ghiaccio"},
+        {"termine": "Neve", "definizione": "Cristalli di ghiaccio che cadono in fiocchi"}
+      ],
+      "workbook": [
+        {"domanda": "Quando le gocce d'acqua cadono da una nuvola?", "risposta": "Quando diventano troppo pesanti per restare sospese", "chiavi": ["pesanti", "sospese"], "spiegazione": "Il peso vince sulla spinta dell'aria.", "aiuto": "Pensa a cosa succede unendo tante goccioline."},
+        {"domanda": "Quale forma prende l'acqua che congela dentro un temporale?", "risposta": "Grandine fatta di gocce gelate", "chiavi": ["grandine", "gelate"], "spiegazione": "L'acqua si congela nei forti temporali.", "aiuto": "Pensa ai chicchi di ghiaccio."}
+      ]
+    }
+  ]
+}

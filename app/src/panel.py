@@ -391,7 +391,6 @@ def _flog(txt):
 _JOBS = JobManager(_history_append, _invalidate_lessons_cache, _flog)
 LOG = _JOBS.log
 JOB = _JOBS.state
-QUEUE = _JOBS.queue
 LOG_LOCK = LOG.lock
 
 

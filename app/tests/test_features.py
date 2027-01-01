@@ -410,7 +410,6 @@ def test_build_immagine_errore_llm_si_blocca(tmp_path, monkeypatch):
     monkeypatch.setattr(new_lesson, "LOCK", tmp_path / ".generazione.lock")
     monkeypatch.setattr(new_lesson, "ensure_llm", lambda timeout=15: True)
     monkeypatch.setattr(new_lesson, "_vision_models", lambda: ["comboact"])
-    monkeypatch.setattr(new_lesson, "pick_model", lambda: "comboact")
 
     def _boom(*a, **kw):
         raise RuntimeError("LLM giu")

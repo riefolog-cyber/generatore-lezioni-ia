@@ -18,6 +18,11 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+try:  # importato come tools.import_zip
+    from .common import estrai_lesson_data
+except ImportError:  # script: tools/ è in sys.path
+    from common import estrai_lesson_data  # type: ignore[no-redef]
+
 MAX_ENTRIES = 2000
 MAX_ASSET_BYTES = 100 * 1024 * 1024       # singolo asset
 MAX_DATA_BYTES = 20 * 1024 * 1024         # lesson-data.js
@@ -97,13 +102,12 @@ def _parse_lesson_data(raw):
         testo = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ImportLessonError("lesson-data.js non è UTF-8 valido.") from exc
-    m = re.search(r"window\.LESSON_DATA\s*=\s*(\{.*\})\s*;?\s*$", testo, re.S)
-    if not m:
-        raise ImportLessonError("lesson-data.js non valido: manca window.LESSON_DATA.")
     try:
-        data = json.loads(m.group(1))
+        data = estrai_lesson_data(testo)
     except (ValueError, TypeError) as exc:
         raise ImportLessonError(f"lesson-data.js illeggibile: {exc}") from exc
+    if data is None:
+        raise ImportLessonError("lesson-data.js non valido: manca window.LESSON_DATA.")
     if not isinstance(data, dict) or not isinstance(data.get("slides"), list):
         raise ImportLessonError("lesson-data.js non valido: manca l'elenco delle slide.")
     if not data["slides"]:

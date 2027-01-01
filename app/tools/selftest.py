@@ -14,7 +14,6 @@ Controlli eseguiti:
 """
 import functools
 import http.server
-import json
 import os
 import re
 import shutil
@@ -26,6 +25,11 @@ import threading
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
+
+try:  # importato come tools.selftest
+    from .common import estrai_lesson_data, lesson_roots, resolve_lesson_path
+except ImportError:  # eseguito come script: tools/ è in sys.path
+    from common import estrai_lesson_data, lesson_roots, resolve_lesson_path  # type: ignore[no-redef]
 
 # Colore solo su terminale vero (in pipe/log restano codici ANSI sporchi);
 # NO_COLOR disabilita tutto. Stesso schema di check_env.py/avvia.py.
@@ -107,8 +111,15 @@ def cleanup_chrome_profile():
 
 
 def find_lessons():
-    return sorted(p for p in BASE.glob("*_lesson")
-                  if p.is_dir() and (p / "index.html").exists())
+    """Tutte le lezioni in radice (compat) e in lezioni/."""
+    seen = set()
+    out = []
+    for root in lesson_roots(BASE):
+        for p in sorted(root.glob("*_lesson")):
+            if p.is_dir() and (p / "index.html").exists() and p.name not in seen:
+                seen.add(p.name)
+                out.append(p)
+    return sorted(out)
 
 
 def check_files(L, errs):
@@ -119,14 +130,13 @@ def check_files(L, errs):
 
 def check_data(L, errs, stats):
     raw = (L / "lesson-data.js").read_text(encoding="utf-8")
-    m = re.search(r"window\.LESSON_DATA\s*=\s*(\{.*\});?\s*$", raw, re.S)
-    if not m:
-        errs.append(f"{L.name}: lesson-data.js non contiene LESSON_DATA valido")
-        return None
     try:
-        data = json.loads(m.group(1))
+        data = estrai_lesson_data(raw)
     except Exception as e:
         errs.append(f"{L.name}: lesson-data.js non è JSON valido ({e})")
+        return None
+    if data is None:
+        errs.append(f"{L.name}: lesson-data.js non contiene LESSON_DATA valido")
         return None
     slides = data.get("slides") or []
     if not slides:
@@ -272,7 +282,7 @@ def check_render(L, n_slides, errs):
 
 
 def run(lesson_name=None, no_render=False):
-    lessons = [BASE / lesson_name] if lesson_name else find_lessons()
+    lessons = [resolve_lesson_path(BASE, lesson_name)] if lesson_name else find_lessons()
     if not lessons:
         print("Nessuna lezione da testare.")
         return 1

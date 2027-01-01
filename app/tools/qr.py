@@ -3,8 +3,7 @@
 
 Supporta solo quello che serve al pannello (URL brevi LAN):
   - qr_matrix(text) -> (size, is_dark(x, y))
-  - qr_svg(text) -> str SVG
-  - qr_png_bytes(text, scale=6, border=4) -> bytes PNG (senza Pillow)
+  - qr_png_bytes(text, scale=5, border=4) -> bytes PNG (senza Pillow)
 
 Byte-mode, EC level L, auto-versione 1..10 (URL LAN < 200 byte).
 """
@@ -239,27 +238,6 @@ def qr_matrix(text):
     v = _pick_version(text)
     m = _build_matrix(_encode_data(text, v), v)
     return len(m), lambda x, y: bool(m[y][x])
-
-
-def qr_svg(text, scale=4, border=2, dark="#111", light="#fff"):
-    size, at = qr_matrix(text)
-    n = size + border * 2
-    parts = []
-    for y in range(size):
-        x = 0
-        while x < size:
-            if at(x, y):
-                x0 = x
-                while x < size and at(x, y):
-                    x += 1
-                parts.append('<rect x="%d" y="%d" width="%d" height="1"/>'
-                            % (x0 + border, y + border, x - x0))
-            else:
-                x += 1
-    return ('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"'
-            ' viewBox="0 0 %d %d" shape-rendering="crispEdges">'
-            '<rect width="%d" height="%d" fill="%s"/><g fill="%s">%s</g></svg>'
-            % (n * scale, n * scale, n, n, n, n, light, dark, "".join(parts)))
 
 
 @lru_cache(maxsize=16)

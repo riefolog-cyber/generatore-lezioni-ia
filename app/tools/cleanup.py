@@ -8,8 +8,14 @@ rilancia la stessa scansione sul server e non accetta percorsi dal client.
 """
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
+
+try:  # importato come tools.cleanup
+    from .common import config_path
+except ImportError:  # tools/ e' in sys.path
+    from common import config_path  # type: ignore[no-redef]
 
 ROOT_PATTERNS = (
     ("_tmp*", "temporaneo", "file temporaneo di lavoro"),
@@ -161,8 +167,7 @@ def _trash_policy(base):
     keep_days = 30
     auto_prune = True
     try:
-        import json
-        cfg = json.loads((Path(base) / "config.json").read_text(encoding="utf-8"))
+        cfg = json.loads(config_path(base).read_text(encoding="utf-8"))
         keep_batches = max(1, min(20, int(cfg.get("trash_keep_batches", keep_batches))))
         keep_days = max(1, min(365, int(cfg.get("trash_keep_days", keep_days))))
         ap = cfg.get("trash_auto_prune", auto_prune)
@@ -186,14 +191,12 @@ def _safe_relpath(rel):
 
 def _read_json(path, default):
     try:
-        import json
         return json.loads(Path(path).read_text(encoding="utf-8"))
     except Exception:
         return default
 
 
 def _write_json(path, data):
-    import json
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")

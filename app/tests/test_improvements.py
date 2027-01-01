@@ -12,7 +12,7 @@ sys.path.insert(0, str(BASE / "src"))
 sys.path.insert(0, str(BASE / "tools"))
 
 from tools import lesson_admin
-from tools.qr import qr_png_bytes, qr_svg
+from tools.qr import qr_png_bytes
 
 
 def _make_lesson(root, name="Prova_lesson", title="Lezione prova"):
@@ -71,6 +71,24 @@ def test_rename_updates_title_everywhere(tmp_path):
     assert mf["name"] == nuovo
 
 
+def test_operazioni_admin_su_lezioni_in_sottocartella(tmp_path):
+    """Rinomina e copia restano in lezioni/ e il ripristino le rimette lì
+    (prima finivano tutte nella radice, lontano dall'output attuale)."""
+    lez_dir = tmp_path / "lezioni"
+    lez_dir.mkdir()
+    vecchia = _make_lesson(lez_dir, name="In_lezioni_lesson")
+    nuova = lesson_admin.rename_lesson(tmp_path, vecchia.name, "Altra")
+    assert (lez_dir / nuova).is_dir()
+    assert not (tmp_path / nuova).exists()
+    copia = lesson_admin.duplicate_lesson(tmp_path, nuova)
+    assert (lez_dir / copia).is_dir()
+    archiviata = lesson_admin.archive_lesson(tmp_path, copia)
+    assert not (lez_dir / copia).exists()
+    ripristinata = lesson_admin.restore_lesson(tmp_path, archiviata)
+    assert (lez_dir / ripristinata).is_dir()
+    assert not (tmp_path / ripristinata).exists()
+
+
 def test_lesson_names_with_accents_are_managable(tmp_path):
     """Una cartella con "à" o "è" deve restare rinominabile/archiviabile."""
     nome = "Saman_Abbas_e_il_prezzo_della_libertà_lesson"
@@ -104,8 +122,6 @@ def test_lesson_info_size_and_duration(tmp_path):
 def test_qr_assets_are_well_formed():
     png = qr_png_bytes("http://192.168.0.2:8341/", scale=4, border=4)
     assert png.startswith(b"\x89PNG\r\n\x1a\n") and b"IEND" in png
-    svg = qr_svg("http://192.168.0.2:8341/")
-    assert svg.startswith("<svg") and "</svg>" in svg
 
 
 def test_qr_generator_polynomial_matches_spec():
@@ -288,17 +304,17 @@ def test_netdiag_returns_panel_fields():
 def test_panel_blocks_duplicate_generation_jobs():
     import panel
     panel.JOB.update(running=True, kind="generazione", source="Prova.m4a")
-    panel.QUEUE.clear()
+    panel._JOBS.queue.clear()
     try:
         assert panel._material_job_pending("Prova.m4a")
         assert not panel._material_job_pending("Altro.m4a")
         panel.JOB["running"] = False
-        panel.QUEUE.append((lambda: None, "generazione", "Coda.m4a"))
+        panel._JOBS.queue.append((lambda: None, "generazione", "Coda.m4a"))
         assert panel._material_job_pending("Coda.m4a")
     finally:
         panel.JOB["running"] = False
         panel.JOB["source"] = None
-        panel.QUEUE.clear()
+        panel._JOBS.queue.clear()
 
 
 def test_audio_transcription_log_shows_duration(tmp_path):
@@ -326,6 +342,25 @@ def test_panel_settings_validates_and_hides_pin(tmp_path):
         update_public({"porta": 10}, path)
     with pytest.raises(ValueError):
         update_public({"pin_docente": "abc"}, path)
+
+
+def test_impostazioni_e_cleanup_usano_config_in_sottocartella(monkeypatch, tmp_path):
+    """Se config.json sta in config/, pannello e cleanup devono leggere e
+    scrivere quel file (prima ne creavano un secondo in radice ignorato)."""
+    from tools import cleanup, panel_settings
+
+    (tmp_path / "config").mkdir()
+    cfg = tmp_path / "config" / "config.json"
+    cfg.write_text(json.dumps({"porta": 9001, "trash_auto_prune": False,
+                                "llm_api_key": "segreto"}), encoding="utf-8")
+    monkeypatch.setattr(panel_settings, "BASE", tmp_path)
+    assert panel_settings.public_config()["porta"] == 9001
+    aggiornata = panel_settings.update_public({"porta": 9002})
+    assert aggiornata["porta"] == 9002
+    assert not (tmp_path / "config.json").exists()
+    salvata = json.loads(cfg.read_text(encoding="utf-8"))
+    assert salvata["porta"] == 9002 and salvata["llm_api_key"] == "segreto"
+    assert cleanup._trash_policy(tmp_path)[2] is False
 
 
 def test_uploads_save_atomically_and_validate(tmp_path):

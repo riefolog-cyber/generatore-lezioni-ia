@@ -631,14 +631,6 @@ function aggiornaTempo() {
   if (el) el.addEventListener('change', () => { _salvaProfilo(); aggiornaTempo(); });
 });
 aggiornaTempo();
-const _presetOra = $('#presetOra');
-if (_presetOra) _presetOra.onclick = () => {
-  if ($('#profDurata')) $('#profDurata').value = 'standard';
-  if ($('#profLivello')) $('#profLivello').value = 'intermedio';
-  if ($('#profObiettivo')) $('#profObiettivo').value = 'auto';
-  _salvaProfilo();
-  aggiornaTempo();
-};
 window.addEventListener('storage', e => {
   if (e.key === PROF_KEY) _caricaProfilo();
 });

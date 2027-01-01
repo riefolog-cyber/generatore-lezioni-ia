@@ -19,6 +19,7 @@ BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE / "src"))
 
+import activity_types as act  # noqa: E402
 import new_lesson as nl  # noqa: E402
 
 
@@ -94,19 +95,19 @@ def test_modulo_ha_rispetta_le_soglie_di_validazione():
     `build_slides`: se sono piu' permissive la rotazione assegna un turno a
     un'attivita' che il costruttore scarterebbe."""
     # sequenza: _check_struct richiede >= 3 passi
-    assert nl._modulo_ha({"sequenza": {"passi": ["a", "b"]}}, "seq") is False
-    assert nl._modulo_ha({"sequenza": {"passi": ["a", "b", "c"]}}, "seq") is True
+    assert act.modulo_ha({"sequenza": {"passi": ["a", "b"]}}, "seq") is False
+    assert act.modulo_ha({"sequenza": {"passi": ["a", "b", "c"]}}, "seq") is True
     # vero/falso: build_slides richiede >= 2
-    assert nl._modulo_ha({"vero_falso": [{"t": "a", "ok": True}]}, "vf") is False
-    assert nl._modulo_ha({"vero_falso": [{"t": "a", "ok": True}, {"t": "b", "ok": False}]},
+    assert act.modulo_ha({"vero_falso": [{"t": "a", "ok": True}]}, "vf") is False
+    assert act.modulo_ha({"vero_falso": [{"t": "a", "ok": True}, {"t": "b", "ok": False}]},
                          "vf") is True
     # compila: >= 2 vuoti
-    assert nl._modulo_ha({"compila": [{"frase": "a ___", "risposta": "x"}]}, "compila") is False
+    assert act.modulo_ha({"compila": [{"frase": "a ___", "risposta": "x"}]}, "compila") is False
     # classificazione: la chiave normalizzata e' `elementi`, non `item`,
     # e servono >= 4 elementi
-    assert nl._modulo_ha({"classificazione": {"item": [1, 2, 3, 4]}}, "classifica") is False
-    assert nl._modulo_ha({"classificazione": {"elementi": [1, 2, 3]}}, "classifica") is False
-    assert nl._modulo_ha({"classificazione": {"elementi": [1, 2, 3, 4]}}, "classifica") is True
+    assert act.modulo_ha({"classificazione": {"item": [1, 2, 3, 4]}}, "classifica") is False
+    assert act.modulo_ha({"classificazione": {"elementi": [1, 2, 3]}}, "classifica") is False
+    assert act.modulo_ha({"classificazione": {"elementi": [1, 2, 3, 4]}}, "classifica") is True
 
 
 def test_modulo_ha_traduce_i_nomi_dei_tipi():
@@ -117,10 +118,10 @@ def test_modulo_ha_traduce_i_nomi_dei_tipi():
                     errori=[{"brano": "b", "errore": "e"}],
                     abbinamenti=[{"termine": "t", "definizione": "d"}] * 3,
                     scenari=[{"situazione": "s", "opzioni": []}])
-    assert nl._modulo_ha(m, "vf") is True
-    assert nl._modulo_ha(m, "errore") is True
-    assert nl._modulo_ha(m, "match") is True
-    assert nl._modulo_ha(m, "scenario") is True
+    assert act.modulo_ha(m, "vf") is True
+    assert act.modulo_ha(m, "errore") is True
+    assert act.modulo_ha(m, "match") is True
+    assert act.modulo_ha(m, "scenario") is True
 
 
 # ----------------------------------------------------------------- _extra_keys
@@ -155,7 +156,7 @@ def test_extra_keys_usa_solo_attivita_disponibili():
     povero = _modulo_con(vero_falso=[{"t": "a", "ok": 1}, {"t": "b", "ok": 0}])
     for i in range(8):
         for k in nl._extra_keys(i, modulo=povero, profilo={"obiettivo": "auto"}):
-            assert nl._modulo_ha(povero, k), f"assegnata '{k}', non disponibile"
+            assert act.modulo_ha(povero, k), f"assegnata '{k}', non disponibile"
 
 
 def test_extra_keys_varia_fra_moduli():
@@ -235,7 +236,7 @@ def test_workbook_scarta_domande_incomplete():
 
 def test_workbook_partecipa_alla_rotazione():
     """Un tipo di attivita' che non finisce mai nelle slide non esiste."""
-    assert "workbook" in nl.EXTRA_ROTATION_CLASS
+    assert "workbook" in act.EXTRA_ROTATION
     assert "workbook" in nl.EXTRA_PRIORITY
     for rot in nl.ROT_PER_BLOOM.values():
         assert "workbook" in rot, "il workbook deve comparire in ogni rotazione Bloom"
@@ -246,10 +247,10 @@ def test_workbook_rispetta_le_soglie():
     def voce(chiavi=("uno",)):
         return _wb("d", "risposta uno", chiavi=list(chiavi))
 
-    assert nl._modulo_ha({"workbook": [voce()]}, "workbook") is False
-    assert nl._modulo_ha({"workbook": [voce(), voce()]}, "workbook") is True
+    assert act.modulo_ha({"workbook": [voce()]}, "workbook") is False
+    assert act.modulo_ha({"workbook": [voce(), voce()]}, "workbook") is True
     # senza chiavi non e' verificabile: la rotazione non deve sceglierlo
-    assert nl._modulo_ha({"workbook": [voce(()), voce(())]}, "workbook") is False
+    assert act.modulo_ha({"workbook": [voce(()), voce(())]}, "workbook") is False
 
 
 def test_workbook_finisce_in_una_slide():
@@ -293,12 +294,12 @@ def test_scenario_ammesso_anche_normalizzato_come_dizionario():
     """`_check_struct` tiene il primo scenario e lo lascia come dizionario,
     ma il gate accettava solo una lista: "Cosa faresti?" non entrava mai nella
     rotazione e non compariva in nessuna lezione."""
-    assert nl._modulo_ha({"scenari": {"situazione": "s", "opzioni": []}},
+    assert act.modulo_ha({"scenari": {"situazione": "s", "opzioni": []}},
                          "scenario") is True
     # la forma lista resta valida (l'LLM puo' non essere normalizzato)
-    assert nl._modulo_ha({"scenari": [{"situazione": "s"}]}, "scenario") is True
-    assert nl._modulo_ha({"scenari": []}, "scenario") is False
-    assert nl._modulo_ha({"scenari": {}}, "scenario") is False
+    assert act.modulo_ha({"scenari": [{"situazione": "s"}]}, "scenario") is True
+    assert act.modulo_ha({"scenari": []}, "scenario") is False
+    assert act.modulo_ha({"scenari": {}}, "scenario") is False
 
 
 def test_scenario_finisce_in_una_slide():
@@ -320,9 +321,9 @@ def test_scenario_finisce_in_una_slide():
 def test_flashcards_solo_con_due_carte():
     """Con una carta sola il modulo passava il gate e non produceva slide:
     un turno di rotazione sprecato."""
-    assert nl._modulo_ha({"flashcards": [{"termine": "t", "definizione": "d"}]},
+    assert act.modulo_ha({"flashcards": [{"termine": "t", "definizione": "d"}]},
                          "flashcards") is False
-    assert nl._modulo_ha({"flashcards": [{"termine": "t", "definizione": "d"}] * 2},
+    assert act.modulo_ha({"flashcards": [{"termine": "t", "definizione": "d"}] * 2},
                          "flashcards") is True
 
 

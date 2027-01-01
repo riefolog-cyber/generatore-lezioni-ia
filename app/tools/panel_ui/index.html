@@ -99,18 +99,18 @@
       </div>
 
       <div class="presetrow">
-        <button type="button" class="chipbtn" id="presetOra" title="Imposta durata standard, livello intermedio e obiettivo automatico">⏱ Lezione di un'ora</button>
+        <label>Durata
+          <select id="profDurata" title="Quanto deve durare la lezione in classe">
+            <option value="breve">Breve (30-40 minuti, 3-4 moduli)</option>
+            <option value="standard" selected>Standard (circa 1 ora, 4-7 moduli)</option>
+            <option value="approfondita">Approfondita (circa 1 ora e mezza, 6-8 moduli)</option>
+          </select></label>
         <span class="tempo" id="tempoStimato" aria-live="polite"></span>
       </div>
 
       <details class="adv">
-        <summary>Opzioni avanzate: durata, livello, obiettivo e formato</summary>
+        <summary>Opzioni avanzate: livello, obiettivo e formato</summary>
         <div class="opts">
-          <label>Durata <select id="profDurata">
-            <option value="breve">Breve (3-4 moduli)</option>
-            <option value="standard" selected>Standard (4-7 moduli)</option>
-            <option value="approfondita">Approfondita (6-8 moduli)</option>
-          </select></label>
           <label>Livello <select id="profLivello">
             <option value="base">Base</option>
             <option value="intermedio" selected>Intermedio</option>

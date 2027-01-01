@@ -98,6 +98,20 @@ PROFILO_LIVELLI = ("base", "intermedio", "avanzato")
 PROFILO_OBIETTIVI = ("conoscenza", "comprensione", "applicazione", "analisi", "auto")
 
 
+def estrai_lesson_data(raw):
+    """Estrae il dict LESSON_DATA da lesson-data.js (testo o bytes).
+
+    Ritorna None se il marcatore window.LESSON_DATA manca; solleva ValueError
+    se il JSON e' invalido. Unico parser per export, import, ricerca e admin.
+    """
+    if isinstance(raw, (bytes, bytearray)):
+        raw = bytes(raw).decode("utf-8", "replace")
+    m = re.search(r"window\.LESSON_DATA\s*=\s*(\{.*\})\s*;?\s*$", (raw or "").strip(), re.S)
+    if not m:
+        return None
+    return json.loads(m.group(1))
+
+
 def normalize_profilo(data):
     """Valida il profilo lezione (durata/livello/obiettivo Bloom)."""
     d = data if isinstance(data, dict) else {}
@@ -137,15 +151,6 @@ def config_path(base=None):
     alt = root / "config" / "config.json"
     if alt.exists():
         return alt
-    return p
-
-
-def save_config(cfg, base=None):
-    """Salva config.json nel path già in uso (root o config/), senza rompere compat."""
-    root = Path(base) if base else BASE
-    p = config_path(root)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    write_text_atomic(p, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
     return p
 
 

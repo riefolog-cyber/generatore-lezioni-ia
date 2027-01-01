@@ -47,7 +47,7 @@ def _scrivi(base: Path, stato: dict) -> None:
         write_text_atomic(p, json.dumps(stato, ensure_ascii=False))
 
 
-def _lesson_path(base: Path, name: str):
+def _lesson_path(base: Path, name: str) -> Path | None:
     """Cartella lezione o file HTML singolo in radice o in lezioni/."""
     name = str(name or "").strip()
     if not name or "\x00" in name or "/" in name or "\\" in name or ".." in name:
@@ -72,23 +72,17 @@ def _lesson_path(base: Path, name: str):
     return None
 
 
-def _lesson_dir(base: Path, name: str):
-    """Cartella della lezione in radice o in lezioni/, o None se non valida."""
-    lesson = _lesson_path(base, name)
-    return lesson if lesson is not None and lesson.is_dir() else None
-
-
 def _nome_valido(base: Path, name: str) -> bool:
     return _lesson_path(base, name) is not None
 
 
-def get_shared(base: Path):
+def get_shared(base: Path) -> str:
     """Nome della lezione condivisa, o '' se nessuna / non valida."""
     name = str(_leggi(base).get("lesson") or "").strip()
     return name if _nome_valido(base, name) else ""
 
 
-def set_shared(base: Path, name: str):
+def set_shared(base: Path, name: str) -> str:
     """Imposta (o azzera con '') la lezione condivisa. Ritorna il nome attivo."""
     name = (name or "").strip()
     if name and not _nome_valido(base, name):
