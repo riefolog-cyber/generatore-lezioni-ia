@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-import json, threading, urllib.request
+import functools, json, threading, urllib.request
 from http.server import ThreadingHTTPServer
 
 
@@ -15,7 +15,8 @@ def _start_server(monkeypatch, tmp_path, lan=False):
     panel._RATE.clear()
     panel._STATE_CACHE.update(at=0.0, data=None)
     nl._LLM_METRICS["history"] = []
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), panel.PanelHandler)
+    handler = functools.partial(panel.PanelHandler, directory=str(tmp_path))
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     return srv, f"http://127.0.0.1:{srv.server_port}"
@@ -161,3 +162,56 @@ def test_scegli_lezione_api_share_ok(monkeypatch, tmp_path):
         assert saved['lesson'] == 'Prova_lesson'
     finally:
         srv.shutdown()
+
+
+def test_scegli_file_singolo_come_lezione_condivisa(monkeypatch, tmp_path):
+    """Un file HTML singolo si può scegliere e aprire dalla rete di classe."""
+    import panel
+    lez = tmp_path / "lezioni"
+    lez.mkdir()
+    single = lez / "Prova_singola.html"
+    single.write_text("<!DOCTYPE html><html><body>lezione singola</body></html>",
+                      encoding="utf-8")
+    srv, base = _start_server(monkeypatch, tmp_path, lan=True)
+    monkeypatch.setattr(panel, "lan_ip", lambda: "192.168.68.57")
+    try:
+        status, j = _post_json(base + "/api/lesson_action",
+                               {"action": "share", "lesson": "Prova_singola.html"})
+        assert status == 200
+        assert j["ok"] is True
+        assert j["name"] == "Prova_singola.html"
+        status, lan = _get_json(base + "/api/lan")
+        assert status == 200
+        assert lan["shared"] == "Prova_singola.html"
+        assert lan["lesson_url"].endswith("/lezioni/Prova_singola.html")
+        assert lan["url"] == lan["lesson_url"]
+        req = urllib.request.Request(base + "/lezioni/Prova_singola.html",
+                                     headers={"Host": "127.0.0.1"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            assert r.status == 200
+            assert b"lezione singola" in r.read()
+    finally:
+        srv.shutdown()
+
+
+def test_shared_lesson_accetta_solo_file_singoli_validi(tmp_path):
+    from tools import shared_lesson
+    (tmp_path / "lezioni").mkdir()
+    single = tmp_path / "lezioni" / "Prova_singola.html"
+    single.write_text("ok", encoding="utf-8")
+    assert shared_lesson._nome_valido(tmp_path, "Prova_singola.html")
+    assert shared_lesson.set_shared(tmp_path, "Prova_singola.html") == "Prova_singola.html"
+    assert shared_lesson.get_shared(tmp_path) == "Prova_singola.html"
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")
+    assert not shared_lesson._nome_valido(tmp_path, "config.json")
+    assert not shared_lesson._nome_valido(tmp_path, "../Prova_singola.html")
+
+
+def test_selettore_lezione_include_file_singoli():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
+    assert "function _shareLessons()" in js
+    assert "window._stateSingles" in js
+    assert "const all = _shareLessons();" in js
+    assert "l.single ? 'HTML singolo'" in js
+    assert 'data-act="share"' in js

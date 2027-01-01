@@ -355,6 +355,7 @@ async function _refreshNow() {
   try {
     const s = await api('state');
     window._stateLessons = s.lessons || [];
+    window._stateSingles = s.singles || [];
     serverRetryAt = 0;
     serverRetryStep = 0;
     // Se l'ultima risposta era un errore la pillola di stato mostra il
@@ -432,12 +433,15 @@ async function _refreshNow() {
     const sw = $('#singlesWrap');
     if (sw) sw.hidden = !singles.length;
     const sg = $('#singles');
-    if (sg) sg.innerHTML = singles.map(f =>
-      `<div class="row">
-        <span class="name">${esc(f.stem)}</span>
+    if (sg) sg.innerHTML = singles.map(f => {
+      const inClasse = window._lanState && window._lanState.shared === f.name;
+      return `<div class="row">
+        <span class="name">${esc(lessonTitle(f.stem || f.name))}${inClasse ? ' <span class="badge exists">in classe</span>' : ''}</span>
         <span class="meta">${fmtSize(f.size)}</span>
         <a class="apri" href="${escAttr(f.url || ('/' + f.name))}" target="_blank" rel="noopener" download="${escAttr(f.name)}">Apri / salva →</a>
-      </div>`).join('');
+        <button class="mini" data-act="share" data-name="${escAttr(f.name)}" title="Scegli questa lezione da mostrare alla classe">Mostra in classe</button>
+      </div>`;
+    }).join('');
     return true;
   } catch (e) {
     $('#statusline').textContent = e.message;
@@ -689,7 +693,18 @@ let _focusSel = null;
 
 function focusLabel(l) { return l.title || lessonTitle(l.name); }
 function lessonTitle(name) {
-  return (name || '').replace(/_lesson$/, '').replace(/_/g, ' ');
+  return (name || '').replace(/_singola\.html$/i, '').replace(/_lesson$/, '').replace(/_/g, ' ');
+}
+function _shareLessons() {
+  // Cartelle lezione + file HTML singoli: entrambi si possono mostrare in classe.
+  const normali = (window._stateLessons || []).filter(l => !l.incompleta);
+  const singoli = (window._stateSingles || []).map(f => ({
+    name: f.name,
+    title: f.title || lessonTitle(f.stem || f.name),
+    url: f.url || ('/' + f.name),
+    duration: 0, single: true, size: f.size,
+  }));
+  return normali.concat(singoli);
 }
 function renderFocusList() {
   const box = $('#focusList');
@@ -697,7 +712,7 @@ function renderFocusList() {
   const q = ($('#focusSearch').value || '').trim().toLowerCase();
   // niente lezioni incomplete: non si aprono, quindi condividerle mostrerebbe
   // agli studenti una pagina bianca
-  const all = (window._stateLessons || []).filter(l => !l.incompleta);
+  const all = _shareLessons();
   const hits = all.filter(l => !q
     || ((l.title || '') + ' ' + l.name).toLowerCase().includes(q));
   if (!hits.length) {
@@ -709,17 +724,18 @@ function renderFocusList() {
     const mins = l.duration ? Math.max(1, Math.round(l.duration / 60)) : null;
     const sel = _focusSel && _focusSel.name === l.name;
     const lettera = esc(((l.title || lessonTitle(l.name)).trim().charAt(0) || '?').toUpperCase());
+    const extra = [mins ? mins + ' min' : '', l.single ? 'HTML singolo' : ''].filter(Boolean);
     return '<button type="button" data-lesson="' + escAttr(l.name) + '" class="' + (sel ? 'sel' : '') + '">'
       + '<span class="ltile" aria-hidden="true">' + lettera + '</span>'
       + '<span class="ftitle">' + esc(l.title || lessonTitle(l.name))
-      + (mins ? ' · ' + mins + ' min' : '') + '</span></button>';
+      + (extra.length ? ' · ' + extra.join(' · ') : '') + '</span></button>';
   }).join('');
   box.querySelectorAll('button[data-lesson]').forEach(b => {
     b.onclick = () => selectFocus(b.dataset.lesson);
   });
 }
 async function selectFocus(name) {
-  const l = (window._stateLessons || []).find(x => x.name === name && !x.incompleta);
+  const l = _shareLessons().find(x => x.name === name);
   if (!l) return;
   // la lezione scelta diventa anche quella "in classe": il QR principale
   // della card Condividi punterà a lei, così alunni e docente sono allineati
@@ -844,7 +860,7 @@ async function lessonAction(lesson, action) {
     await api('lesson_action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
     if (action === 'share') {
       document.querySelectorAll('details.menu[open]').forEach(d => { d.open = false; });
-      const l = (window._stateLessons || []).find(x => x.name === lesson);
+      const l = _shareLessons().find(x => x.name === lesson);
       if (l) _focusSel = l;
       loadLan();
     }
@@ -1037,13 +1053,14 @@ async function loadLan() {
 
     // la lezione in classe scelta prima (persistita dal server)
     if (j.shared && !(_focusSel && _focusSel.name === j.shared)) {
-      const l = (window._stateLessons || []).find(x => x.name === j.shared);
+      const l = _shareLessons().find(x => x.name === j.shared);
       if (l) _focusSel = l;
       else {
         const base = (lanBind && j.lan_ip) ? ('http://' + j.lan_ip + ':' + (j.port || '')) : '';
         const rel = (j.lesson_url && base && j.lesson_url.startsWith(base))
-          ? j.lesson_url.slice(base.length) : ('/' + j.shared + '/index.html');
-        _focusSel = { name: j.shared, title: '', url: rel };
+          ? j.lesson_url.slice(base.length)
+          : ('/' + j.shared + (/\.html$/i.test(j.shared) ? '' : '/index.html'));
+        _focusSel = { name: j.shared, title: '', url: rel, single: /\.html$/i.test(j.shared) };
       }
     }
     window._lanState = j;
@@ -1681,11 +1698,13 @@ async function openFocusPicker() {
   _focusPrev = document.activeElement;
   ov.hidden = false;
   // se lo stato non e' ancora arrivato, caricalo ora (evita lista vuota/falso errore)
-  if (!window._stateLessons || !window._stateLessons.length) {
+  if (!window._stateLessons || !window._stateSingles
+      || (!window._stateLessons.length && !window._stateSingles.length)) {
     try {
       const r = await fetch('/api/state');
       const s = await r.json();
       window._stateLessons = s.lessons || [];
+      window._stateSingles = s.singles || [];
     } catch (e) { /* renderizza comunque con cio' che abbiamo */ }
   }
   renderFocusList();

@@ -47,8 +47,8 @@ def _scrivi(base: Path, stato: dict) -> None:
         write_text_atomic(p, json.dumps(stato, ensure_ascii=False))
 
 
-def _lesson_dir(base: Path, name: str):
-    """Cartella della lezione in radice o in lezioni/, o None se non valida."""
+def _lesson_path(base: Path, name: str):
+    """Cartella lezione o file HTML singolo in radice o in lezioni/."""
     name = str(name or "").strip()
     if not name or "\x00" in name or "/" in name or "\\" in name or ".." in name:
         return None
@@ -65,13 +65,21 @@ def _lesson_dir(base: Path, name: str):
                 continue
             if lesson.is_dir() and (lesson / "index.html").is_file():
                 return lesson
+            if lesson.is_file() and lesson.name.endswith("_singola.html"):
+                return lesson
         except Exception:
             continue
     return None
 
 
+def _lesson_dir(base: Path, name: str):
+    """Cartella della lezione in radice o in lezioni/, o None se non valida."""
+    lesson = _lesson_path(base, name)
+    return lesson if lesson is not None and lesson.is_dir() else None
+
+
 def _nome_valido(base: Path, name: str) -> bool:
-    return _lesson_dir(base, name) is not None
+    return _lesson_path(base, name) is not None
 
 
 def get_shared(base: Path):
