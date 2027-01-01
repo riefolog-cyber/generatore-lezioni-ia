@@ -1192,20 +1192,29 @@ class PanelHandler(_RangeHandler):
             CONFIG["llm_history_max_kb"] = hmax_n
             CONFIG["llm_audit_max_kb"] = amax_n
             with new_lesson._LLM_VERIFIED_LOCK:
-                new_lesson._LLM_VERIFIED["at"] = 0.0
+                new_lesson._LLM_VERIFIED.update({"at": 0.0, "models": [], "active": None, "error": None})
             warning = None
+            probe_used = None
             if not os.environ.get("MINDSMITH_LLM_NO_PROBE"):
                 try:
-                    ids = new_lesson.available_llm_models()
-                    if ids and model not in ids:
-                        warning = f"Modello '{model}' non presente in /v1/models."
+                    # Verifica diretta del modello scelto: niente /v1/models
+                    # (circa 3 s inutili) e timeout del probe configurato.
+                    ok_probe, detail = new_lesson.probe_llm_model_detail(model)
+                    if ok_probe:
+                        now_v = time.time()
+                        with new_lesson._LLM_VERIFIED_LOCK:
+                            new_lesson._LLM_VERIFIED.update({"at": now_v, "models": [model], "active": model, "error": None})
+                        if isinstance(detail, dict):
+                            probe_used = detail.get("used")
                     else:
-                        ok_probe, detail = new_lesson.probe_llm_model_detail(model, timeout=min(8, max(2, int(ttl_n / 30))))
-                        if not ok_probe:
-                            warning = f"Probe fallito per '{model}': {detail.get('error') or 'nessuna risposta'}"
+                        with new_lesson._LLM_VERIFIED_LOCK:
+                            new_lesson._LLM_VERIFIED.update({"at": 0.0, "models": [], "active": None, "error": None})
+                        warning = f"Probe fallito per '{model}': {detail.get('error') or 'nessuna risposta'}"
                 except Exception as _e:  # noqa: BLE001
                     warning = f"Verifica modello non completata: {type(_e).__name__}"
             res = {"ok": True, "llm_model": values.get("llm_model", model), "llm_verify_ttl": values.get("llm_verify_ttl", ttl_n), "llm_probe_timeout": values.get("llm_probe_timeout", pto_n), "llm_probe_budget_s": values.get("llm_probe_budget_s", budget_n), "llm_history_max_kb": values.get("llm_history_max_kb", hmax_n), "llm_audit_max_kb": values.get("llm_audit_max_kb", amax_n)}
+            if probe_used:
+                res["used_model"] = probe_used
             if warning:
                 res["warning"] = warning
             self._audit_llm("config_save", f"model={model} ttl={ttl_n} timeout={pto_n} warning={'yes' if warning else 'no'}")

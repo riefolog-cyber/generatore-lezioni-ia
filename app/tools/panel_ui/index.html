@@ -258,8 +258,9 @@
         <div class="techbox area-llm">
           <h3>Modello LLM</h3>
           <p class="upmsg" id="llmStatus" aria-live="polite">Stato LLM: controllo in corso…</p>
+          <p class="upmsg" id="llmUsed" aria-live="polite">Modello in uso: —</p>
           <div class="opts">
-            <label>Modello <select id="llmModel"></select></label>
+            <label>Modello configurato <select id="llmModel"></select></label>
             <label>TTL probe (s) <input id="llmTtl" type="number" min="30" max="3600"></label>
             <label>Timeout probe (s) <input id="llmProbeTimeout" type="number" min="3" max="30"></label>
             <label>Budget probe (s) <input id="llmProbeBudget" type="number" min="10" max="120"></label>

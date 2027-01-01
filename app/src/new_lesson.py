@@ -118,6 +118,11 @@ def llm_reachable():
 
 _LLM_VERIFIED = {"at": 0.0, "models": [], "active": None, "error": None}
 _LLM_VERIFIED_LOCK = threading.Lock()
+# Ultimo modello effettivamente restituito dal router (dietro comboact e' il
+# backend scelto da 9router, non l'alias richiesto) e se il router rifiuta
+# `token_saver` nel body (HTTP 400): in tal caso si ritenta senza il campo.
+_LLM_LAST_USED = {"requested": None, "actual": None, "at": 0.0}
+_LLM_TOKEN_SAVER_BODY_UNSUPPORTED = False
 _LLM_VERIFY_TTL = int(CONFIG.get("llm_verify_ttl", 300))
 _LLM_METRICS = {"fallback_refresh": 0, "history": []}
 _LLM_HISTORY_FILE = BASE / "stato" / "llm_probe_history.json"
@@ -192,6 +197,20 @@ def available_llm_models():
         return []
 
 
+def _llm_note_used(requested, out):
+    """Registra il modello reale restituito dal router (fallback: richiesto)."""
+    actual = out.get("model") if isinstance(out, dict) else None
+    if not isinstance(actual, str) or not actual.strip():
+        actual = requested
+    with _LLM_VERIFIED_LOCK:
+        _LLM_LAST_USED.update(requested=requested, actual=actual, at=time.time())
+
+
+def _llm_last_used():
+    with _LLM_VERIFIED_LOCK:
+        return dict(_LLM_LAST_USED)
+
+
 def _probe_timeout():
     """Timeout del probe: almeno 10 s.
 
@@ -248,7 +267,10 @@ def probe_llm_model_detail(model, timeout=None):
             err = None if ok else "risposta vuota"
             cat = None if ok else "empty_reply"
             reply = txt[:60] if txt else ("(reasoning-only)" if vivo else "")
-            esito = (ok, {"model": model, "ok": ok, "ms": int((time.time() - t0) * 1000),
+            used = out.get("model") if isinstance(out, dict) else None
+            if not isinstance(used, str) or not used.strip():
+                used = model
+            esito = (ok, {"model": model, "used": used, "ok": ok, "ms": int((time.time() - t0) * 1000),
                           "reply": reply, "error": err, "category": cat})
         except Exception as e:  # noqa: BLE001
             msg = f"{type(e).__name__}: {str(e)[:140]}"
@@ -263,7 +285,7 @@ def probe_llm_model_detail(model, timeout=None):
                 cat = "router_down"
             else:
                 cat = "error"
-            esito = (False, {"model": model, "ok": False, "ms": int((time.time() - t0) * 1000),
+            esito = (False, {"model": model, "used": None, "ok": False, "ms": int((time.time() - t0) * 1000),
                              "reply": "", "error": msg, "category": cat})
         if esito[0] or esito[1].get("category") not in ("timeout", "empty_reply"):
             break
@@ -331,14 +353,25 @@ def llm_probe_status():
     """Stato ultimo probe (per UI/diagnostica)."""
     with _LLM_VERIFIED_LOCK:
         snap = dict(_LLM_VERIFIED)
+        last = dict(_LLM_LAST_USED)
+        ts_body_unsupported = bool(_LLM_TOKEN_SAVER_BODY_UNSUPPORTED)
         metrics = dict(_LLM_METRICS)
         hist = list(metrics.get("history") or [])
         if not hist:
             hist = _llm_history_load()
             _LLM_METRICS["history"] = hist
         metrics["history"] = hist[-10:]
+    snap.setdefault("active", None)
+    snap.setdefault("error", None)
+    snap.setdefault("models", [])
     snap["ttl"] = _LLM_VERIFY_TTL
     snap["configured"] = LLM_MODEL or "comboact"
+    snap["last_requested"] = last.get("requested")
+    snap["last_used"] = last.get("actual")
+    snap["used_model"] = last.get("actual") or snap.get("active") or snap.get("configured")
+    snap["used_at"] = last.get("at") or None
+    snap["token_saver_body_unsupported"] = ts_body_unsupported
+    snap["token_saver_header_off"] = bool(LLM_DISABLE_TOKEN_SAVER)
     snap["probe_timeout"] = _probe_timeout()
     try:
         snap["probe_budget_s"] = max(10, min(int(CONFIG.get("llm_probe_budget_s", 45)), 120))
@@ -378,9 +411,11 @@ def probe_llm_candidates(force=True):
     for m in [LLM_MODEL or "comboact", *catena, "comboact"]:
         if m and m not in cand:
             cand.append(m)
-    available = set(available_llm_models())
+    # Niente /v1/models prima del probe: il probe verifica davvero il modello
+    # (evita ~3 s di attesa inutile e si ferma al primo attivo).
     results = []
     active = None
+    active_used = None
     t0 = time.time()
     try:
         budget = int(CONFIG.get("llm_probe_budget_s", 45))
@@ -389,26 +424,31 @@ def probe_llm_candidates(force=True):
     budget = max(10, min(budget, 120))
     for m in cand:
         if time.time() - t0 > budget:
-            results.append({"model": m, "ok": False, "ms": 0, "reply": "", "error": "budget probe esaurito", "category": "timeout"})
-            continue
-        present = (not available) or (m in available)
-        if not present:
-            results.append({"model": m, "ok": False, "ms": 0, "reply": "", "error": "non presente in /v1/models", "category": "model_missing"})
+            results.append({"model": m, "used": None, "ok": False, "ms": 0, "reply": "", "error": "budget probe esaurito", "category": "timeout"})
             continue
         ok, detail = probe_llm_model_detail(m)
+        if not isinstance(detail, dict):
+            detail = {"model": m, "ok": bool(ok)}
+        if not detail.get("used"):
+            detail["used"] = detail.get("model") or m
         results.append(detail)
         if ok and active is None:
             active = m
+            active_used = detail.get("used") or m
+            break
+    now_v = time.time()
     with _LLM_VERIFIED_LOCK:
-        _LLM_VERIFIED["at"] = time.time()
+        _LLM_VERIFIED["at"] = now_v
         _LLM_VERIFIED["models"] = ([active] + [m for m in cand if m != active]) if active else []
         _LLM_VERIFIED["active"] = active
         _LLM_VERIFIED["error"] = None if active else "nessun modello ha risposto al probe"
-    _llm_history_add({"kind": "probe", "active": active, "ok": bool(active),
+        if active:
+            _LLM_LAST_USED.update(requested=active, actual=active_used or active, at=now_v)
+    _llm_history_add({"kind": "probe", "active": active, "used": active_used, "ok": bool(active),
                       "models": [r.get("model") for r in results],
                       "results": results})
-    return {"active": active, "configured": LLM_MODEL or "comboact", "ttl": _LLM_VERIFY_TTL,
-            "results": results}
+    return {"active": active, "used": active_used, "configured": LLM_MODEL or "comboact",
+            "ttl": _LLM_VERIFY_TTL, "results": results}
 
 
 def pick_model():
@@ -751,9 +791,10 @@ def _sse_answer(body):
 
     Il router (9router) risponde a chunk `data: {...}` per alcune rotte anche
     senza `stream: true`: senza accumulare i delta si perde tutto il contenuto
-    e una risposta valida verrebbe scartata."""
+    e una risposta valida verrebbe scartata. Conserva anche il campo `model`
+    dei chunk: dietro un alias (es. comboact) e' il modello reale usato."""
     contenuto, ragionamento = [], []
-    finish, uso = None, None
+    finish, uso, modello = None, None, None
     for riga in body.splitlines():
         riga = riga.strip()
         if not riga.startswith("data:"):
@@ -765,6 +806,9 @@ def _sse_answer(body):
             obj = json.loads(pezzo)
         except ValueError:
             continue
+        m = obj.get("model")
+        if isinstance(m, str) and m.strip():
+            modello = m.strip()
         for ch in obj.get("choices") or []:
             delta = ch.get("delta") or {}
             msg = ch.get("message") or {}
@@ -789,7 +833,7 @@ def _sse_answer(body):
         if obj.get("usage"):
             uso = obj["usage"]
     rag = "".join(ragionamento)
-    return {"id": "sse", "usage": uso or {},
+    return {"id": "sse", "model": modello, "usage": uso or {},
             "choices": [{"index": 0, "finish_reason": finish,
                          "message": {"role": "assistant",
                                      "content": "".join(contenuto),
@@ -1214,44 +1258,85 @@ def _llm_richiesta(payload, timeout=None):
     - logga timestamp, modello richiesto/restituito, latenza, finish_reason,
       lunghezza contenuto e codice errore.
     """
+    global _LLM_TOKEN_SAVER_BODY_UNSUPPORTED
     payload = dict(payload)
     payload.setdefault("stream", True)
-    # A/B Token Saver: chiedi anche lato payload di non comprimere le istruzioni.
-    if LLM_DISABLE_TOKEN_SAVER:
-        payload.setdefault("token_saver", False)
+    # 9router RIFIUTA `token_saver` nel body (HTTP 400: Unsupported parameter):
+    # non va aggiunto automaticamente; gli header X-Token-Saver restano.
+    # Se il router lo rifiuta lo togliamo, ritentiamo una volta e lo ricordiamo
+    # per le chiamate successive. Se un chiamante lo passa dopo il 400, lo
+    # togliamo subito senza rimandarlo.
+    if _LLM_TOKEN_SAVER_BODY_UNSUPPORTED:
+        payload.pop("token_saver", None)
     model_req = payload.get("model")
     t0 = time.time()
     out = None
     err = None
     status = None
-    _LLM_SEMA.acquire()
-    try:
+
+    def _retry_after_hdr(exc):
+        try:
+            hdr = exc.headers.get("Retry-After") if exc.headers else None
+            if hdr is not None and str(hdr).strip():
+                return f" | retry-after={str(hdr).strip()[:16]}"
+        except Exception:
+            pass
+        return ""
+
+    def _token_saver_non_supportato(testo):
+        low = str(testo or "").lower()
+        segno = any(k in low for k in ("token_saver", "token saver", "token-saver"))
+        motivo = any(k in low for k in ("unsupported", "non support", "not support",
+                                        "unknown", "unexpected", "invalid",
+                                        "validation", "property", "parameter"))
+        return segno and motivo
+
+    def _posta(p):
         req = urllib.request.Request(
             f"{LLM_URL}/chat/completions",
-            data=json.dumps(payload).encode("utf-8"),
+            data=json.dumps(p).encode("utf-8"),
             headers=_llm_headers())
+        with urllib.request.urlopen(req, timeout=timeout or LLM_REQUEST_TIMEOUT) as r:
+            raw = r.read().decode("utf-8", "replace")
+            return raw, getattr(r, "status", 200)
+
+    _LLM_SEMA.acquire()
+    try:
         try:
-            with urllib.request.urlopen(req, timeout=timeout or LLM_REQUEST_TIMEOUT) as r:
-                raw = r.read().decode("utf-8", "replace")
-                status = getattr(r, "status", 200)
+            try:
+                raw, status = _posta(payload)
+            except urllib.error.HTTPError as e:
+                err = e
+                status = e.code
+                # leggi body per diagnosi (puo' contenere messaggio utile)
+                try:
+                    body = e.read().decode("utf-8", "replace")[:300]
+                except Exception:
+                    body = ""
+                if e.code in (400, 422) and _token_saver_non_supportato(f"{body} {e.reason}"):
+                    with _LLM_VERIFIED_LOCK:
+                        _LLM_TOKEN_SAVER_BODY_UNSUPPORTED = True
+                    payload.pop("token_saver", None)
+                    print("  [llm] token_saver nel body non supportato dal router: "
+                          "riprovo senza il parametro", flush=True)
+                    raw, status = _posta(payload)
+                    err = None
+                else:
+                    raise RuntimeError(
+                        f"HTTP {e.code}: {body or e.reason}{_retry_after_hdr(e)}") from e
             out = _extract_api_body(raw)
+            _llm_note_used(model_req, out)
             return out
         except urllib.error.HTTPError as e:
+            # errore del secondo tentativo (senza token_saver)
             err = e
             status = e.code
-            # leggi body per diagnosi (puo' contenere messaggio utile)
             try:
                 body = e.read().decode("utf-8", "replace")[:300]
             except Exception:
                 body = ""
-            retry_after = ""
-            try:
-                hdr = e.headers.get("Retry-After") if e.headers else None
-                if hdr is not None and str(hdr).strip():
-                    retry_after = f" | retry-after={str(hdr).strip()[:16]}"
-            except Exception:
-                retry_after = ""
-            raise RuntimeError(f"HTTP {e.code}: {body or e.reason}{retry_after}") from e
+            raise RuntimeError(
+                f"HTTP {e.code}: {body or e.reason}{_retry_after_hdr(e)}") from e
         except Exception as e:
             err = e
             raise
@@ -1710,7 +1795,11 @@ def llm_structure(ext, use_cache=True, profilo=None, primo_contenuto=None):
     # scartare una risposta conforme a "breve" (3-4 moduli) o "approfondita".
     if not _accetta_moduli(nm, nmin, nmax):
         raise RuntimeError(f"struttura scartata: {nm} moduli (ne servono {nmin}-{nmax})")
-    print(f"  struttura da {modello}: {nm} moduli", flush=True)
+    usato = _llm_last_used().get("actual")
+    if usato and usato != modello:
+        print(f"  struttura da {modello} (modello risposta: {usato}): {nm} moduli", flush=True)
+    else:
+        print(f"  struttura da {modello}: {nm} moduli", flush=True)
     if LLM_MODO != "unica":
         # SECONDA FASE: attività di verifica, un modulo per chiamata (in parallelo)
         _llm_attivita_moduli(struct, testo, regole, profilo, models)

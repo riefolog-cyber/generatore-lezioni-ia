@@ -86,7 +86,7 @@ rotte gratuite:
 - `llm_deadline`: 600 s
 - `llm_parallel`: 2 richieste concorrenti (valori ammessi 1–3)
 - `llm_reasoning_effort`: `low` (valori ammessi `low`, `medium`, `high`; riduce i tempi con i modelli che ragionano)
-- `llm_disable_token_saver`: `true`
+- `llm_disable_token_saver`: `true` (invia gli header `X-Token-Saver: off`; `token_saver` non viene messo nel body perché 9router lo rifiuta con HTTP 400. Se un router lo rifiuta, l'app ritenta senza il parametro e lo ricorda per le chiamate successive)
 - `llm_modelli_fallback`: lista di modelli di riserva
 - `llm_probe_timeout`: 12 s (minimo effettivo 10 s, con un nuovo tentativo su timeout)
 

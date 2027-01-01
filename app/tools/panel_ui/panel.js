@@ -1166,7 +1166,7 @@ function _renderDiagRapida(d){
   else lines.push('[RETE] ip=' + (net.ip || '-') + ' porta=' + (net.port || '-') + (net.ok === false ? ' non raggiungibile' : ' ok'));
   const llm = d.llm || {};
   if (llm.error) lines.push('[LLM] errore=' + llm.error);
-  else lines.push('[LLM] attivo=' + (llm.active || '-') + ' configurato=' + (llm.configured || '-') + ' probe_timeout=' + (llm.probe_timeout || '-') + 's budget=' + (llm.probe_budget_s || '-') + 's');
+  else lines.push('[LLM] attivo=' + (llm.active || '-') + ' configurato=' + (llm.configured || '-') + ' usato=' + (llm.used_model || '-') + (llm.token_saver_body_unsupported ? ' token_saver_body=non supportato (gestito)' : '') + ' probe_timeout=' + (llm.probe_timeout || '-') + 's budget=' + (llm.probe_budget_s || '-') + 's');
   const ce = d.check_env || {};
   if (ce.skipped) lines.push('[CHECK_ENV] saltato');
   else if (ce.error) lines.push('[CHECK_ENV] errore=' + ce.error);
@@ -1220,6 +1220,7 @@ if (_btnCd) _btnCd.onclick = async () => {
     const lines = [
       'LLM attivo=' + (d.llm && d.llm.active || '-'),
       'LLM configurato=' + (d.llm && d.llm.configured || '-'),
+      'LLM usato=' + (d.llm && d.llm.used_model || '-'),
       'Probe timeout=' + (d.llm && d.llm.probe_timeout || '-') + 's',
       'Rete ip=' + (d.net && d.net.ip || '-') + ' porta=' + (d.net && d.net.port || '-'),
       'Output root=' + osum.rl + ' lezioni/' + osum.rs + ' singoli (totale ' + osum.rootTotal + '), lezioni/=' + osum.ll + '/' + osum.ls + ' (totale ' + osum.lezioniTotal + ')',
@@ -2075,10 +2076,14 @@ function _renderLlmProbe(s) {
   if (s.error && !s.result) { out.hidden = false; out.textContent = 'Errore probe: ' + s.error; return; }
   const r = s.result || s;
   if (r && r.results) {
-    const rows = ['<div class="probeRow"><strong>Modello attivo:</strong> ' + _esc(r.active || '-') + ' <span class="probeHint">configurato: ' + _esc(r.configured || '-') + '</span></div>'];
+    const topUsed = r.used || r.last_used || '';
+    const topUsedTxt = (topUsed && topUsed !== r.active) ? ' <span class="probeHint">modello usato: ' + _esc(topUsed) + '</span>' : '';
+    const rows = ['<div class="probeRow"><strong>Modello attivo:</strong> ' + _esc(r.active || '-') + topUsedTxt + ' <span class="probeHint">configurato: ' + _esc(r.configured || '-') + '</span></div>'];
     (r.results || []).forEach(x => {
       const hint = x.category ? _llmHint(x.category) : (x.ok ? '' : _llmHint('error'));
-      rows.push('<div class="probeRow">' + _badgeCat(x.category, !!x.ok) + '<strong>' + _esc(x.model || '-') + '</strong><span>' + _esc(String(x.ms || 0)) + 'ms</span>' + (x.error ? '<span class="probeHint">' + _esc(x.error) + '</span>' : (x.reply ? '<span class="probeHint">"' + _esc(x.reply) + '"</span>' : '')) + (hint ? '<span class="probeHint">→ ' + _esc(hint) + '</span>' : '') + '</div>');
+      const used = x.used || '';
+      const usedTxt = (x.ok && used) ? '<span class="probeHint">usato: ' + _esc(used) + '</span>' : '';
+      rows.push('<div class="probeRow">' + _badgeCat(x.category, !!x.ok) + '<strong>' + _esc(x.model || '-') + '</strong>' + usedTxt + '<span>' + _esc(String(x.ms || 0)) + 'ms</span>' + (x.error ? '<span class="probeHint">' + _esc(x.error) + '</span>' : (x.reply ? '<span class="probeHint">"' + _esc(x.reply) + '"</span>' : '')) + (hint ? '<span class="probeHint">→ ' + _esc(hint) + '</span>' : '') + '</div>');
     });
     out.hidden = false; out.innerHTML = rows.join('');
   }
@@ -2164,24 +2169,45 @@ async function refreshLlmStatus() {
   if (!el) return;
   try {
     const s = await api('llm_status');
-    if (s.error) { el.textContent = 'Stato LLM: non disponibile (' + s.error + ')'; el.className = 'upmsg err'; return; }
+    const uEl = $('#llmUsed');
+    if (s.error) {
+      el.textContent = 'Stato LLM: non disponibile (' + s.error + ')';
+      el.className = 'upmsg err';
+      if (uEl) { uEl.textContent = 'Modello in uso: non disponibile'; uEl.className = 'upmsg warn'; }
+      return;
+    }
     const when = s.at ? new Date(s.at * 1000).toLocaleTimeString('it-IT') : 'mai';
-    const mod = s.active || s.configured || '-';
-    const ok = !!s.active;
+    const active = s.active || '';
+    const mod = active || s.configured || '-';
+    const ok = !!active;
+    const lastUsed = s.last_used || '';
+    const reqLast = s.last_requested || '';
+    const usedOk = lastUsed && (!reqLast || reqLast === active || lastUsed === active);
+    const usedActual = (ok && usedOk) ? lastUsed : '';
+    const usedShow = (usedActual && usedActual !== active) ? (active + ' → ' + usedActual) : active;
     const agg = (s.metrics && s.metrics.aggregate) ? s.metrics.aggregate : null;
     const fr = (s.metrics && s.metrics.fallback_refresh) ? (' · fallback: ' + s.metrics.fallback_refresh) : '';
     const cats = (s.metrics && s.metrics.history) ? s.metrics.history.filter(x=>x && x.kind==='probe' && x.category).reduce((acc,x)=>{acc[x.category]=(acc[x.category]||0)+1; return acc;},{}) : {};
     const catStr = Object.keys(cats).length ? (' · categorie: ' + Object.keys(cats).map(k=>_catLabel(k)+'='+cats[k]).join(', ')) : '';
     const ag = agg ? (' · probe ok/fail: ' + (agg.probe_ok||0) + '/' + (agg.probe_fail||0) + catStr) : '';
-    const mismatch = s.active && s.configured && s.active !== s.configured;
+    const mismatch = active && s.configured && active !== s.configured;
     const mIn = $('#llmModel'); if (mIn && !mIn.value) { if (mIn.tagName === 'SELECT') { const o=document.createElement('option'); o.value=s.configured||''; o.textContent=s.configured||'-'; mIn.appendChild(o); mIn.value=s.configured||''; } else { mIn.value = s.configured || ''; } }
     const tIn = $('#llmTtl'); if (tIn && !tIn.value) tIn.value = s.ttl || 300;
     const pIn = $('#llmProbeTimeout'); if (pIn && !pIn.value) pIn.value = s.probe_timeout || 12;
     const bIn = $('#llmProbeBudget'); if (bIn && !bIn.value) bIn.value = s.probe_budget_s || 45;
     const hmk = $('#llmHistoryMaxKb'); if (hmk && !hmk.value) hmk.value = (s.history_max_kb || 256);
     const amk = $('#llmAuditMaxKb'); if (amk && !amk.value) amk.value = (s.audit_max_kb || 256);
-    el.textContent = 'Stato LLM: ' + (ok ? 'attivo' : 'non verificato') + ' · modello: ' + mod + (mismatch ? ' (configurato: ' + s.configured + ')' : '') + ' · ultimo probe: ' + when + ' · TTL: ' + (s.ttl || 300) + 's · timeout probe: ' + (s.probe_timeout || 12) + 's' + fr + ag;
+    el.textContent = 'Stato LLM: ' + (ok ? 'attivo' : 'non verificato') + ' · modello: ' + mod + (ok && usedActual && usedActual !== active ? ' → ' + usedActual : '') + (mismatch ? ' (configurato: ' + s.configured + ')' : '') + ' · ultimo probe: ' + when + ' · TTL: ' + (s.ttl || 300) + 's · timeout probe: ' + (s.probe_timeout || 12) + 's' + fr + ag;
     el.className = 'upmsg ' + (mismatch ? 'warn' : (ok ? 'ok' : 'warn'));
+    if (uEl) {
+      if (ok) {
+        uEl.textContent = 'Modello in uso: ' + usedShow;
+        uEl.className = 'upmsg ' + (mismatch ? 'warn' : 'ok');
+      } else {
+        uEl.textContent = 'Modello in uso: non verificato (configurato: ' + (s.configured || '-') + ')';
+        uEl.className = 'upmsg warn';
+      }
+    }
     const h = $('#llmHistory');
     const hist = (s.metrics && s.metrics.history) ? s.metrics.history : [];
     if (h) {
@@ -2190,7 +2216,7 @@ async function refreshLlmStatus() {
         const lines = ['Storico probe/fallback (ultimi):'];
         hist.slice(-8).reverse().forEach(ev => {
           const ts = ev.at ? new Date(ev.at * 1000).toLocaleTimeString('it-IT') : '-';
-          lines.push(ts + '  ' + (ev.kind || 'probe') + '  attivo=' + (ev.active || '-') + (ev.ok===false?'  FAIL':''));
+          lines.push(ts + '  ' + (ev.kind || 'probe') + '  attivo=' + (ev.active || '-') + (ev.used ? '  usato=' + ev.used : '') + (ev.ok===false?'  FAIL':''));
         });
         h.hidden = false; h.textContent = lines.join('\n');
       }

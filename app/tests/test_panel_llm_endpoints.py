@@ -101,6 +101,43 @@ def test_llm_config_post_and_pin(monkeypatch, tmp_path):
         srv.shutdown()
 
 
+def test_llm_config_verifica_diretta_e_modello_usato(monkeypatch, tmp_path):
+    import panel
+    import new_lesson as nl
+    srv, base = _start_server(monkeypatch, tmp_path)
+    try:
+        from tools import panel_settings
+        monkeypatch.setattr(panel_settings, "update_public", lambda values, path=None: {**panel.CONFIG, **values})
+        monkeypatch.delenv("MINDSMITH_LLM_NO_PROBE", raising=False)
+
+        def boom(*a, **k):
+            raise AssertionError("available_llm_models non deve essere chiamato in salvataggio")
+
+        monkeypatch.setattr(nl, "available_llm_models", boom)
+        visti = []
+
+        def fake_detail(model, timeout=None):
+            visti.append((model, timeout))
+            return True, {"model": model, "used": "qwen/qwen3.8-27b", "ok": True,
+                          "ms": 1, "reply": "OK", "error": None, "category": None}
+
+        monkeypatch.setattr(nl, "probe_llm_model_detail", fake_detail)
+        monkeypatch.setattr(nl, "_LLM_VERIFIED", {"at": 0.0, "models": [], "active": None, "error": None})
+        monkeypatch.setattr(nl, "_LLM_LAST_USED", {"requested": "comboact", "actual": "qwen/qwen3.8-27b", "at": 123.0})
+        code, j = _post(base + "/api/llm_config", {"llm_model": "comboact", "llm_verify_ttl": 120, "llm_probe_timeout": 7})
+        assert code == 200 and j["ok"] is True, j
+        assert visti == [("comboact", None)]
+        assert j.get("used_model") == "qwen/qwen3.8-27b"
+        assert nl._LLM_VERIFIED["active"] == "comboact"
+        code, st, body = _get(base + "/api/llm_status")
+        sj = json.loads(body)
+        assert sj["active"] == "comboact"
+        assert sj["last_used"] == "qwen/qwen3.8-27b"
+        assert sj["used_model"] == "qwen/qwen3.8-27b"
+    finally:
+        srv.shutdown()
+
+
 def test_llm_config_probe_budget(monkeypatch, tmp_path):
     import panel
     import new_lesson as nl
