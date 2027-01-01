@@ -176,15 +176,6 @@ def test_extra_keys_varia_fra_moduli():
         f"{scelte}")
 
 
-def test_extra_keys_bes_riduce_le_attivita():
-    m = _modulo_ricco()
-    standard = nl._extra_keys(0, modulo=m, profilo={"obiettivo": "auto"})
-    bes = nl._extra_keys(0, modulo=m,
-                         profilo={"obiettivo": "auto", "accessibilita": "bes"})
-    assert len(standard) == 2
-    assert len(bes) == 1, "il profilo BES deve dimezzare il carico cognitivo"
-
-
 def test_extra_keys_segue_l_obiettivo_bloom():
     m = _modulo_ricco()
     analisi = nl._extra_keys(0, modulo=m, profilo={"obiettivo": "analisi"})

@@ -15,7 +15,6 @@ Copre anche i due bug che hanno reso le lezioni inutilizzabili:
     rispondeva alla posizione invece che al contenuto.
 """
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -354,115 +353,6 @@ def _autoavvanza_gen(lezione, js):
     return json.loads(_h.unescape(testo))
 
 
-BES_SLIDES = [
-    {"title": "Modulo 1 - Argomento", "icon": "📘",
-     "blocks": [{"callout": "Modulo 1"}, {"h1": "Modulo 1"}, {"p": "Testo."}],
-     "narration": "Modulo 1."},
-    # slide con DUE attivita': in BES/DSA deve restarne una sola
-    {"title": "Quiz e vero/falso - modulo 1", "icon": "❓",
-     "blocks": [{"quiz": {
-         "q": "Domanda con quattro opzioni",
-         "opts": [{"t": "giusta", "ok": True, "fb": "perche si"},
-                  {"t": "sbagliata A", "ok": False, "fb": ""},
-                  {"t": "sbagliata B", "ok": False, "fb": ""},
-                  {"t": "sbagliata C", "ok": False, "fb": ""}],
-         "ok": "Esatto!", "ko": "Rileggi."}},
-                {"vf": [{"t": "Affermazione", "ok": True, "fb": "s"},
-                        {"t": "Altra", "ok": False, "fb": "s"}]}],
-     "narration": "Verifica."},
-]
-BES_PAYLOAD = {"titolo": "Prova BES", "slides": BES_SLIDES, "profilo": {}}
-
-
-@pytest.fixture(scope="module")
-def lezione_bes():
-    import player_template as pt
-
-    d = Path(tempfile.mkdtemp())
-    pt.write_player(d, "Prova BES", tema="dark")
-    (d / "lesson-data.js").write_text(
-        "window.LESSON_DATA = " + json.dumps(BES_PAYLOAD, ensure_ascii=False) + ";\n",
-        encoding="utf-8")
-    pt.bust_cache(d)
-    yield d
-    shutil.rmtree(d, ignore_errors=True)
-
-
-BES_JS = r"""
-// Stessa forma del test del quaderno (che gira in Chrome headless):
-// `load` + un unico setTimeout. Niente `await`: le promise non si risolvono
-// sotto `--virtual-time-budget` e `--dump-dom` catturerebbe il placeholder.
-window.addEventListener('load', () => setTimeout(() => {
-  const out = document.getElementById('r');
-  const e = {};
-  try {
-    const A = window.LESSON_API;
-    A.go(1);
-    e.opzioni_prima = document.querySelectorAll('.opt').length;
-    e.vf_prima = !!document.querySelector('.vf');
-    e.fs_prima = getComputedStyle(document.querySelector('#slide p') ||
-      document.getElementById('slide')).fontSize;
-    const b = document.getElementById('btnBes');
-    e.bottone_bes = !!b;
-    b.click();
-    e.attiva = document.documentElement.dataset.bes === '1';
-    e.opzioni_dopo = document.querySelectorAll('.opt').length;
-    e.vf_dopo = !!document.querySelector('.vf');
-    e.nota = !!document.querySelector('.besnote');
-    e.fs_dopo = getComputedStyle(document.querySelector('#slide p') ||
-      document.getElementById('slide')).fontSize;
-    const testi = [...document.querySelectorAll('.opt')].map(x => x.textContent);
-    e.testi = testi;
-    e.giusta_presente = testi.some(t => t.includes('giusta'));
-    e.totale = A.scoreMetrics().t;
-    b.click();
-    e.dopo_disattivato = document.querySelectorAll('.opt').length;
-    e.vf_tornata = !!document.querySelector('.vf');
-    e.bes_spento = document.documentElement.dataset.bes !== '1';
-    out.textContent = JSON.stringify(e);
-  } catch (x) { out.textContent = 'ERRORE: ' + x.message; }
-}, 1200));
-"""
-
-
-def test_modalita_bes_riduce_le_attivita_ma_il_punteggio_no(lezione_bes):
-    """Il BES/DSA lato studente: meno roba da fare, ma gli stessi punti.
-
-    Nascondere un'attivita' non deve MAI regalare punti: se il denominatore
-    si riducesse, saltare le attivita' nascoste migliorerebbe il voto senza
-    che lo studente abbia imparato niente.
-    """
-    r = _autoavvanza_gen(lezione_bes, BES_JS)
-    assert r["bottone_bes"] is True, "manca l'interruttore BES/DSA"
-    # prima: 4 opzioni e la seconda attivita' presente
-    assert r["opzioni_prima"] == 4, f"il quiz non mostra 4 opzioni: {r['opzioni_prima']}"
-    assert r["vf_prima"] is True
-    # dopo: 3 opzioni, una sola attivita', nota esplicativa
-    assert r["attiva"] is True, "la modalita' non si e' attivata"
-    assert r["opzioni_dopo"] == 3, (
-        f"in BES/DSA le opzioni devono scendere a 3, sono {r['opzioni_dopo']}")
-    assert r["vf_dopo"] is False, "la seconda attivita' doveva essere nascosta"
-    assert r["nota"] is True, "manca la nota che spiega la riduzione"
-    # la risposta corretta non puo' sparire: altrimenti il quiz e' irrisolvibile
-    assert r["giusta_presente"] is True, (
-        f"la risposta corretta non e' fra le opzioni mostrate: {r['testi']}")
-    # il testo RENDERIZZATO deve crescere davvero (pixel, non variabile CSS)
-    def _px(v):
-        return float(str(v).replace("px", "").strip() or 0)
-    assert _px(r["fs_dopo"]) > _px(r["fs_prima"]), (
-        f"il testo non e' aumentato: {r['fs_prima']} -> {r['fs_dopo']}")
-    # il punteggio NON cambia: quiz 1 punto + vero/falso 2 quesiti = 3.
-    # Con l'attivita' nascosta il totale deve restare 3: ridurlo regalerebbe
-    # punti a chi non risponde, il difetto gia' corretto per le attivita' saltate.
-    assert r["totale"] == 3, (
-        f"il totale deve restare 3 (=1 quiz + 2 quesiti vero/falso) anche con "
-        f"una attivita' nascosta, e' {r['totale']}: nascondere non regala punti")
-    # disattivando, tutto torna
-    assert r["bes_spento"] is True
-    assert r["dopo_disattivato"] == 4, "disattivando devono tornare 4 opzioni"
-    assert r["vf_tornata"] is True, "disattivando l'attivita' deve tornare"
-
-
 def test_il_bottone_schermo_intero_e_in_testata():
     """Lo studente chiedeva lo schermo intero VISIBILE: sta in testata,
     non piu' sepolto dentro il menu ☰ (che sul telefono non si vede)."""
@@ -704,21 +594,11 @@ def test_risposta_esatta_crea_il_punto_e_non_il_segnalibro(lezione):
     assert not r["segnalibri"], "una risposta corretta non deve generare un segnalibro"
 
 
-# ------------------- BES/DSA e assenza di chiamate al server
-def test_in_bes_nasconde_solo_i_contatori_e_il_player_non_contatta_il_server():
-    """In BES/DSA spariscono streak e punteggio, non le attività.
-
-    Il player semplificato non invia più risultati a una classifica di classe:
+# ------------------- player autonomo, senza chiamate al server
+def test_il_player_non_contatta_il_server():
+    """Il player non invia risultati a una classifica di classe:
     deve restare un file autonomo, senza fetch verso /api/.
     """
     js = (BASE / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
-    i = js.find("function _nascondiCompetizione()")
-    assert i > 0
-    corpo = js[i:i + 700]
-    ids = re.search(r"\[([^\]]*streak[^\]]*)\]\.forEach", corpo)
-    assert ids, "il ciclo di occultamento degli elementi di competizione e' sparito"
-    nascosti = [x.strip().strip("\'") for x in ids.group(1).split(",")]
-    assert set(nascosti) == {"streak", "score"}, (
-        f"in BES/DSA vanno nascosti solo streak e score, non {nascosti}")
     assert "sendbtn" not in js and "/api/classifica" not in js
     assert "fetch('/api/" not in js

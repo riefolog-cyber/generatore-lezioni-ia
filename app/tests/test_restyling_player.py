@@ -259,10 +259,9 @@ def test_concentrazione_nel_template_e_nel_js(tmp_path):
     assert "concentrazione (Esc per uscire)" in html
     assert "function vaiConcentrazione(on)" in PLAYER_JS
     assert "e.key === 'c'" in PLAYER_JS
-    # due guardie: esame (timer visibile) e BES/DSA (menu a portata di mano)
+    # guardia esame: il timer deve restare visibile
     corpo = PLAYER_JS.split("function vaiConcentrazione(on)")[1].split("const _btnCalm")[0]
     assert "lessonMode === 'exam'" in corpo
-    assert "&& BES" in corpo
 
 
 def test_css_concentrazione_nasconde_anche_da_tastiera():

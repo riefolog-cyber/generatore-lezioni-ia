@@ -598,13 +598,12 @@ MATERIALE DIDATTICO:
 
 
 def profilo_istruzioni(profilo):
-    """Istruzioni LLM dal profilo (durata/livello/obiettivo Bloom/accessibilità)."""
+    """Istruzioni LLM dal profilo (durata/livello/obiettivo Bloom)."""
     if not isinstance(profilo, dict):
         return ""
     durata = profilo.get("durata", "standard")
     livello = profilo.get("livello", "intermedio")
     obiettivo = profilo.get("obiettivo", "comprensione")
-    bes = profilo.get("accessibilita") == "bes"
     liv = {"base": "linguaggio semplice, definisci ogni termine tecnico, esempi concreti",
            "intermedio": "linguaggio chiaro ma preciso, collegamenti tra concetti",
            "avanzato": "dettagli, casi limite, distinzioni sottili, niente banalizzazioni"}.get(livello, "")
@@ -619,17 +618,6 @@ def profilo_istruzioni(profilo):
               "comprensione": "verifica la comprensione: spiega con parole tue, esempi, confronti",
               "applicazione": "verifica l'uso: casi concreti, cosa faresti, errori tipici",
               "analisi": "verifica l'analisi: confronta, scomponi, trova relazioni ed errori"}.get(obiettivo, "")
-    # Il profilo BES/DSA ora cambia il GENERE del materiale, non solo la riga
-    # di istruzioni: prima cambiava una frase e il resto restava identico
-    # (stesse 4 opzioni, stesse 10 attività, stessi termini non spiegati).
-    if bes:
-        return (f"- PROFILO LEZIONE: durata {durata}, livello {livello} ({liv}). "
-                f"Obiettivo Bloom: {obiettivo} ({ob}). "
-                f"ACCESSIBILITÀ BES/DSA ATTIVA: massimo 3 opzioni per domanda, "
-                f"frasi brevi (max 12 parole), nessun termine tecnico senza "
-                f"definizione fra parentesi, massimo 1 attività di verifica per "
-                f"modulo, distrattori molto diversi dalla risposta corretta "
-                f"(niente quasi-synonimi), e una sola sequenza di passi.")
     return (f"- PROFILO LEZIONE: durata {durata}, livello {livello} ({liv}). "
             f"Obiettivo Bloom: {obiettivo} ({ob}).")
 
@@ -1688,10 +1676,10 @@ def llm_structure(ext, use_cache=True, profilo=None, primo_contenuto=None):
     else:
         # PRIMA FASE: scheletro (titolo, testi, scaletta dei moduli). Richiesta
         # piccola: anche le rotte con tetto di token basso la completano.
-        # NB: `obiettivo` e `accessibilita` vanno passati esplicitamente: il
-        # prompt li contiene e una dimenticanza qui faceva fallire TUTTA la
-        # fase 1 con KeyError, poi mascherata dal fallback (lezione senza
-        # moduli e senza quiz invece di un errore chiaro).
+        # NB: `obiettivo` va passato esplicitamente: il prompt lo contiene e
+        # una dimenticanza qui faceva fallire TUTTA la fase 1 con KeyError,
+        # poi mascherata dal fallback (lezione senza moduli e senza quiz
+        # invece di un errore chiaro).
         prompt = PROMPT_SCHELETRO.format(nmin=nmin, nmax=nmax, regole=regole,
                                          profilo_istruzioni=profilo_istruzioni(profilo),
                                          obiettivo=(profilo or {}).get("obiettivo", "auto"),
@@ -1783,7 +1771,6 @@ def _llm_cache_key(ext, profilo=None):
         txt, LLM_URL, str(LLM_MODEL or ""),
         str(MIN_MODULI), str(MAX_MODULI), str(FLATTEN_LIMIT),
         str(p.get("durata", "")), str(p.get("livello", "")), str(p.get("obiettivo", "")),
-        str(p.get("accessibilita", "")),
         CACHE_VERSION,
     ])
     return hashlib.sha1(payload.encode("utf-8")).hexdigest()
@@ -1803,7 +1790,6 @@ def _llm_cache_key_attivita(modulo, profilo, modelli):
         json.dumps(list(modelli or []), ensure_ascii=False),
         str((profilo or {}).get("durata", "")), str((profilo or {}).get("livello", "")),
         str((profilo or {}).get("obiettivo", "")),
-        str((profilo or {}).get("accessibilita", "")),
         CACHE_VERSION + "|att",
     ])
     return hashlib.sha1(payload.encode("utf-8")).hexdigest()

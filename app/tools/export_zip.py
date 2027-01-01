@@ -194,7 +194,7 @@ CONTENUTO DELLA LEZIONE
     Cosa faresti?, Trova l'errore, abbinamenti, smista nelle categorie,
     flashcard, quaderno, sfida finale lampo
   - Punteggio, stelle, medaglia e badge; tema chiaro/scuro, modalita'
-    esame, panoramica di tutte le slide (tasto O), accessibilita' BES/DSA
+    esame, panoramica di tutte le slide (tasto O), accessibilita'
   - A fine lezione lo studente scarica il proprio report (CSV/JSON/PDF):
     nessun dato viene inviato a un server
   - Non serve internet e non serve installare niente per vederla

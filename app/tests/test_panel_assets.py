@@ -170,31 +170,19 @@ def test_la_diagnostica_senza_javascript_e_indicata():
     assert "/api/diagnostica" in html, "il ripiego deve indicare la rotta della diagnostica"
 
 
-# ------------------------------------- BES/DSA: solo lato studente
-def test_il_pannello_non_ha_piu_la_voce_accessibilita():
-    """La scelta BES/DSA e' stata tolta dal pannello e lasciata allo studente.
-
-    Motivo: dal pannello serviva a cambiare il TESTO generato e costringeva a
-    rigenerare la lezione; nello studente (menu Attivita') riduce subito
-    opzioni e attivita', senza toccare i dati. Il pannello deve quindi
-    mandare `standard`, ma senza crashare se il selettore non c'e' piu'.
-    """
+# ------------------------------------- profilo del pannello
+def test_il_pannello_ha_solo_i_tre_parametri_del_profilo():
+    """Il pannello invia solo durata, livello e obiettivo."""
     html = io.open(UI / "index.html", encoding="utf-8").read()
-    assert 'id="profAccess"' not in html, (
-        "il selettore Accessibilita' e' tornato nel pannello")
-    assert "Accessibilità <select" not in html, (
-        "l'etichetta Accessibilita' e' tornata nel pannello")
-    # gli altri tre parametri del profilo restano
+    assert 'id="profAccess"' not in html
     for s in ("profDurata", "profLivello", "profObiettivo"):
         assert f'id="{s}"' in html, f"il selettore {s} e' sparito per errore"
     js = io.open(UI / "panel.js", encoding="utf-8").read()
     k = js.find("function profilo()")
     assert k > 0
-    corpo = js[k:k + 600]
-    # con il selettore assente `$("#profAccess").value` darebbe TypeError
-    assert "acc ? acc.value : 'standard'" in corpo, (
-        "profilo() deve tollerare l'assenza del selettore, altrimenti la "
-        "generazione dal pannello va in crash")
+    corpo = js[k:k + 300]
+    assert "profDurata" in corpo and "profLivello" in corpo and "profObiettivo" in corpo
+    assert "profAccess" not in corpo
 
 
 # ------------------------------- Whisper nel pannello: backend, non solo pip

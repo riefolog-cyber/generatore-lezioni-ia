@@ -81,7 +81,6 @@ DEFAULT_CONFIG = {
     "profilo_durata": "standard",
     "profilo_livello": "intermedio",
     "profilo_obiettivo": "auto",
-    "profilo_accessibilita": "standard",
     # IP fisso mostrato come indirizzo LAN in classe (es. "192.168.0.2"):
     # utile con router senza internet, dove l'auto-rilevamento fallisce.
     # Vuoto = rilevamento automatico.
@@ -97,27 +96,21 @@ DEFAULT_CONFIG = {
 PROFILO_DURATE = ("breve", "standard", "approfondita")
 PROFILO_LIVELLI = ("base", "intermedio", "avanzato")
 PROFILO_OBIETTIVI = ("conoscenza", "comprensione", "applicazione", "analisi", "auto")
-PROFILO_ACCESSIBILITA = ("standard", "bes")
 
 
 def normalize_profilo(data):
-    """Valida il profilo lezione (durata/livello/obiettivo Bloom/accessibilità)."""
+    """Valida il profilo lezione (durata/livello/obiettivo Bloom)."""
     d = data if isinstance(data, dict) else {}
     durata = str(d.get("durata") or d.get("profilo_durata") or "standard").lower()
     livello = str(d.get("livello") or d.get("profilo_livello") or "intermedio").lower()
     obiettivo = str(d.get("obiettivo") or d.get("profilo_obiettivo") or "auto").lower()
-    access = str(d.get("accessibilita") or d.get("profilo_accessibilita")
-                 or "standard").lower()
     if durata not in PROFILO_DURATE:
         durata = "standard"
     if livello not in PROFILO_LIVELLI:
         livello = "intermedio"
     if obiettivo not in PROFILO_OBIETTIVI:
         obiettivo = "comprensione"
-    if access not in PROFILO_ACCESSIBILITA:
-        access = "standard"
-    return {"durata": durata, "livello": livello, "obiettivo": obiettivo,
-            "accessibilita": access}
+    return {"durata": durata, "livello": livello, "obiettivo": obiettivo}
 
 
 def _clamp_int(value, default, lo, hi):
@@ -222,10 +215,10 @@ def load_config():
     cfg["theme"] = theme if theme in ("dark", "light") else "dark"
     whisper = str(cfg.get("whisper_model", "base") or "base").strip().lower()
     cfg["whisper_model"] = whisper if whisper in ("tiny", "base", "small") else "base"
+    cfg.pop("profilo_accessibilita", None)
     prof = normalize_profilo(cfg)
     cfg["profilo_durata"], cfg["profilo_livello"], cfg["profilo_obiettivo"] = \
         prof["durata"], prof["livello"], prof["obiettivo"]
-    cfg["profilo_accessibilita"] = prof["accessibilita"]
     _CFG_CACHE = (cfg, mtime, str(p), env_key)
     return dict(cfg)
 

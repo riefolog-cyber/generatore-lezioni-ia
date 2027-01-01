@@ -238,79 +238,6 @@ const MODNAV = slides.map((s, i) => {
 }).filter(Boolean);
 const LAST = slides.length - 1;
 
-// ------------------------------------------------------------- modalità BES/DSA
-// Fino a oggi il profilo BES/DSA esisteva SOLO in fase di generazione (meno
-// opzioni, meno attività) e nel player non c'era nulla: per lo studente che
-// riceve una lezione generata in modalità standard la differenza era ZERO.
-//
-// Qui è uno STUDENTE-SIDE toggle: riduce davvero il CARICO COGNITIVO, non
-// solo l'aspetto.
-//   - quiz/scenario: al massimo 3 opzioni, SEMPRE conservando quella giusta
-//     (tagliando a caso si possono perdere risposte utili: il quiz diventa
-//     irrisolvibile o fuorviante);
-//   - una sola attività per slide: le altre restano raggiungibili, non spariscono;
-//   - testo e spaziature più larghi;
-//   - via streak e contatore in testata: la competizione è ciò che alimenta
-//     distrazione, frustrazione e ansia sui profili BES/DSA.
-// La scelta resta sul dispositivo, quindi non va riattivata a ogni lezione.
-const BES_KEY = DATA_KEY + '-bes';
-// la lezione può dichiarare il profilo: se l'ha generata il docente in BES/DSA,
-// la modalita' parte gia' attiva e il docente vede che e' stata applicata.
-let BES = (data.profilo && data.profilo.accessibilita === 'bes') || false;
-try {
-  const scelto = localStorage.getItem(BES_KEY);
-  if (scelto === '1' || scelto === '0') BES = scelto === '1';
-} catch (e) {}
-// quante opzioni mostrare: 3 in BES/DSA. `_tagliaOpzioni` garantisce che la
-// risposta corretta resti fra quelle mostrate (vedi new_lesson._taglia_opzioni).
-function _tagliaOpzioni(opts, maxn) {
-  if (!Array.isArray(opts)) return [];
-  if (opts.length <= maxn) return opts;
-  const giuste = opts.filter(o => o && o.ok);
-  const altre = opts.filter(o => o && !o.ok);
-  // si tiene SEMPRE la risposta corretta: senza di essa il quiz non ha soluzione
-  const tenute = giuste.slice(0, 1).concat(altre.slice(0, Math.max(0, maxn - 1)));
-  return tenute;
-}
-function _paintBes() {
-  document.documentElement.dataset.bes = BES ? '1' : '';
-  const b = _safe('btnBes');
-  if (b) {
-    b.setAttribute('aria-pressed', BES ? 'true' : 'false');
-    b.classList.toggle('on', BES);
-    const t = b.querySelector('.abtx');
-    if (t) t.textContent = BES ? 'BES/DSA: attiva' : 'Modalità BES/DSA';
-  }
-  _nascondiCompetizione();
-}
-function setBes(on) {
-  BES = !!on;
-  try { localStorage.setItem(BES_KEY, BES ? '1' : '0'); } catch (e) {}
-  // la slide corrente va ridisegnata: il numero di opzioni e' diverso
-  try { render(cur); } catch (e) {}
-  // nasconde DOPO il ridisegno, non prima: `render()` chiama `paintScore()`,
-  // che riaccende `score` e `streak`. Nascosti prima, tornavano visibili
-  // (l'ho visto nello screenshot: il contatore rimaneva in testata).
-  _paintBes();
-  try { paintDots(); } catch (e) {}
-}
-function _nascondiCompetizione() {
-  // In BES/DSA via la serie di risposte giuste ("streak") e il contatore in
-  // testata: sono cio' che lo STA (frustrazione, ansia da confronto).
-  if (!BES) return;
-  ['streak', 'score'].forEach(id => {
-    const n = _safe(id);
-    if (n) n.hidden = true;
-  });
-}
-const _besBtn = _safe('btnBes');
-if (_besBtn) _besBtn.onclick = () => setBes(!BES);
-// Stato iniziale SENZA render: render(cur) arriva in fondo allo script, quando
-// SCORE_REV, REDUCED_MOTION e lessonMode sono gia' inizializzate. Il vecchio
-// setBes(BES) anticipato faceva fallire il primo render con ReferenceError TDZ
-// (inghiottito dai try/catch) e costringeva a un doppio disegno.
-_paintBes();
-
 // Modalità operative: studente (predefinita) ed esame.
 let lessonMode = 'student';
 let examOrder = [], examPos = 0, examTimer = null, examEndsAt = 0, examDone = false;
@@ -659,9 +586,7 @@ function paintScore() {
   SCORE_REV++;
   const M = scoreMetrics();
   const st = $('#score');
-  // In BES/DSA il contatore e la serie restano nascosti: questa funzione viene
-  // richiamata a ogni risposta e li riaccenderebbe da sola (vedi _nascondiCompetizione).
-  if (st && M.t > 0 && !BES) { st.hidden = false; st.textContent = '⭐ ' + M.e + '/' + M.t; }
+  if (st && M.t > 0) { st.hidden = false; st.textContent = '⭐ ' + M.e + '/' + M.t; }
   else if (st) st.hidden = true;
   reportProgress(buildProgress());
   // streak: si aggiorna SOLO quando la slide completa è stata corretta (esito
@@ -672,7 +597,7 @@ function paintScore() {
       STREAK.cur = M.e === M.tSvolte ? STREAK.cur + 1 : 0;
       if (STREAK.cur > STREAK.best) { STREAK.best = STREAK.cur; saveStreak(); }
     }
-    if (STREAK.cur >= 2 && !BES) { sc.hidden = false; sc.textContent = '🔥 ' + STREAK.cur + ' di fila'; }
+    if (STREAK.cur >= 2) { sc.hidden = false; sc.textContent = '🔥 ' + STREAK.cur + ' di fila'; }
     else sc.hidden = true;
   }
   checkBadges();
@@ -1417,33 +1342,9 @@ function render(i) {
   // proprio ordine stabile fra le visite (vedi stableOrder).
   // I blocchi senza tipo riconosciuto restituiscono null: vanno scartati qui,
   // altrimenti `b.style` su un nodo non-Elemento fa eccezione.
-  //
-  // BES/DSA: sulla slide resta UNA SOLA attività. È la leva più forte sul
-  // carico cognitivo — lo studente vede un quesito, risponde, passa avanti.
-  // Le altre NON vengono distrutte: restano nei dati, quindi disattivando la
-  // modalità riappaiono tutte, e il punteggio le conta comunque (il
-  // denominatore resta il totale reale, non quello ridotto: nasconderle non
-  // deve regalare punti).
-  const grezzi = s.blocks || [];
-  const primoAttivo = BES
-    ? grezzi.findIndex(b => b && ACT_TYPES.some(t => b[t]))
-    : -1;
-  const blocks = grezzi
-    .map((b, bi) => {
-      // dopo la prima attività, in BES/DSA, non si rende nulla
-      if (primoAttivo >= 0 && bi > primoAttivo) return null;
-      return renderBlock(b, i, bi);
-    })
+  const blocks = (s.blocks || [])
+    .map((b, bi) => renderBlock(b, i, bi))
     .filter(Boolean);
-  if (primoAttivo >= 0) {
-    const nascoste = grezzi.filter(b => b && ACT_TYPES.some(t => b[t])).length - 1;
-    if (nascoste > 0) {
-      box.appendChild(el('div', 'besnote',
-        '♿ Una attività alla volta. ' + nascoste
-        + (nascoste === 1 ? ' altra attività' : ' altre attività')
-        + ' restano disponibili se disattivi la modalità BES/DSA.'));
-    }
-  }
   blocks.forEach((b, k) => {
     // l'animazione di ingresso si applica solo se l'utente non ha chiesto
     // riduzione del movimento: sotto prefers-reduced-motion ogni blocco leggeva
@@ -1565,16 +1466,14 @@ function answerFeedback(good, okTxt, koTxt, fbTxt) {
 function blockQuiz(q, idx, bidx) {
   const w = el('div', 'quiz');
   w.appendChild(el('q', null, q.q));
-  // In BES/DSA si mostrano al massimo 3 opzioni. `_tagliaOpzioni` tiene SEMPRE
-  // la risposta corretta: tagliando a cieco il quiz diventerebbe irrisolvibile.
   // Il dataset conserva l'indice REALE in `q.opts`, quindi la valutazione
-  // continua a guardare l'opzione originaria, non la posizione mostrata.
-  const shown = BES ? _tagliaOpzioni(q.opts, 3) : q.opts;
+  // guarda l'opzione originaria, non la posizione mostrata.
+  const shown = q.opts;
   // Ordine casuale coerente: la lettera segue la posizione mostrata e il
   // dataset conserva l'indice reale per valutare correttamente la risposta.
   // L'ordine è memorizzato per (slide, blocco): resta identico fra Indietro e
   // Avanti, così lo studente risponde al contenuto e non alla posizione.
-  const order = stableOrder(idx, bidx, 'quiz' + (BES ? 'B' : ''), shown.length,
+  const order = stableOrder(idx, bidx, 'quiz', shown.length,
                             () => shuffleOpts(shown));
   order.forEach((k, pos) => {
     const o = shown[k];
@@ -1586,9 +1485,7 @@ function blockQuiz(q, idx, bidx) {
   });
   const fb = el('div', 'fb');
   w.appendChild(fb);
-  // indice della risposta corretta NEL SET MOSTRATO: con il taglio BES non
-  // coincide piu' con quello di `q.opts`, quindi va ricalcolato qui. Usare
-  // quello di `q.opts` evidenzierebbe un'opzione non presente a schermo.
+  // indice della risposta corretta fra le opzioni mostrate
   const giIdx = shown.findIndex(o => o && o.ok);
   const reveal = (btn) => {
     const k = +btn.dataset.k;
@@ -1655,11 +1552,8 @@ function blockQuiz(q, idx, bidx) {
 function blockScenario(s, idx, bidx) {
   const m = el('div', 'scn');
   m.appendChild(el('div', 'situ', s.situazione));
-  // BES/DSA: al massimo 3 opzioni, con la corretta sempre conservata. Qui la
-  // valutazione passa per `dataset.ok` e non per l'indice, quindi il taglio
-  // non richiede riallineare indici come nel quiz.
-  const shown = BES ? _tagliaOpzioni(s.opts, 3) : s.opts;
-  stableOrder(idx, bidx, 'scn' + (BES ? 'B' : ''), shown.length,
+  const shown = s.opts;
+  stableOrder(idx, bidx, 'scn', shown.length,
               () => shuffleOpts(shown)).forEach((k, pos) => {
     const o = shown[k];
     const btn = el('button', 'opt');
@@ -2836,7 +2730,7 @@ function _sincronizzaNota() {
 })();
 
 // Lettura ad alta voce con la sintesi vocale del browser (nessuna rete, nessun
-// servizio esterno): utile per BES/DSA e per ripassare ascoltando. La voce
+// servizio esterno): utile per ripassare ascoltando. La voce
 // italiana viene scelta se disponibile; la lettura si ferma cambiando slide.
 (function speakSlide() {
   const b = _safe('btnSpeak');
@@ -3186,13 +3080,11 @@ function vaiProssimaAttivita() {
 const _btnNextAct = _btn('btnNextAct');
 if (_btnNextAct) _btnNextAct.onclick = vaiProssimaAttivita;
 // Concentrazione: via header/mappa/navigazione per leggere o proiettare.
-// Niente in esame (il timer deve restare visibile) ne' in BES/DSA (il menu
-// Attivita' e' lo strumento principale). Si esce con Esc o la pillola.
+// Niente in esame (il timer deve restare visibile). Si esce con Esc o la pillola.
 function vaiConcentrazione(on) {
   const h = document.documentElement;
   const vuol = on === undefined ? !h.classList.contains('calm') : on;
   if (vuol && lessonMode === 'exam') { chipMsg('In esame la barra resta visibile: mostra il timer.'); return; }
-  if (vuol && BES) { chipMsg('Concentrazione non attiva in modalità BES/DSA: il menu Attività deve restare a portata di mano.'); return; }
   const ex = _btn('btnCalmExit');
   h.classList.toggle('calm', vuol);
   if (ex) { ex.hidden = !vuol; if (vuol) ex.focus(); }

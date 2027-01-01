@@ -271,8 +271,6 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
   <div id="actmenu">
     <button id="btnAtt" class="hbtn" title="Accessibilità e strumenti di lavoro" aria-haspopup="true" aria-expanded="false"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/></svg></span><span class="lbl">Attività</span><span class="caret">▾</span></button>
     <div id="actdrop" hidden>
-      <button id="btnBes" class="abb" aria-pressed="false" title="Modalità BES/DSA: meno opzioni, una attività alla volta, testo più grande, senza contatori">
-        <span class="abic">♿</span><span class="abtx">Modalità BES/DSA</span></button>
       <div id="accMenu">
         <div class="accLab">Accessibilità</div>
         <button id="btnZoom" class="abar" title="Dimensione del testo (Z)">A</button>

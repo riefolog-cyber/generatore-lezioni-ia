@@ -1546,7 +1546,7 @@ def test_hub_evidenzia_la_lezione_in_classe(tmp_path, monkeypatch):
 - layer 89 sui quattro fogli: atelier editoriale con filetti doppi, ombre
   nette "stampate", angoli compatti e controlli squadrati; rimossi i selettori
   generici morti .card/.panel/.box del layer 87/88;
-- review: cache LLM protetta da lock e chiavi che includono l'accessibilita',
+- review: cache LLM protetta da lock e chiavi che includono il profilo,
   voce negativa nella cache gzip per i file non comprimibili, fsync sulle
   impostazioni, gestione errori nelle chiamate fetch del pannello;
 - follow-up: download ZIP della lezione dal pannello (in memoria, senza file
@@ -1580,16 +1580,15 @@ def _senza_commenti_r89(css):
 
 # ------------------------------------------------------------------ grafica
 # ------------------------------------------------------------------- review
-def test_cache_llm_con_lock_e_accessibilita(tmp_path, monkeypatch):
+def test_cache_llm_con_lock_e_profilo(tmp_path, monkeypatch):
     import new_lesson as nl
 
     ext = {"title": "T", "sections": [{"heading": "H", "paras": ["x"]}]}
     assert nl._llm_cache_key(ext) != nl._llm_cache_key(
-        ext, {"durata": "standard", "livello": "intermedio",
-              "obiettivo": "auto", "accessibilita": "bes"})
+        ext, {"durata": "standard", "livello": "avanzato", "obiettivo": "auto"})
     mod = {"titolo": "M", "testo": "testo", "punti": ["a"], "keywords": ["k"]}
-    assert nl._llm_cache_key_attivita(mod, {"accessibilita": "standard"}, []) != \
-        nl._llm_cache_key_attivita(mod, {"accessibilita": "bes"}, [])
+    assert nl._llm_cache_key_attivita(mod, {"obiettivo": "auto"}, []) != \
+        nl._llm_cache_key_attivita(mod, {"obiettivo": "analisi"}, [])
     assert isinstance(nl.LLM_CACHE_LOCK, type(threading.RLock()))
     monkeypatch.setattr(nl, "LLM_CACHE_DIR", tmp_path)
     key = nl._llm_cache_key(ext)

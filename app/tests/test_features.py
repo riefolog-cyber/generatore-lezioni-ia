@@ -244,12 +244,8 @@ def test_player_classroom_modes_and_service_worker(tmp_path):
     assert 'id="examTimer"' in html and 'id="examBanner"' in html
     assert "btnModeTeacher" not in js and "data-mode=\"teacher\"" not in css
     # L'ordine delle opzioni resta stabile fra Indietro e Avanti, così lo
-    # studente risponde al contenuto e non alla posizione. La chiave di
-    # memorizzazione porta un suffisso quando il set mostrato cambia (BES/DSA
-    # ne mostra meno): senza, l'ordine salvato per 4 opzioni sarebbe
-    # riutilizzato su 3 e l'opzione mostrata non corrisponderebbe a quella
-    # salvata.
-    assert "stableOrder(idx, bidx, 'quiz' + (BES ? 'B' : ''), shown.length," in js
+    # studente risponde al contenuto e non alla posizione.
+    assert "stableOrder(idx, bidx, 'quiz', shown.length," in js
     assert "function shuffleOpts(opts)" in js
     assert "function stableOrder(idx, bidx, kind, n, factory)" in js
     assert "String.fromCharCode(65 + pos)" in js

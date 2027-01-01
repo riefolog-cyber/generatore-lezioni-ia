@@ -581,14 +581,8 @@ $('#btnCancelJob').onclick = async () => {
 };
 
 function profilo() {
-  // `accessibilita` non e' piu' un selettore del pannello: il BES/DSA si
-  // attiva dallo studente, in pagina (menu Attivita'). Qui resta il valore di
-  // impostazione, cosi' chi lo vuole può preimpostarlo da config.json o da
-  // riga di comando senza passare dal pannello.
-  const acc = $('#profAccess');
   return { durata: $('#profDurata').value, livello: $('#profLivello').value,
-           obiettivo: $('#profObiettivo').value,
-           accessibilita: acc ? acc.value : 'standard' };
+           obiettivo: $('#profObiettivo').value };
 }
 
 // Il profilo scelto (durata, livello, obiettivo) resta al ricaricamento:

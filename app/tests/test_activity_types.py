@@ -163,11 +163,6 @@ def test_piano_attivita_segue_il_bloom_e_taglia_lo_schema():
         assert escluso not in campi
     schema = act.schema_modulo(campi)
     assert '"errori":' in schema and '"flashcards":' not in schema
-    # BES: una sola attività extra in più (più una di riserva nel prompt)
-    bes = {"obiettivo": "analisi", "accessibilita": "bes"}
-    assert len(act.planned_extra_keys(0, bes)) == 2
-    assert len(act.extra_keys(0, modulo={"classificazione": {
-        "elementi": [1, 2, 3, 4]}, "errori": [{}]}, profilo=bes)) == 1
 
 
 def test_prompt_modulo_chiede_solo_le_attivita_previste(monkeypatch):

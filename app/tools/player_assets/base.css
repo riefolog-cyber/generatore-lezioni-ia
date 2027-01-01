@@ -201,20 +201,6 @@ header h1 {
 .accLab { flex: 1 0 100%; font-size: 10.5px; font-weight: 750; color: var(--ink2);
   letter-spacing: .07em; text-transform: uppercase; }
 #actdrop .abar { min-width: 52px; }
-/* Interruttore BES/DSA: a piena larghezza e ben visibile, è la leva che
-   riduce davvero il carico cognitivo (non un semplice formato).
-   I colori sono quelli del PLAYER (--text, --bg, --accent): `--txt` è la
-   variabile del pannello e qui non esiste, quindi il testo uscirebbe
-   invisibile. */
-#actdrop .abb { display: flex; align-items: center; gap: 9px; width: 100%;
-  min-height: 44px; padding: 10px 12px; margin-bottom: 8px; font: inherit;
-  font-weight: 650; text-align: left; cursor: pointer; border-radius: var(--r-sm);
-  border: 1px solid var(--hair2); background: var(--d-1); color: var(--text); }
-#actdrop .abb:hover { border-color: var(--wash2); }
-#actdrop .abb .abic { font-size: 17px; }
-#actdrop .abb.on { background: var(--wash); border-color: var(--wash2); color: var(--text); font-weight: 700; }
-#actdrop .abb.on .abtx::after { content: ' ✓'; color: var(--accent); }
-
 /* progressione: filo sottile con gradiente */
 #pbar { position: relative; z-index: 5; }
 /* scaleX invece di width: animare la LARGHEZZA forza il layout (reflow) a ogni
@@ -243,8 +229,8 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
   /* filo in alto con il gradiente del marchio, poi la superficie */
 
   transition: background .3s ease, border-color .3s ease;
-  /* scala del testo (sez. 17 la definisce, i livelli BES/DSA la moltiplicano)
-     e animazione d'ingresso: erano due regole #slide separate a fine file */
+  /* scala del testo (sez. 17 la definisce) e animazione d'ingresso:
+     erano due regole #slide separate a fine file */
   font-size: var(--slide-fs);
   animation: slideIn .4s var(--ease);
 }
@@ -747,18 +733,6 @@ html::-webkit-scrollbar-thumb {
 .fcdef, .pairs, .seqpool { scrollbar-width: thin; }
 .fcdef::-webkit-scrollbar, .pairs::-webkit-scrollbar,
 .seqpool::-webkit-scrollbar { width: 5px; height: 5px; }
-
-/* ------------------------------------------------ 20 · MODALITÀ BES/DSA
-   Non è solo un formato più grande: più caratteri per riga e più interlinea
-   aiutano chi legge in autonomia, e la nota spiega perché le attività sono
-   ridotte, così lo studente non pensa che il percorso sia finito lì. */
-html[data-bes="1"] { --slide-fs: 1.18em; }
-html[data-bes="1"] #slide { line-height: 1.85; letter-spacing: .012em; }
-html[data-bes="1"] #slide h1 { font-size: 1.42em; line-height: 1.4; }
-html[data-bes="1"] .opt, html[data-bes="1"] .vfbtn { padding: 14px 16px; }
-.besnote { margin: 18px 0 4px; padding: 11px 14px; font-size: 13px;
-  line-height: 1.6; color: var(--ink2); border: 1px dashed var(--hair2);
-  border-radius: var(--r-md); background: var(--wash); }
 
 /* ------------------------------------------------ 21 · nome studente + esame */
 #nmbox { position: fixed; z-index: 65; bottom: calc(80px + env(safe-area-inset-bottom)); right: calc(14px + env(safe-area-inset-right)); display: flex;
@@ -1688,7 +1662,6 @@ button:disabled,.opt:disabled,.btn:disabled,nav button:disabled{opacity:.55;curs
   box-shadow:var(--shadow-2);padding:7px;
 }
 #hdrop>button,#actdrop>button{border-radius:11px;padding:10px 12px}
-#actdrop .abb{border-radius:11px}
 #sbox,#kbd,#nmbox{
   border-radius:17px;border:1px solid var(--hair2);background:var(--card);
   box-shadow:var(--shadow-2);

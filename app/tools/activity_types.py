@@ -59,13 +59,13 @@ def norm_opts(raw, maxn=4):
 
 
 def extra_max(profilo) -> int:
-    """Quante attività extra per modulo: nel profilo BES/DSA una sola."""
-    return 1 if (profilo or {}).get("accessibilita") == "bes" else 2
+    """Quante attività extra per modulo."""
+    return 2
 
 
 def max_opzioni(profilo) -> int:
-    """Numero massimo di opzioni: 3 in BES/DSA."""
-    return 3 if (profilo or {}).get("accessibilita") == "bes" else 4
+    """Numero massimo di opzioni per domanda."""
+    return 4
 
 
 def taglia_opzioni(opts, maxn):
