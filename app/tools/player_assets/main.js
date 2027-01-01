@@ -43,7 +43,6 @@ const DATA_KEY = 'lesson-' + (data.titolo || 'lezione') + '-'
 let studentName = '';
 try { studentName = localStorage.getItem(DATA_KEY + '-nome') || ''; } catch (e) {}
 let cur = 0, results = {};
-let SPEAK_STOP = null;   // lettura ad alta voce in corso (impostato dal blocco speakSlide)
 // streak di risposte corrette consecutive: contatore della serie in corso e
 // record personale persistito (per la lezione) in localStorage
 var STREAK = { cur: 0, best: 0 };   // var: accessibile da console/test
@@ -1208,7 +1207,7 @@ function buildFinishPanel() {
         + 'completare le mancanti aumenta il punteggio.'
       : (pct >= 90 ? 'Percorso completo e ottimo: padroni del tema! 🎉'
                    : 'Percorso completo: hai svolto tutte le attività. '
-                     + 'Riascolta i moduli e riprova per un punteggio migliore.')));
+                     + 'Rileggi i moduli e riprova per un punteggio migliore.')));
   // Piano di studio: prossimi passi concreti dai dati reali dello studente
   wrap.appendChild(studyPlan());
   const acts = el('div', 'actrow');
@@ -2729,121 +2728,6 @@ function _sincronizzaNota() {
   };
 })();
 
-// Lettura ad alta voce con la sintesi vocale del browser (nessuna rete, nessun
-// servizio esterno): utile per ripassare ascoltando. La voce
-// italiana viene scelta se disponibile; la lettura si ferma cambiando slide.
-(function speakSlide() {
-  const b = _safe('btnSpeak');
-  const bAll = _safe('btnListen');
-  if (!b) return;
-  const synth = window.speechSynthesis;
-  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') { b.hidden = true; return; }
-  if (bAll) bAll.hidden = false;
-  // Velocità di lettura: select nel menu, scelta ricordata sul dispositivo e
-  // applicata alle letture successive (per "Ascolta lezione" vale anche da una
-  // slide all'altra: ogni slide riparte con leggi()).
-  const selRate = _safe('speakRate'), wrapRate = _safe('speakRateWrap');
-  const RATE_KEY = 'lesson-speak-rate';
-  let speakRate = 1;
-  try {
-    const r0 = parseFloat(localStorage.getItem(RATE_KEY) || '1');
-    if (r0 >= 0.5 && r0 <= 2) speakRate = r0;
-  } catch (e) {}
-  if (wrapRate) wrapRate.hidden = false;
-  if (selRate) {
-    if (Array.prototype.some.call(selRate.options, o => o.value === String(speakRate))) {
-      selRate.value = String(speakRate);
-    }
-    selRate.addEventListener('change', () => {
-      const r = parseFloat(selRate.value || '1');
-      speakRate = (r >= 0.5 && r <= 2) ? r : 1;
-      try { localStorage.setItem(RATE_KEY, String(speakRate)); } catch (e) {}
-      chipMsg('Velocità di lettura: ' + speakRate + '×');
-    });
-  }
-  const NOMI = { btnSpeak: 'Ascolta slide', btnListen: 'Ascolta lezione' };
-  let speaking = false, active = null, seq = 0;
-  const ui = (b, on) => {
-    b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    const lbl = b.querySelector('span:last-child');
-    if (lbl) lbl.textContent = on ? 'Ferma lettura' : (NOMI[b.id] || 'Ascolta slide');
-  };
-  const stop = () => {
-    seq++;
-    try { synth.cancel(); } catch (e) {}
-    if (speaking) {
-      speaking = false;
-      if (active) ui(active, false);
-      active = null;
-    }
-  };
-  SPEAK_STOP = stop;
-  function testoSlide() {
-    const sl = _safe('slide');
-    return sl ? (sl.innerText || '').replace(/\s+/g, ' ').trim() : '';
-  }
-  function testoAvanti() {
-    let text = testoSlide();
-    // salta le slide senza testo (es. attività vuote) senza interrompere l'ascolto
-    while (!text && cur < LAST) {
-      const fermaPrima = SPEAK_STOP;
-      SPEAK_STOP = null;
-      try { go(cur + 1); } finally { SPEAK_STOP = fermaPrima; }
-      text = testoSlide();
-    }
-    return text;
-  }
-  function leggi(btn, continua) {
-    if (speaking) { stop(); chipMsg('Lettura interrotta.'); return; }
-    const text = testoAvanti();
-    if (!text) { chipMsg('Nessun testo da leggere in questa slide.'); return; }
-    try {
-      synth.cancel();
-      const my = ++seq;
-      const u = new SpeechSynthesisUtterance(text.slice(0, 6000));
-      u.lang = document.documentElement.lang || 'it';
-      u.rate = speakRate;
-      try {
-        const voci = synth.getVoices ? synth.getVoices() : [];
-        const voce = voci.find(v => /^it([-_]|$)/i.test(v.lang || '')) || null;
-        if (voce) u.voice = voce;
-      } catch (e) {}
-      u.onend = () => {
-        if (my !== seq) return;
-        speaking = false;
-        ui(btn, false);
-        active = null;
-        if (!continua) return;
-        if (cur < LAST) {
-          // passa alla slide successiva senza fermare la lettura
-          const fermaPrima = SPEAK_STOP;
-          SPEAK_STOP = null;
-          try { go(cur + 1); } finally { SPEAK_STOP = fermaPrima; }
-          leggi(btn, true);
-        } else {
-          chipMsg('Lettura della lezione terminata.');
-        }
-      };
-      u.onerror = () => {
-        if (my !== seq) return;
-        speaking = false; ui(btn, false); active = null;
-        chipMsg('Lettura non disponibile su questo dispositivo.');
-      };
-      active = btn; speaking = true; ui(btn, true);
-      synth.speak(u);
-      chipMsg(continua ? 'Lettura della lezione avviata: premi di nuovo per fermare.'
-                       : 'Lettura avviata: premi di nuovo per fermare.');
-    } catch (e) {
-      speaking = false; if (active) ui(active, false); active = null;
-      seq++;
-      chipMsg('Lettura non disponibile su questo dispositivo.');
-    }
-  }
-  b.onclick = () => leggi(b, false);
-  if (bAll) bAll.onclick = () => leggi(bAll, true);
-  window.addEventListener('pagehide', stop);
-})();
-
 // ------------------------------------------------- schermo intero
 // Sul telefono la lezione si legge meglio a tutto schermo: via i bordi del
 // browser e lo schermo diventa tutto attivita'.
@@ -2860,6 +2744,7 @@ function _sincronizzaNota() {
 // dentro (scelta salvata sul dispositivo), altrimenti sarebbe una gabbia.
 (function fullscreenAuto() {
   const root = document.documentElement;
+  const btnFull = _safe('btnFullTop');
   const entering = () => root.requestFullscreen
     || root.webkitRequestFullscreen || root.msRequestFullscreen;
   const uscita = () => document.exitFullscreen || document.webkitExitFullscreen
@@ -2888,16 +2773,10 @@ function _sincronizzaNota() {
 
   function aggiorna() {
     const on = attivo();
-    // il testo si aggiorna su ENTRAMBI i pulsanti (testata e menu).
-    // Prima `span:not(.ic)` colpiva anche `.ico` (lo span dell'SVG) del
-    // bottone in testata: si cerca l'etichetta vera (.lbl) e solo dopo il
-    // testo semplice del menu.
-    [_safe('btnFull'), _safe('btnFullTop')].forEach(n => {
-      if (!n) return;
-      n.setAttribute('aria-pressed', on ? 'true' : 'false');
-      const lab = n.querySelector('.lbl') || n.querySelector('span:not(.ic):not(.ico)');
-      if (lab) lab.textContent = on ? 'Esci' : (n.id === 'btnFull' ? 'Schermo intero' : 'Schermo');
-    });
+    if (!btnFull) return;
+    btnFull.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const lab = btnFull.querySelector('.lbl');
+    if (lab) lab.textContent = on ? 'Esci' : 'Schermo';
   }
 
   // entra davvero: ritorna true se siamo a schermo intero (o la promessa va)
@@ -2945,8 +2824,7 @@ function _sincronizzaNota() {
     document.addEventListener('keydown', armi, true);
   }
 
-  // Un solo handler per i DUE pulsanti (testata e menu): il bottone in
-  // testata e' la richiesta dello studente, quello nel menu resta per il PC.
+  // Un solo handler per il pulsante in testata.
   const avvia = () => {
     if (attivo()) {
       // uscita VOLUNTARIA: da qui in avanti non ripartiamo piu' da soli
@@ -2965,10 +2843,7 @@ function _sincronizzaNota() {
         + ' Poi apri la lezione dalla sua icona: niente barre, solo attivit\u00e0.');
     }
   };
-  ['btnFull', 'btnFullTop'].forEach(id => {
-    const n = _safe(id);
-    if (n) n.onclick = avvia;
-  });
+  if (btnFull) btnFull.onclick = avvia;
 
   aggiorna();
   ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev =>
@@ -2981,7 +2856,6 @@ function go(i) {
   // `prev` serve per la direzione dell'animazione e per il tempo per slide
   const prev = cur;
   cur = Math.max(0, Math.min(LAST, i));
-  try { if (SPEAK_STOP) SPEAK_STOP(); } catch (e) {}   // la lettura non prosegue sulla slide nuova
   try { _sincronizzaNota(); } catch (e) {}
   try { paintMap(); } catch (e) {}   // la mappa non deve mai bloccare la navigazione
   // tempo passato sulla slide appena lasciata (per il report docente)

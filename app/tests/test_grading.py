@@ -367,10 +367,10 @@ def test_il_bottone_schermo_intero_e_in_testata():
     i_top = html.index('id="btnFullTop"')
     i_menu = html.index('id="hmenu"')
     assert i_top < i_menu, "il bottone deve stare in testata, non dentro il menu"
-    # un solo handler per i due pulsanti
-    assert "['btnFull', 'btnFullTop'].forEach" in js, (
-        "i due pulsanti devono condividere un handler unico")
-    assert js.count("btnFullTop") >= 2, "il bottone in testata non e' collegato"
+    assert 'id="btnFull"' not in html, "lo schermo intero duplicato nel menu e' tornato"
+    # un solo pulsante, collegato al suo handler
+    assert "_safe('btnFullTop')" in js, "il pulsante non e' collegato"
+    assert "btnFull'" not in js, "main.js cerca ancora il vecchio pulsante nel menu"
     shutil.rmtree(d, ignore_errors=True)
 
 

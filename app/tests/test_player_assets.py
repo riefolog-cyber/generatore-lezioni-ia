@@ -245,10 +245,12 @@ def test_il_player_offre_lo_schermo_intero():
     js = (ASSETS / "main.js").read_text(encoding="utf-8")
     tpl = (BASE / "tools" / "player_template.py").read_text(encoding="utf-8")
 
-    assert 'id="btnFull"' in tpl, "manca il pulsante schermo intero nel menu"
+    assert 'id="btnFullTop"' in tpl, "manca il pulsante schermo intero in testata"
+    assert 'id="btnFull"' not in tpl, (
+        "lo schermo intero duplicato nel menu e' tornato")
     assert "viewport-fit=cover" in tpl, (
         "senza viewport-fit=cover l'area sicura e' sempre zero")
-    assert "_safe('btnFull')" in js, "il pulsante non e' collegato"
+    assert "_safe('btnFullTop')" in js, "il pulsante non e' collegato"
     assert "requestFullscreen" in js, "manca la chiamata alla Fullscreen API"
     # il prefisso webkit serve ai Safari meno recenti
     assert "webkitRequestFullscreen" in js, "manca il prefisso per Safari"

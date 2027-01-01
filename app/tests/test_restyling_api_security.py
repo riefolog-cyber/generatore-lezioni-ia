@@ -871,10 +871,10 @@ def test_mainjs_aggiorna_non_duplicata():
 
 
 def test_mainjs_etichetta_schermo_intero_non_colpisce_la_icona():
-    """`span:not(.ic)` colpiva `.ico` (lo span dell'SVG) del bottone in
-    testata: si cerca prima `.lbl`, poi il testo semplice del menu."""
+    """L'etichetta dello schermo intero aggiorna solo `.lbl` del pulsante
+    in testata e non l'icona SVG."""
     assert "n.querySelector('span:not(.ic)')" not in PLAYER_JS
-    assert "n.querySelector('.lbl') || n.querySelector('span:not(.ic):not(.ico)')" in PLAYER_JS
+    assert "btnFull.querySelector('.lbl')" in PLAYER_JS
 
 
 def test_mainjs_contrasto_ridipinge_il_bottone():

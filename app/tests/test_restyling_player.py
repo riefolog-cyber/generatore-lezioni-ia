@@ -1207,13 +1207,10 @@ def test_sw_limita_la_cache_allo_scope_della_lezione(tmp_path):
 # Sezione originale: tests/test_restyling94.py
 # ============================================================
 # -*- coding: utf-8 -*-
-"""Giro 94: due nuove funzionalità del player + review.
+"""Giro 94: appunti del player + review.
 
 - Appunti personali per slide: pannello sotto la slide, salvataggio locale,
   inclusi nella progressione esportata/importata e sanitizzati al ripristino;
-- Ascolta slide: lettura ad alta voce con SpeechSynthesis del browser, voce
-  italiana se disponibile, stop automatico al cambio slide e ripiego nascosto
-  se l'API non c'è;
 - Review: l'HTML singolo del pannello apre la scheda subito (dentro il gesto
   dell'utente) invece di farlo dopo gli await, dove il browser la blocca.
 """
@@ -1263,23 +1260,6 @@ def test_appunti_personal_per_slide():
     assert "if (ta.value !== v) ta.value = v;" in PLAYER_JS
     # gli appunti seguono la progressione esportata/importata
     assert "slide: cur, log: LOG, results: results," in PLAYER_JS
-
-
-# ------------------------------------------------------------- ascolta slide
-def test_ascolta_slide_con_sintesi_vocale():
-    assert 'id="btnSpeak"' in TEMPLATE
-    assert "Ascolta slide" in TEMPLATE
-    assert "function speakSlide()" in PLAYER_JS
-    assert "window.speechSynthesis" in PLAYER_JS
-    assert "new SpeechSynthesisUtterance(" in PLAYER_JS
-    assert "if (!synth || typeof SpeechSynthesisUtterance === 'undefined') { b.hidden = true; return; }" in PLAYER_JS
-    assert "u.lang = document.documentElement.lang || 'it';" in PLAYER_JS
-    assert "/^it([-_]|$)/i.test(v.lang || '')" in PLAYER_JS
-    assert "if (SPEAK_STOP) SPEAK_STOP();" in PLAYER_JS
-    assert "b.setAttribute('aria-pressed', on ? 'true' : 'false');" in PLAYER_JS
-    assert "Ferma lettura" in PLAYER_JS
-    assert "window.addEventListener('pagehide', stop);" in PLAYER_JS
-    assert "text.slice(0, 6000)" in PLAYER_JS
 
 
 # ------------------------------------------------------------------- review
@@ -1353,14 +1333,11 @@ def test_salvataggio_appunti_non_serializza_a_ogni_tasto():
 # Sezione originale: tests/test_restyling97.py
 # ============================================================
 # -*- coding: utf-8 -*-
-"""Giro 97: restyling "Rivista" + ascolto continuo + review.
+"""Giro 97: restyling "Rivista" + review.
 
 - layer 97 sui quattro fogli: impaginazione da rivista con testata a banda
   d'accento, titoli serif corsivi, goccia sul primo paragrafo, schede con
   filetto laterale e paginazione a pillola;
-- nuova funzionalità "Ascolta lezione": legge dalla slide corrente fino alla
-  fine, avanza da sola saltando le slide senza testo e si ferma cambiando
-  slide o premendo di nuovo;
 - review: il download dei log invia Cache-Control: no-store.
 """
 
@@ -1384,24 +1361,6 @@ def _layer_r97(testo):
     return testo.split(MARK_r97, 1)[1]
 
 
-def test_ascolta_lezione_continua():
-    assert 'id="btnListen"' in TEMPLATE
-    assert "Ascolta lezione" in TEMPLATE
-    assert "btnListen" in PLAYER_JS
-    assert "const NOMI = { btnSpeak: 'Ascolta slide', btnListen: 'Ascolta lezione' };" in PLAYER_JS
-    assert "if (bAll) bAll.hidden = false;" in PLAYER_JS
-    assert "if (bAll) bAll.onclick = () => leggi(bAll, true);" in PLAYER_JS
-    assert "function leggi(btn, continua)" in PLAYER_JS
-    assert "function testoAvanti()" in PLAYER_JS
-    assert "while (!text && cur < LAST)" in PLAYER_JS
-    assert "SPEAK_STOP = null;" in PLAYER_JS
-    assert "Lettura della lezione terminata." in PLAYER_JS
-    assert "Lettura della lezione avviata: premi di nuovo per fermare." in PLAYER_JS
-    # le garanzie del giro 94 restano
-    assert "if (SPEAK_STOP) SPEAK_STOP();" in PLAYER_JS
-    assert "if (!synth || typeof SpeechSynthesisUtterance === 'undefined') { b.hidden = true; return; }" in PLAYER_JS
-
-
 def test_log_download_senza_cache():
     i = PANEL_SRC.find("def _logs_download")
     assert i > 0
@@ -1414,11 +1373,8 @@ def test_log_download_senza_cache():
 # Sezione originale: tests/test_restyling99.py
 # ============================================================
 # -*- coding: utf-8 -*-
-"""Giro 99: velocità di lettura ad alta voce + due fix di review.
+"""Giro 99: due fix di review.
 
-- Nel menu del player, accanto ad «Ascolta slide/lezione», una tendina sceglie
-  la velocità della sintesi vocale (0.75×..1.5×): scelta ricordata sul
-  dispositivo (`lesson-speak-rate`) e applicata alle letture successive.
 - `hub.css` usava `var(--font-mono)` (etichette `.clstag`) senza dichiararlo:
   cadeva sul font di ripiego.
 - `lesson_search._estratto` cercava il termine in `testo.lower()` (con gli
@@ -1435,30 +1391,6 @@ PLAYER_JS = (BASE / "tools" / "player_assets" / "main.js").read_text(encoding="u
 PLAYER_CSS = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
 TEMPLATE = (BASE / "tools" / "player_template.py").read_text(encoding="utf-8")
 HUB_CSS = (BASE / "tools" / "hub.css").read_text(encoding="utf-8")
-
-
-def test_velocita_lettura_template_e_js():
-    assert 'id="speakRateWrap"' in TEMPLATE and 'class="hrow" hidden' in TEMPLATE
-    assert 'id="speakRate"' in TEMPLATE
-    for v in ('value="0.75"', 'value="1" selected', 'value="1.25"', 'value="1.5"'):
-        assert v in TEMPLATE, v
-    assert "const RATE_KEY = 'lesson-speak-rate';" in PLAYER_JS
-    assert "localStorage.getItem(RATE_KEY" in PLAYER_JS
-    assert "localStorage.setItem(RATE_KEY, String(speakRate))" in PLAYER_JS
-    assert "u.rate = speakRate;" in PLAYER_JS
-    assert "wrapRate.hidden = false;" in PLAYER_JS
-    assert "selRate.addEventListener('change'" in PLAYER_JS
-    # l'elemento nascosto resta nascosto finche' non c'e' la sintesi vocale
-    assert "if (wrapRate) wrapRate.hidden = false;" in PLAYER_JS
-
-
-def test_velocita_lettura_css():
-    assert "#hdrop .hrow{" in PLAYER_CSS
-    assert "#hdrop .hrow select{" in PLAYER_CSS
-    assert "@media print{ #speakRateWrap{display:none!important} }" in PLAYER_CSS
-    blocco = PLAYER_CSS.split("lettura ad alta voce: velocita'")[1]
-    assert "color-mix" not in blocco and "animation" not in blocco
-    assert blocco.count("{") == blocco.count("}")
 
 
 def test_hub_font_mono_definito():

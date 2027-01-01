@@ -106,8 +106,7 @@ costruzione della slide e validazione di ogni tipo.
   l'errore, abbinamenti), conclusione e riepilogo.
 - Il player è autogenerato: tema chiaro/scuro, tinta d'accento derivata dal
   titolo, correzione locale, punteggi, salvataggio della progressione,
-  stampa/PDF, report scaricabile in CSV/JSON, appunti per slide, lettura ad
-  alta voce (SpeechSynthesis).
+  stampa/PDF, report scaricabile in CSV/JSON, appunti per slide.
 - I file HTML unici funzionano senza server (doppio clic o invio via email).
 
 ## Da terminale (dalla cartella `app/`)

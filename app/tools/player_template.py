@@ -280,28 +280,16 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
   </div>
   <button id="btnSearch" class="hbtn" title="Cerca nella lezione (F)" aria-label="Cerca nella lezione"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span></button>
   <div id="hmenu">
-    <button id="btnMenu" class="hbtn" title="Altre azioni: stampa, schermo intero, tema, badge" aria-label="Altre azioni" aria-haspopup="true" aria-expanded="false"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span><span class="caret">▾</span></button>
+    <button id="btnMenu" class="hbtn" title="Altre azioni: stampa, tema, badge" aria-label="Altre azioni" aria-haspopup="true" aria-expanded="false"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span><span class="caret">▾</span></button>
     <div id="hdrop" hidden>
       <button id="btnOverview" title="Panoramica: tutte le slide in una griglia (tasto O)"><span class="ic">▦</span><span>Panoramica</span></button>
       <button id="btnHome" hidden title="Torna alla pagina iniziale (elenco lezioni o pannello)"><span class="ic">⌂</span><span>Pagina iniziale</span></button>
       <button id="btnCopyLink" hidden title="Copia il link di questa lezione"><span class="ic">🔗</span><span>Copia link</span></button>
       <button id="btnCopySlide" title="Copia il testo di questa slide negli appunti"><span class="ic">⧉</span><span>Copia testo slide</span></button>
       <button id="btnNote" title="Appunti personali su questa slide (salvati sul dispositivo e inclusi nella progressione esportata)"><span class="ic">📝</span><span>Appunti slide</span></button>
-      <button id="btnSpeak" title="Leggi ad alta voce il testo di questa slide"><span class="ic">🔊</span><span>Ascolta slide</span></button>
-      <button id="btnListen" hidden title="Leggi ad alta voce dalla slide corrente fino alla fine della lezione"><span class="ic">🎧</span><span>Ascolta lezione</span></button>
-      <label id="speakRateWrap" class="hrow" hidden title="Velocità della lettura ad alta voce (vale dalla lettura successiva e per tutta la sessione)">
-        <span class="ic" aria-hidden="true">⏩</span><span class="vlbl">Velocità lettura</span>
-        <select id="speakRate" aria-label="Velocità della lettura ad alta voce">
-          <option value="0.75">0.75×</option>
-          <option value="1" selected>1×</option>
-          <option value="1.25">1.25×</option>
-          <option value="1.5">1.5×</option>
-        </select>
-      </label>
       <button id="btnNextAct" title="Vai alla prossima attività non ancora svolta (tasto N)"><span class="ic">◎</span><span>Prossima attività</span></button>
       <button id="btnCalm" title="Concentrazione: nasconde barra, mappa e navigazione per leggere o proiettare (tasto C, Esc per uscire)"><span class="ic">◐</span><span>Concentrazione</span></button>
       <button id="btnPrint" title="Stampa / PDF della lezione intera"><span class="ic">🖨</span><span>Stampa / PDF</span></button>
-      <button id="btnFull" title="Schermo intero / torna alla finestra (F11)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></span><span>Schermo intero</span></button>
       <button id="btnTheme" title="Tema chiaro / scuro"><span class="ic">☀️</span><span>Tema chiaro / scuro</span></button>
       <button id="btnBadges" title="I tuoi badge collezionabili"><span class="ic">🏅</span><span>Badge</span></button>
       <button id="btnProgExport" title="Scarica un file con la tua progressione (utile se il browser non la conserva)"><span class="ic">⤓</span><span>Esporta progressione</span></button>
