@@ -1,11 +1,11 @@
-/* Generatore lezioni — pannello del docente — identità "Aurora" 2026 */
+/* Generatore lezioni — pannello del docente — identità "Lumen" 2027 */
 :root{
   color-scheme:dark;
-  --ink:#f2f6ff; --ink2:#b3c0dd; --d0:#0d1322; --card:#151d32; --card2:#1d2842;
-  --d1:#1a2339; --hair:#2a3858; --hair2:#41557f;
-  --accent:#6d9bff; --accent2:#36d6b4; --accent-soft:rgba(109,155,255,.14); --accent-ink:#071226;
-  --ok:#5fe3a1; --ko:#ff8f8f; --warn:#ffd166; --warn-soft:rgba(255,209,102,.12);
-  --shadow:0 18px 50px rgba(0,0,0,.35); --shadow-sm:0 4px 14px rgba(0,0,0,.22);
+  --ink:#f7f1e5; --ink2:#c8b9a4; --d0:#14110d; --card:#1e1914; --card2:#29221b;
+  --d1:#332a21; --hair:#332a21; --hair2:#4a3d30;
+  --accent:#f0a35e; --accent2:#e2704a; --accent-soft:rgba(240,163,94,.14); --accent-ink:#1c1209;
+  --ok:#7fe0a5; --ko:#ff9e8f; --warn:#f4cf7a; --warn-soft:rgba(244,207,122,.12);
+  --shadow:0 18px 50px rgba(0,0,0,.45); --shadow-sm:0 4px 14px rgba(0,0,0,.28);
   --r:18px;
   --sans:ui-sans-serif,system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --serif:"Iowan Old Style","Palatino Linotype",Georgia,serif;
@@ -13,11 +13,11 @@
 }
 html[data-theme="light"]{
   color-scheme:light;
-  --ink:#15203a; --ink2:#4a5b7e; --d0:#eef2fa; --card:#ffffff; --card2:#f3f6fd;
-  --d1:#e6ecf7; --hair:#d6dfef; --hair2:#a9b8d6;
-  --accent:#2f5fe0; --accent2:#0b9c82; --accent-soft:rgba(47,95,224,.10); --accent-ink:#ffffff;
-  --ok:#0b7a45; --ko:#c53030; --warn:#8a5a00; --warn-soft:rgba(138,90,0,.10);
-  --shadow:0 18px 45px rgba(21,32,58,.12); --shadow-sm:0 4px 14px rgba(21,32,58,.08);
+  --ink:#201a14; --ink2:#5e5245; --d0:#f4efe4; --card:#fffcf5; --card2:#ece3d2;
+  --d1:#e3d8c3; --hair:#d9ccb6; --hair2:#c2b199;
+  --accent:#a8401c; --accent2:#126b5c; --accent-soft:rgba(168,64,28,.10); --accent-ink:#ffffff;
+  --ok:#1c6b3f; --ko:#a6271c; --warn:#7d5200; --warn-soft:rgba(125,82,0,.10);
+  --shadow:0 18px 45px rgba(32,26,20,.12); --shadow-sm:0 4px 14px rgba(32,26,20,.08);
 }
 
 *{box-sizing:border-box}
@@ -30,11 +30,13 @@ body{
   margin:0; font-family:var(--sans); color:var(--ink); font-size:15px; line-height:1.5;
   background:
     radial-gradient(900px 520px at 8% -8%, var(--accent-soft), transparent 65%),
-    radial-gradient(760px 460px at 100% 0%, rgba(54,214,180,.10), transparent 60%),
+    radial-gradient(760px 460px at 100% 0%, rgba(226,112,74,.10), transparent 60%),
     var(--d0);
   background-attachment:fixed;
-  min-height:100vh;
+  min-height:100vh; min-height:100dvh;
   -webkit-font-smoothing:antialiased;
+  -webkit-text-size-adjust:100%; text-size-adjust:100%;
+  -webkit-tap-highlight-color:transparent;
 }
 ::selection{background:var(--accent); color:var(--accent-ink)}
 a{color:var(--accent)}
@@ -50,15 +52,15 @@ button{cursor:pointer}
 .skip-link:focus{left:12px}
 .skip-target{display:block; height:0; overflow:hidden}
 
-.wrap{max-width:1080px; margin:0 auto; padding:26px 20px 48px}
+.wrap{max-width:1080px; margin:0 auto; padding:calc(26px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left))}
 
 /* ---------------------------------------------------------------- topbar */
 .topbar{
   display:flex; align-items:center; gap:14px; position:sticky; top:0; z-index:40;
-  padding:10px 0; margin:0 0 8px; background:rgba(13,19,34,.82);
+  padding:10px 0; margin:0 0 8px; background:rgba(20,17,13,.86);
   -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
 }
-html[data-theme="light"] .topbar{background:rgba(238,242,250,.86)}
+html[data-theme="light"] .topbar{background:rgba(244,239,228,.88)}
 .mk{
   width:44px; height:44px; flex:0 0 44px; display:grid; place-items:center; border-radius:14px;
   background:linear-gradient(135deg,var(--accent),var(--accent2)); color:var(--accent-ink);
@@ -371,9 +373,9 @@ label.check,label.mini{flex-direction:row; align-items:center; gap:7px; color:va
 .hempty{font-size:12.5px; color:var(--ink2); padding:6px 0}
 .logwrap{position:relative}
 #log{
-  margin:0; padding:13px 14px; border-radius:12px; background:#0a1020; color:#dbe7ff;
+  margin:0; padding:13px 14px; border-radius:12px; background:#0f0c09; color:#f1e6d2;
   font-family:var(--mono); font-size:12px; line-height:1.55; max-height:290px; overflow:auto;
-  white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid #1e2c4a;
+  white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid #332a21;
 }
 .logcard.big #log{max-height:70vh}
 .logbottom{position:absolute; right:12px; bottom:12px; background:var(--card) !important; box-shadow:var(--shadow-sm)}
@@ -384,15 +386,17 @@ label.check,label.mini{flex-direction:row; align-items:center; gap:7px; color:va
 }
 #diagnostica[hidden]{display:none}
 #llmHistory[hidden]{display:none}
-.probeOut{display:grid; gap:6px}
-.probe-row{display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--hair); font-family:var(--sans); font-size:12.5px}
-.probe-row:last-child{border-bottom:0}
+.probeOut{display:grid; gap:6px; min-width:0}
+.probe-row,.probeRow{display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--hair); font-family:var(--sans); font-size:12.5px; min-width:0}
+.probe-row:last-child,.probeRow:last-child{border-bottom:0}
+.probeRow strong,.probeRow span{overflow-wrap:anywhere}
+.probeHint{color:var(--ink2); font-size:12px}
 .footnote{text-align:center; color:var(--ink2); font-size:12px; margin:6px 0 0}
 
 /* ---------------------------------------------------------------- modals */
 .qrOv{
   position:fixed; inset:0; z-index:100; display:grid; place-items:center; padding:20px;
-  background:rgba(5,9,20,.78); backdrop-filter:blur(5px);
+  background:rgba(14,12,9,.80); backdrop-filter:blur(5px);
 }
 .qrOv[hidden]{display:none}
 #qrOvImg{width:min(76vw,400px); height:auto; background:#fff; padding:14px; border-radius:18px; box-shadow:var(--shadow)}
@@ -424,26 +428,45 @@ label.check,label.mini{flex-direction:row; align-items:center; gap:7px; color:va
 .dlgbtns{justify-content:flex-end}
 
 /* ------------------------------------------------------------ responsive */
+@media (max-width:700px), (pointer: coarse){
+  input:not([type="checkbox"]):not([type="file"]), select, textarea{font-size:16px; min-height:46px}
+  .mini,.primary,.iconbtn,.chipbtn,.gentabs button,.bigbtn,.apri,.menu > summary{min-height:44px}
+  .chkline,label.check,label.mini{min-height:44px}
+}
 @media (max-width:700px){
-  .wrap{padding:16px 12px 36px}
-  .card{padding:18px 15px}
-  .card h2{font-size:21px}
-  .gentabs{display:flex; width:100%; border-radius:14px}
-  .gentabs button{flex:1; padding:8px 9px; font-size:12.5px}
-  .urlrow{flex-direction:column}
+  .wrap{padding:calc(14px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(36px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+  .topbar{gap:10px; padding:8px 0}
+  .brand h1{font-size:19px}
+  .h1sub{font-size:10px; letter-spacing:.1em}
+  .statusline{display:flex; width:100%; border-radius:14px; align-items:flex-start; margin-bottom:12px}
+  .card{padding:16px 13px; border-radius:16px}
+  .card h2{font-size:20px; gap:8px}
+  .gentabs{display:grid; grid-template-columns:1fr 1fr; gap:6px; width:100%; border-radius:16px; padding:5px}
+  .gentabs button{width:100%; padding:8px 6px; font-size:13px; border-radius:12px}
+  .gentabs button[aria-selected="true"]{box-shadow:none}
+  .upzone{padding:20px 12px; border-radius:14px}
+  .upchosen .name,.upchosen .meta{flex:1 0 100%; text-align:center}
+  .upchosen .primary,.upchosen .mini{flex:1 1 auto}
+  .urlrow{flex-direction:column; gap:8px}
   .urlrow > .primary,.urlrow > .mini{width:100%}
-  .lanrow{flex-direction:column}
-  #lanQr{width:150px; height:150px; flex-basis:150px}
+  .opts,.grid2{grid-template-columns:1fr}
+  .topic-chip{flex:1 1 auto; white-space:normal}
+  .lanrow{flex-direction:column; align-items:stretch; gap:12px}
+  #lanQr{width:170px; height:170px; flex-basis:170px; align-self:center}
   .tempo{margin-left:0; width:100%}
   #lessons{grid-template-columns:1fr}
-  .lesson-actions .apri,.lesson-actions > .mini{flex:1}
-  .menu{margin-left:0}
-  .menulist{left:0; right:auto}
-  .tech > summary{padding:15px}
+  .lesson-actions .apri{flex:1 0 100%}
+  .lesson-actions > .mini{flex:1 1 auto}
+  .menu{flex:1 1 100%; margin-left:0}
+  .menu > summary{width:100%; justify-content:center}
+  .menulist{left:0; right:0; width:100%; min-width:0}
+  .tech > summary{padding:15px; gap:10px}
+  .techsum small{line-height:1.35}
   .techgrid{padding:4px 15px 18px}
-  .fbox{padding:17px}
-  .topbar{gap:11px}
-  .brand h1{font-size:20px}
+  .qrOv{padding:calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+  .fbox{width:100%; padding:17px; max-height:92vh; max-height:92dvh}
+  #qrOvImg{width:min(86vw,400px); max-height:50vh; max-height:50dvh; object-fit:contain}
+  .dlgbtns .mini{flex:1}
 }
 @media (forced-colors: active){
   .card,.mini,.primary,.bigbtn,.gentabs button,.chipbtn,.iconbtn,.menu > summary{border:1px solid CanvasText}

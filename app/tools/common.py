@@ -64,6 +64,10 @@ DEFAULT_CONFIG = {
     "llm_modo": "due_fasi",
     "llm_parallel": 2,
     "llm_disable_token_saver": True,
+    # Sforzo di ragionamento chiesto al router (auto = non inviarlo). Su comboact
+    # i modelli reasoning consumano il tetto di token nel pensiero e troncano
+    # il JSON: "low" lascia qualita' e libera token per la risposta.
+    "llm_reasoning_effort": "low",
     "theme": "dark",
     "num_moduli_min": 4,
     "num_moduli_max": 7,
@@ -203,6 +207,10 @@ def load_config():
     cfg["llm_audit_max_kb"] = _clamp_int(cfg.get("llm_audit_max_kb", 256), 256, 32, 2048)
     modo = str(cfg.get("llm_modo", "due_fasi") or "due_fasi").strip().lower()
     cfg["llm_modo"] = modo if modo in ("due_fasi", "unica") else "due_fasi"
+    sforzo = str(cfg.get("llm_reasoning_effort", "low") or "low").strip().lower()
+    cfg["llm_reasoning_effort"] = (sforzo if sforzo in
+                                   ("auto", "none", "minimal", "low", "medium", "high")
+                                   else "low")
     nmin = _clamp_int(cfg.get("num_moduli_min", 4), 4, 1, 12)
     nmax = _clamp_int(cfg.get("num_moduli_max", 7), 7, 1, 12)
     if nmin > nmax:

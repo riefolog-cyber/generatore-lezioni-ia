@@ -592,14 +592,14 @@ def test_hub_ha_marchio_e_tema_coerenti(tmp_path, monkeypatch):
     assert "data-theme" in html and "prefers-color-scheme: light" in html
     assert "class=\"ic\"" in html and "class=\"body\"" in html
     assert ":focus-visible" in HUB_CSS
-    assert "#6d9bff" in HUB_CSS and "#36d6b4" in HUB_CSS
+    assert "#f0a35e" in HUB_CSS and "#e2704a" in HUB_CSS
     assert "color-scheme:light" in HUB_CSS.replace(" ", "")
 
 
 def test_pannello_tema_nativo_e_meta_allineati():
     assert 'name="theme-color"' in PANEL_HTML
     assert "meta[name=\"theme-color\"]" in PANEL_JS
-    assert "#eef2fa" in PANEL_JS and "#0d1322" in PANEL_JS
+    assert "#f4efe4" in PANEL_JS and "#14110d" in PANEL_JS
     assert "color-scheme:dark" in CSS_PANEL.replace(" ", "")
     assert "color-scheme:light" in CSS_PANEL.replace(" ", "")
     assert "outline:2px solid color-mix(in srgb,var(--accent) 60%,transparent)" \

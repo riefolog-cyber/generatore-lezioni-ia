@@ -85,8 +85,10 @@ rotte gratuite:
 - `llm_timeout`: 240 s (valori ammessi 180–300)
 - `llm_deadline`: 600 s
 - `llm_parallel`: 2 richieste concorrenti (valori ammessi 1–3)
+- `llm_reasoning_effort`: `low` (valori ammessi `low`, `medium`, `high`; riduce i tempi con i modelli che ragionano)
 - `llm_disable_token_saver`: `true`
 - `llm_modelli_fallback`: lista di modelli di riserva
+- `llm_probe_timeout`: 12 s (minimo effettivo 10 s, con un nuovo tentativo su timeout)
 
 Copia `app/config/config.example.json` in `app/config.json` per personalizzare
 URL, modello, chiave o parametri. La configurazione locale non va su git.
@@ -122,7 +124,9 @@ Dipendenze opzionali per PDF, YouTube e Whisper:
 
 ## Identità grafica
 
-Pannello, hub, report e player condividono l'identità **Aurora**: tema scuro
-notte blu e tema chiaro carta, accento blu‑turchese, titoli con grazie e
-interfaccia sans. I contrasti testo/superficie rispettano WCAG AA (4.5:1) e
-sono verificati da `tests/test_contrasto.py`.
+Pannello, hub, report e player condividono l'identità **Lumen**: carta calda
+e inchiostro nel tema chiaro, caffè scuro nel tema scuro, accento terracotta
+con tocchi ambra, titoli con grazie e interfaccia sans. La tinta d'accento
+di ogni lezione resta nella famiglia calda del marchio. I contrasti
+testo/superficie rispettano WCAG AA (4.5:1) e sono verificati da
+`tests/test_contrasto.py`.

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Identità "Aurora" 2026: pannello semplificato, hub/report/player coerenti."""
+"""Identità "Lumen" 2027: pannello semplificato, hub/report/player coerenti."""
 import re
 from pathlib import Path
 
@@ -79,19 +79,20 @@ def test_progresso_a_job_fermo_usa_esito_vero():
     assert "Ultima generazione: ' + (p.fase" not in js
 
 
-def test_identita_aurora_sulle_quattro_superfici():
+def test_identita_lumen_sulle_quattro_superfici():
     from tools import report_style
     hub = (BASE / "tools" / "hub.css").read_text(encoding="utf-8")
     player_css = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
     player_py = (BASE / "tools" / "player_template.py").read_text(encoding="utf-8")
-    assert "Aurora" in _css() and "Aurora" in hub and "Aurora" in report_style.REPORT_CSS
-    assert "--accent:#6d9bff" in _css()
-    assert "--accent:#6d9bff" in hub
-    assert "#0d1322" in report_style.REPORT_CSS and "#eef2fa" in report_style.REPORT_CSS
-    assert "'bg': '#0d1322'" in player_py
-    assert "#5b8cff" in player_css  # ripiego accento aggiornato
+    assert "Lumen" in _css() and "Lumen" in hub and "Lumen" in report_style.REPORT_CSS
+    assert "--accent:#a8401c" in _css()
+    assert "--accent:#f0a35e" in hub
+    assert "#14110d" in report_style.REPORT_CSS and "#f4efe4" in report_style.REPORT_CSS
+    assert "'bg': '#14110d'" in player_py
+    assert "rgba(168, 64, 28" in player_css  # ripiego accento aggiornato
     start = (BASE / "src" / "start_lesson.py").read_text(encoding="utf-8")
-    assert "#0d1322" in start and "#eef2fa" in start
+    assert "#14110d" in start and "#f4efe4" in start
+    assert "%23a8401c" in start and "%23a8401c" in _html()
 
 
 def test_report_condiviso_tema_e_stampa():

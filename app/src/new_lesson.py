@@ -87,9 +87,7 @@ def _check_no_bozza(bozza):
 
 MIN_MODULI = int(CONFIG.get("num_moduli_min", 4))
 MAX_MODULI = int(CONFIG.get("num_moduli_max", 7))
-CACHE_VERSION = "v4"  # bump: lettura streaming/SSE + fallback su reasoning (v3: bug 1-modulo)
-def _jitter_sleep(base):
-    time.sleep(base + random.uniform(0, 1.0))
+CACHE_VERSION = "v5"  # bump: risposte reasoning, riparazione JSON e prompt piu' sicuri
 
 
 def _is_retryable(msg):
@@ -194,11 +192,17 @@ def available_llm_models():
 
 
 def _probe_timeout():
+    """Timeout del probe: almeno 10 s.
+
+    Dietro comboact rispondono modelli di fornitori diversi e il primo token
+    puo' arrivare dopo 5-8 s: un tetto di 3-5 s dava falsi negativi che
+    bloccavano tutta la generazione ("nessun modello risponde al probe").
+    """
     try:
         v = int(CONFIG.get("llm_probe_timeout", 12))
     except Exception:
         v = 12
-    return max(3, min(v, 30))
+    return max(10, min(v, 30))
 
 
 def probe_llm_model(model, timeout=None):
@@ -208,51 +212,63 @@ def probe_llm_model(model, timeout=None):
 
 
 def probe_llm_model_detail(model, timeout=None):
-    """Probe con dettaglio per diagnostica UI."""
+    """Probe con dettaglio per diagnostica UI.
+
+    Un timeout o una risposta vuota isolati non decidono piu' che il modello
+    non c'e': si riprova una volta (i modelli dietro comboact ruotano e il
+    primo tentativo puo' cadere su una rotta lenta o momentaneamente vuota).
+    """
     timeout = _probe_timeout() if timeout is None else max(3, min(int(timeout), 30))
     payload = {"model": model, "temperature": 0,
                "max_tokens": 32,
                "messages": [{"role": "user", "content": "Rispondi solo con: OK"}]}
-    t0 = time.time()
-    try:
-        out = _llm_richiesta(payload, timeout=timeout)
-        txt = _risposta_testo(out).strip()
-        # Un modello reasoning può consumare tutto il budget in reasoning_content
-        # (finish_reason=length, content vuoto): la chiamata è riuscita e il
-        # modello ha generato token, quindi il router/modello è vivo. Lo
-        # accettiamo come raggiungibile invece di falsamente "non risponde".
-        vivo = False
-        if not txt:
-            try:
-                ch = (out.get("choices") or [{}])[0] or {}
-                msg = ch.get("message") or {}
-                fin = ch.get("finish_reason")
-                ha_reasoning = bool(str(msg.get("reasoning_content") or msg.get("reasoning") or "").strip())
-                ha_token = int(((out.get("usage") or {}).get("completion_tokens")) or 0) > 0
-                vivo = bool(ha_reasoning or (ha_token and fin in ("length", "stop")))
-            except Exception:
-                vivo = False
-        ok = bool(txt) or vivo
-        err = None if ok else "risposta vuota"
-        cat = None if ok else "empty_reply"
-        reply = txt[:60] if txt else ("(reasoning-only)" if vivo else "")
-        return ok, {"model": model, "ok": ok, "ms": int((time.time() - t0) * 1000),
-                    "reply": reply, "error": err, "category": cat}
-    except Exception as e:  # noqa: BLE001
-        msg = f"{type(e).__name__}: {str(e)[:140]}"
-        low = msg.lower()
-        if "timeout" in low or "timed out" in low:
-            cat = "timeout"
-        elif "401" in low or "403" in low or "unauthorized" in low or "forbidden" in low:
-            cat = "auth"
-        elif "404" in low or "not found" in low or "model" in low and "non" in low:
-            cat = "model_missing"
-        elif "connection" in low or "unreachable" in low or "refused" in low or "winerror" in low or "non raggiungibile" in low:
-            cat = "router_down"
-        else:
-            cat = "error"
-        return False, {"model": model, "ok": False, "ms": int((time.time() - t0) * 1000),
-                       "reply": "", "error": msg, "category": cat}
+    esito = None
+    for tentativo in range(2):
+        t0 = time.time()
+        try:
+            out = _llm_richiesta(payload, timeout=timeout)
+            txt = _risposta_testo(out).strip()
+            # Un modello reasoning può consumare tutto il budget in reasoning_content
+            # (finish_reason=length, content vuoto): la chiamata è riuscita e il
+            # modello ha generato token, quindi il router/modello è vivo. Lo
+            # accettiamo come raggiungibile invece di falsamente "non risponde".
+            vivo = False
+            if not txt:
+                try:
+                    ch = (out.get("choices") or [{}])[0] or {}
+                    msg = ch.get("message") or {}
+                    fin = ch.get("finish_reason")
+                    ha_reasoning = bool(str(msg.get("reasoning_content") or msg.get("reasoning") or "").strip())
+                    ha_token = int(((out.get("usage") or {}).get("completion_tokens")) or 0) > 0
+                    vivo = bool(ha_reasoning or (ha_token and fin in ("length", "stop")))
+                except Exception:
+                    vivo = False
+            ok = bool(txt) or vivo
+            err = None if ok else "risposta vuota"
+            cat = None if ok else "empty_reply"
+            reply = txt[:60] if txt else ("(reasoning-only)" if vivo else "")
+            esito = (ok, {"model": model, "ok": ok, "ms": int((time.time() - t0) * 1000),
+                          "reply": reply, "error": err, "category": cat})
+        except Exception as e:  # noqa: BLE001
+            msg = f"{type(e).__name__}: {str(e)[:140]}"
+            low = msg.lower()
+            if "timeout" in low or "timed out" in low:
+                cat = "timeout"
+            elif "401" in low or "403" in low or "unauthorized" in low or "forbidden" in low:
+                cat = "auth"
+            elif "404" in low or "not found" in low or ("model" in low and "non" in low):
+                cat = "model_missing"
+            elif "connection" in low or "unreachable" in low or "refused" in low or "winerror" in low or "non raggiungibile" in low:
+                cat = "router_down"
+            else:
+                cat = "error"
+            esito = (False, {"model": model, "ok": False, "ms": int((time.time() - t0) * 1000),
+                             "reply": "", "error": msg, "category": cat})
+        if esito[0] or esito[1].get("category") not in ("timeout", "empty_reply"):
+            break
+        if tentativo == 0:
+            time.sleep(0.4)
+    return esito
 
 
 def resolve_llm_models(candidates, force=False):
@@ -419,26 +435,30 @@ _VISION_MODELS = None  # cache dei modelli con visione noti a 9router (una per p
 def _vision_models():
     """Modelli con visione (capabilities.vision) offerti da 9router, poi la
     catena abituale: con un'immagine allegata un modello senza occhi
-    risponderebbe 400 e farebbe perdere tempo a tutta la catena."""
+    risponderebbe 400 e farebbe perdere tempo a tutta la catena.
+
+    Prima i modelli configurati (se vedono le immagini), poi un numero
+    limitato di alternative: con 500+ modelli vision il probe ne provava a
+    decine, uno dopo l'altro, prima di trovarne uno vivo."""
     global _VISION_MODELS
     if _VISION_MODELS is None:
-        ids = []
-        try:
-            with urllib.request.urlopen(f"{LLM_URL}/models", timeout=8) as r:
-                data = json.loads(r.read().decode())
-            for m in data.get("data", []):
-                if (m.get("capabilities") or {}).get("vision"):
-                    ids.append(m.get("id", ""))
-        except Exception:
-            ids = []
-        _VISION_MODELS = [i for i in ids if i]
-    catena = CONFIG.get("llm_modelli_fallback")
-    if not isinstance(catena, list) or not catena:
-        catena = ["groq/openai/gpt-oss-120b", "comboact"]
+        metas = _llm_models_meta()
+        _VISION_MODELS = [mid for mid, info in metas.items()
+                          if isinstance(info, dict) and info.get("vision")]
+    catena = _llm_chain_candidates()
     modelli = []
-    for m in [*_VISION_MODELS, LLM_MODEL or pick_model(), *catena]:
+    for m in catena:
+        meta = _llm_model_meta(m)
+        if m and (m in _VISION_MODELS or (isinstance(meta, dict) and meta.get("vision"))):
+            if m not in modelli:
+                modelli.append(m)
+    extra = 0
+    for m in _VISION_MODELS:
         if m and m not in modelli:
             modelli.append(m)
+            extra += 1
+            if extra >= 6:
+                break
     return modelli
 
 
@@ -700,7 +720,40 @@ def parse_json(content):
     start, end = c.find("{"), c.rfind("}")
     if start < 0 or end < start:
         raise ValueError("JSON non trovato nella risposta LLM")
-    return json.loads(c[start:end + 1])
+    try:
+        return json.loads(c[start:end + 1])
+    except ValueError as primo_errore:
+        # Un modello reasoning puo' lasciare nel testo esempi o pensieri con
+        # graffe prima del JSON finale: prova gli oggetti completi, dall'ultimo.
+        pila, in_str, esc, inizio = 0, False, False, -1
+        candidati = []
+        for i, ch in enumerate(c):
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+                continue
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                if pila == 0:
+                    inizio = i
+                pila += 1
+            elif ch == "}" and pila > 0:
+                pila -= 1
+                if pila == 0 and inizio >= 0:
+                    candidati.append(c[inizio:i + 1])
+        for testo in reversed(candidati):
+            try:
+                obj = json.loads(testo)
+                if isinstance(obj, dict):
+                    return obj
+            except ValueError:
+                continue
+        raise primo_errore
 
 
 def _sse_answer(body):
@@ -758,10 +811,14 @@ def _extract_api_body(body):
     """Estrae la risposta API: oggetto JSON intero oppure streaming SSE accumulato."""
     if not body or not body.strip():
         raise ValueError("risposta vuota dal router")
-    prima = next((r.strip() for r in body.splitlines() if r.strip()), "")
-    if prima.startswith("data:"):
+    body = body.lstrip("\ufeff")
+    righe = body.splitlines()
+    prima = next((r.strip() for r in righe if r.strip()), "")
+    # SSE puo' iniziare con un evento ("event: ...") o con spazi/BOM prima di
+    # "data:": guardiamo le prime righe, non solo la prima.
+    if not prima.startswith("{") and any(r.lstrip().startswith("data:") for r in righe[:6]):
         out = _sse_answer(body)
-        if not _risposta_testo(out):
+        if not _risposta_testi(out):
             raise ValueError("streaming senza contenuto utile")
         return out
     start = body.find("{")
@@ -780,20 +837,46 @@ def _extract_api_body(body):
         raise ValueError("JSON non valido nel body della risposta")
 
 
-def _risposta_testo(out):
-    """Testo utile della risposta. I modelli reasoning (gpt-oss via router)
-    possono lasciare "content" vuoto e scrivere tutto in "reasoning": lì dentro
-    c'è il JSON, quindi va letto anche quello. Alcuni router espongono il
-    pensiero come "reasoning_content" (OpenAI-compat) invece di "reasoning"."""
+def _risposta_testi(out):
+    """Tutti i testi utili della risposta, in ordine di preferenza.
+
+    I modelli reasoning (gpt-oss via router) possono lasciare "content"
+    vuoto e scrivere tutto in "reasoning" (o "reasoning_content",
+    "thinking"): il JSON va cercato in ciascuno, content per primo."""
     try:
         msg = out["choices"][0].get("message") or {}
     except (KeyError, IndexError, TypeError):
-        return ""
+        return []
+    testi = []
     for campo in ("content", "reasoning", "reasoning_content", "thinking"):
         txt = msg.get(campo)
-        if isinstance(txt, str) and txt.strip():
-            return txt
-    return ""
+        if isinstance(txt, str) and txt.strip() and txt not in testi:
+            testi.append(txt)
+    return testi
+
+
+def _risposta_testo(out):
+    """Primo testo utile della risposta (content, poi reasoning)."""
+    testi = _risposta_testi(out)
+    return testi[0] if testi else ""
+
+
+def _testo_espansione(out):
+    """Testo finale per l'espansione argomento.
+
+    Il solo reasoning (pensiero interno) non e' materiale di studio: si usa
+    solo se il messaggio non contiene altro (compatibile con i test che
+    simulano la risposta con _risposta_testo)."""
+    try:
+        msg = out["choices"][0].get("message") or {}
+    except (KeyError, IndexError, TypeError):
+        msg = {}
+    content = msg.get("content")
+    if isinstance(content, str) and content.strip():
+        return content.strip()
+    if any(msg.get(k) for k in ("reasoning", "reasoning_content", "thinking")):
+        return ""
+    return (_risposta_testo(out) or "").strip()
 
 
 def _dettagli_risposta(out):
@@ -805,7 +888,7 @@ def _dettagli_risposta(out):
     return ch.get("finish_reason"), (out.get("usage") or {}).get("completion_tokens")
 
 
-def _ripara_json(txt):
+def _ripara_json(txt, richiedi_moduli=True):
     """Ripara un JSON tagliato a metà (finish_reason="length"): scarta l'ultima
     voce incompleta e chiude stringhe, array e oggetti rimasti aperti. Su rotte
     con tetto di token basso capita spesso: riparare evita di buttare tutto.
@@ -873,9 +956,30 @@ def _ripara_json(txt):
     for a in reversed(aperti):
         coda += "}" if a == "{" else "]"
     obj = json.loads(troncato + coda)
-    if not isinstance(obj, dict) or not obj.get("moduli"):
-        raise ValueError("JSON troncato senza moduli recuperabili")
+    if not isinstance(obj, dict):
+        raise ValueError("JSON troncato senza contenuti recuperabili")
+    if richiedi_moduli:
+        if not obj.get("moduli"):
+            raise ValueError("JSON troncato senza moduli recuperabili")
+    elif not any(obj.get(k) for k in ("moduli", "quiz", "quiz_esame", "abbinamenti",
+                                       "vero_falso", "sequenza", "compila", "scenari",
+                                       "errori", "classificazione", "flashcards",
+                                       "workbook", "quiz_narrazione")):
+        raise ValueError("JSON troncato senza contenuti recuperabili")
     return obj
+
+
+def _ripara_risposta(testi):
+    """Prova a riparare una risposta JSON troncata (scheletro o attività)."""
+    for testo in testi:
+        for richiedi_moduli in (True, False):
+            try:
+                obj = _ripara_json(testo, richiedi_moduli=richiedi_moduli)
+            except (ValueError, TypeError):
+                continue
+            if isinstance(obj, dict) and obj:
+                return obj
+    return None
 
 
 # Parametri LLM tarati sulle rotte gratuite del router (9router/comboact).
@@ -917,6 +1021,174 @@ def _llm_headers():
         h["X-Token-Saver"] = "off"
         h["X-9Router-Token-Saver"] = "off"
     return h
+
+
+_LLM_MODEL_META: dict[str, object] = {"at": 0.0, "url": None, "data": {}}
+_LLM_MODEL_META_LOCK = threading.Lock()
+_LLM_MODEL_META_TTL = 60
+
+
+def _llm_models_meta():
+    """Metadati dei modelli di 9router (token di uscita, contesto, visione).
+
+    /v1/models di 9router dichiara max_completion_tokens e context_length:
+    usarli evita richieste oltre il tetto della rotta e troncamenti inutili.
+    Il risultato resta in cache breve; se il router non risponde si usano i
+    limiti sicuri del progetto.
+    """
+    now = time.time()
+    with _LLM_MODEL_META_LOCK:
+        if (_LLM_MODEL_META.get("url") == LLM_URL
+                and now - float(_LLM_MODEL_META.get("at") or 0.0) < _LLM_MODEL_META_TTL):
+            return dict(_LLM_MODEL_META.get("data") or {})
+    data = {}
+    try:
+        with urllib.request.urlopen(f"{LLM_URL}/models", timeout=3) as r:
+            raw = json.loads(r.read().decode("utf-8"))
+        for m in raw.get("data", []):
+            if not isinstance(m, dict) or not m.get("id"):
+                continue
+            caps = m.get("capabilities") if isinstance(m.get("capabilities"), dict) else {}
+            try:
+                ctx = int(m.get("context_length") or caps.get("contextWindow") or 0)
+            except (TypeError, ValueError):
+                ctx = 0
+            try:
+                maxout = int(m.get("max_completion_tokens")
+                             or caps.get("maxOutput")
+                             or m.get("max_output_tokens") or 0)
+            except (TypeError, ValueError):
+                maxout = 0
+            data[str(m["id"])] = {"context": max(0, ctx), "max_tokens": max(0, maxout),
+                                   "vision": bool(caps.get("vision")),
+                                   "reasoning": bool(caps.get("reasoning"))}
+    except Exception:
+        data = {}
+    with _LLM_MODEL_META_LOCK:
+        _LLM_MODEL_META.update(at=time.time(), url=LLM_URL, data=data)
+    return dict(data)
+
+
+def _llm_model_meta(model):
+    return _llm_models_meta().get(str(model or ""), {}) or {}
+
+
+def _llm_model_max_tokens(model, requested, meta=None):
+    """Tetto di uscita per il modello: minore tra richiesta e capacita' 9router."""
+    req = max(256, int(requested or LLM_MAX_TOKENS))
+    if meta is None:
+        meta = _llm_model_meta(model)
+    cap = int((meta or {}).get("max_tokens") or 0)
+    return min(req, cap) if cap >= 256 else req
+
+
+def _llm_prompt_limit(model, max_out, meta=None):
+    """Caratteri di prompt ammessi dal contesto del modello (stima prudente).
+
+    Su comboact il router aggiunge ~2000 token di prompt di sistema anche a
+    messaggi minimi: senza riservarli il prompt sembrava stare nel contesto
+    ma il router lo rifiutava o troncava."""
+    limit = LLM_MAX_PROMPT_CHARS
+    if meta is None:
+        meta = _llm_model_meta(model)
+    ctx = int((meta or {}).get("context") or 0)
+    if ctx > 0:
+        budget_tokens = max(1024, ctx - max(256, int(max_out or 0)) - 2000)
+        limit = min(limit, int(budget_tokens * 3.0))
+    return max(2000, limit)
+
+
+def _llm_reasoning_effort(model, meta=None):
+    """Sforzo di ragionamento da chiedere a 9router (None = non inviarlo).
+
+    Sui modelli reasoning dietro comboact il pensiero consuma il tetto di
+    token e la risposta arriva troncata (finish_reason=length, content
+    vuoto). Con "low" restano token per il JSON e la risposta arriva in
+    pochi secondi. Lo inviamo solo ai modelli dichiarati reasoning."""
+    val = str(CONFIG.get("llm_reasoning_effort", "low") or "").strip().lower()
+    if val in ("", "auto", "default"):
+        return None
+    if val not in ("none", "minimal", "low", "medium", "high"):
+        val = "low"
+    if meta is None:
+        meta = _llm_model_meta(model)
+    if not isinstance(meta, dict) or not meta.get("reasoning"):
+        return None
+    return val
+
+
+def _llm_chain_candidates():
+    """Catena dei modelli configurati (primario, fallback, comboact)."""
+    catena = CONFIG.get("llm_modelli_fallback")
+    if not isinstance(catena, list) or not catena:
+        catena = [LLM_MODEL or "comboact", "comboact"]
+    cand = []
+    for m in [LLM_MODEL or "comboact", *catena, "comboact"]:
+        if m and m not in cand:
+            cand.append(m)
+    return cand
+
+
+def _modelli_alternativi(escludi=(), limite=4):
+    """Modelli diretti di 9router da provare se la catena configurata e' morta."""
+    metas = _llm_models_meta()
+    cand = []
+    for mid, info in metas.items():
+        if not mid or mid in escludi or mid == "comboact" or not isinstance(info, dict):
+            continue
+        if int(info.get("context") or 0) < 32000 or int(info.get("max_tokens") or 0) < 4000:
+            continue
+        nome = str(mid).lower()
+        if any(k in nome for k in ("embed", "whisper", "tts", "image", "dall", "flux",
+                                    "video", "audio", "rerank", "moderation")):
+            continue
+        score = 0
+        if "flash" in nome:
+            score += 40
+        if "lite" in nome:
+            score += 15
+        if "mini" in nome:
+            score += 8
+        if info.get("reasoning"):
+            score += 4
+        if info.get("vision"):
+            score += 2
+        cand.append((-score, len(nome), mid))
+    cand.sort()
+    return [mid for _, _, mid in cand[:max(1, int(limite))]]
+
+
+def _trova_modello_alternativo(escludi=(), limite=4, timeout=8):
+    """Probe rapido su modelli diretti finche' uno risponde (per fallback)."""
+    for mid in _modelli_alternativi(escludi=escludi, limite=limite):
+        try:
+            if probe_llm_model(mid, timeout=timeout):
+                print(f"  modello alternativo attivo: {mid}", flush=True)
+                with _LLM_VERIFIED_LOCK:
+                    _LLM_VERIFIED.update(at=time.time(), models=[mid], active=mid, error=None)
+                return mid
+            print(f"  alternativa non utilizzabile: {mid}", flush=True)
+        except Exception:
+            continue
+    return None
+
+
+def _errore_formato_json(msg):
+    """La rotta rifiuta response_format/json_object (HTTP 400/422)."""
+    m = str(msg or "").lower()
+    return any(k in m for k in ("response_format", "json_object", "json mode", "json schema",
+                                "http 400", "http 422", "bad request", "unprocessable"))
+
+
+def _retry_after_seconds(msg):
+    """Secondi indicati da Retry-After (0..30), oppure None."""
+    m = re.search(r"retry-after\s*=\s*(\d+(?:\.\d+)?)", str(msg or ""), re.I)
+    if not m:
+        return None
+    try:
+        return max(0.0, min(float(m.group(1)), 30.0))
+    except ValueError:
+        return None
 
 
 def _llm_log(model_req, out, t0, err=None, status=None):
@@ -982,7 +1254,14 @@ def _llm_richiesta(payload, timeout=None):
                 body = e.read().decode("utf-8", "replace")[:300]
             except Exception:
                 body = ""
-            raise RuntimeError(f"HTTP {e.code}: {body or e.reason}") from e
+            retry_after = ""
+            try:
+                hdr = e.headers.get("Retry-After") if e.headers else None
+                if hdr is not None and str(hdr).strip():
+                    retry_after = f" | retry-after={str(hdr).strip()[:16]}"
+            except Exception:
+                retry_after = ""
+            raise RuntimeError(f"HTTP {e.code}: {body or e.reason}{retry_after}") from e
         except Exception as e:
             err = e
             raise
@@ -1159,21 +1438,38 @@ def _llm_json(prompt, models, max_tokens=None, timeout=None):
     attempt = 0
     cur_prompt = prompt
     cur_max = max_tokens or LLM_MAX_TOKENS
+    models = list(models or [])
     # guardrail: mantieni prompt totale sotto ~16-20k token
-    if len(cur_prompt) > LLM_MAX_PROMPT_CHARS:
+    if isinstance(cur_prompt, str) and len(cur_prompt) > LLM_MAX_PROMPT_CHARS:
         cur_prompt = _prompt_piu_corto(cur_prompt, fattore=LLM_MAX_PROMPT_CHARS / max(1, len(cur_prompt)))
+    troncati = {}
     while time.time() - t0 < LLM_TOTAL_DEADLINE:
         attempt += 1
-        for model in models:
+        for model in list(models):
             if model in _LLM_MORTE:
                 continue
             if time.time() - t0 > LLM_TOTAL_DEADLINE:
                 break
             print(f"  LLM tentativo {attempt}: modello {model}…", flush=True)
+            # Limiti della rotta scelta: mai oltre max_completion_tokens ne' il
+            # contesto dichiarati da 9router in /v1/models.
+            meta = _llm_model_meta(model)
+            model_max = _llm_model_max_tokens(model, cur_max, meta=meta)
+            model_prompt = cur_prompt
+            if isinstance(model_prompt, str):
+                prompt_limit = _llm_prompt_limit(model, model_max, meta=meta)
+                if len(model_prompt) > prompt_limit:
+                    model_prompt = _prompt_piu_corto(
+                        model_prompt, fattore=prompt_limit / max(1, len(model_prompt)))
+                    print(f"  prompt ridotto a {len(model_prompt)} caratteri per il contesto di {model}",
+                          flush=True)
             payload = {"model": model, "temperature": 0.3,
-                       "max_tokens": cur_max,
+                       "max_tokens": model_max,
                        "messages": [{"role": "system", "content": "Rispondi SOLO con JSON valido."},
-                                    {"role": "user", "content": cur_prompt}]}
+                                    {"role": "user", "content": model_prompt}]}
+            sforzo = _llm_reasoning_effort(model, meta=meta)
+            if sforzo:
+                payload["reasoning_effort"] = sforzo
             # JSON mode prima, poi fallback senza (piu' compatibile)
             for use_rf in (True, False):
                 p = dict(payload)
@@ -1183,30 +1479,46 @@ def _llm_json(prompt, models, max_tokens=None, timeout=None):
                 out = None
                 try:
                     out = _llm_richiesta(p, timeout=timeout)
-                    content = _risposta_testo(out)
-                    fin, tok = _dettagli_risposta(out)
-                    if not content.strip():
+                    testi = _risposta_testi(out)
+                    if not testi:
                         raise ValueError("risposta senza contenuto (content e reasoning vuoti)")
-                    # finish_reason=length: risposta troncata -> ritenta con prompt
-                    # piu' corto o max_tokens maggiore; ripara solo come ultima risorsa.
-                    if fin == "length":
-                        # primo tentativo di recupero: ripara se sembra completo abbastanza
-                        # ma marca come retryable per avere una risposta integra.
-                        ultimo = ValueError(f"risposta troncata (finish_reason=length, tok={tok})")
-                        print(f"  risposta troncata (length, tok={tok}): ritento con prompt piu' corto/max_tokens maggiore", flush=True)
-                        # aumenta max_tokens una volta, poi accorcia prompt
-                        if cur_max < 12000:
-                            cur_max = min(12000, cur_max + 2000)
+                    fin, tok = _dettagli_risposta(out)
+                    # JSON valido: content per primo, poi reasoning/reasoning_content.
+                    for testo in testi:
+                        try:
+                            obj = parse_json(testo)
+                        except ValueError:
+                            continue
+                        if isinstance(obj, dict):
+                            return obj, model
+                    # JSON non valido o troncato: prova a recuperare la parte completa.
+                    riparato = _ripara_risposta(testi)
+                    if riparato is not None:
+                        if fin == "length":
+                            print(f"  risposta troncata (length, tok={tok}): recuperata la parte completa",
+                                  flush=True)
                         else:
-                            cur_prompt = _prompt_piu_corto(cur_prompt)
-                        break  # riprova (altro ciclo/model)
-                    try:
-                        return parse_json(content), model
-                    except ValueError:
-                        # JSON non valido ma risposta completa: prova riparazione
-                        obj = _ripara_json(content)
-                        print("  JSON non valido/troncato: riparato e accettato", flush=True)
-                        return obj, model
+                            print("  JSON non valido/troncato: riparato e accettato", flush=True)
+                        return riparato, model
+                    if fin == "length":
+                        n_tr = troncati.get(model, 0) + 1
+                        troncati[model] = n_tr
+                        ultimo = ValueError(f"risposta troncata (finish_reason=length, tok={tok})")
+                        print(f"  risposta troncata (length, tok={tok}): ritento con prompt piu' corto/max_tokens maggiore",
+                              flush=True)
+                        tetto = _llm_model_max_tokens(model, 12000, meta=meta)
+                        nuovo_max = min(12000, cur_max + 2000, tetto)
+                        if nuovo_max > cur_max:
+                            cur_max = nuovo_max
+                        elif isinstance(cur_prompt, str):
+                            nuovo = _prompt_piu_corto(cur_prompt)
+                            if nuovo != cur_prompt:
+                                cur_prompt = nuovo
+                        if n_tr >= 3:
+                            with _LLM_MORTE_LOCK:
+                                _LLM_MORTE.add(model)
+                        break
+                    raise ValueError("JSON non valido nella risposta LLM")
                 except Exception as e:  # noqa: BLE001
                     ultimo = e
                     fin, tok = _dettagli_risposta(out) if out else (None, None)
@@ -1216,8 +1528,20 @@ def _llm_json(prompt, models, max_tokens=None, timeout=None):
                     print(f"  scarto {model} in {time.time() - t_req:.0f}s{extra}: "
                           f"{str(e)[:160]}", flush=True)
                     msg = str(e)
+                    low = msg.lower()
+                    # reasoning_effort rifiutato da una rotta: toglilo e riprova
+                    if "reasoning_effort" in low and "reasoning_effort" in payload:
+                        payload.pop("reasoning_effort", None)
+                        print(f"  {model}: reasoning_effort non supportato, riprovo senza",
+                              flush=True)
+                    # JSON mode rifiutato dalla rotta (HTTP 400/422): prova
+                    # subito senza response_format, senza perdere il modello.
+                    if use_rf and _errore_formato_json(msg):
+                        print(f"  {model}: response_format non supportato, riprovo senza JSON mode",
+                              flush=True)
+                        continue
                     # 429/502/contenuto vuoto/timeout: backoff e riprova
-                    retryable_status = any(k in msg.lower() for k in ("429", "502", "503", "504", "rate limit", "empty", "contenuto vuot", "timeout", "timed out"))
+                    retryable_status = any(k in low for k in ("429", "502", "503", "504", "rate limit", "empty", "contenuto vuot", "senza contenuto", "timeout", "timed out"))
                     if not isinstance(e, ValueError) and _rotta_morta(msg) and not retryable_status:
                         with _LLM_MORTE_LOCK:
                             _LLM_MORTE.add(model)
@@ -1225,18 +1549,31 @@ def _llm_json(prompt, models, max_tokens=None, timeout=None):
                               flush=True)
                         break
                     if retryable_status:
-                        _backoff_sleep(attempt)
+                        attesa = _retry_after_seconds(msg)
+                        if attesa is not None:
+                            time.sleep(attesa)
+                        else:
+                            _backoff_sleep(attempt)
                         # su 429 resta sullo stesso modello (puo' riprendersi) ma lascia spazio agli altri
                         continue
                     if _errore_trasporto(msg) or not _is_retryable(msg):
                         break
         if _LLM_MORTE and len(_LLM_MORTE) >= len(models):
-            # fallback automatico: riseleziona un modello attivo e riprova
+            # fallback automatico: un modello diretto di 9router, oppure
+            # riseleziona la catena se il probe precedente era vecchio.
             freschi = []
+            alt = None
             try:
-                freschi = resolve_llm_models(models, force=True)
+                alt = _trova_modello_alternativo(escludi=set(models) | set(_LLM_MORTE))
             except Exception:
-                freschi = []
+                alt = None
+            if alt:
+                freschi = [alt]
+            else:
+                try:
+                    freschi = resolve_llm_models(models, force=True)
+                except Exception:
+                    freschi = []
             if freschi and any(m not in _LLM_MORTE for m in freschi):
                 print(f"  fallback automatico: modelli attivi {freschi[:3]}", flush=True)
                 with _LLM_MORTE_LOCK:
@@ -1366,19 +1703,17 @@ def llm_structure(ext, use_cache=True, profilo=None, primo_contenuto=None):
     print(f"  profilo: {((profilo or {}).get('durata', '?'))}/"
           f"{((profilo or {}).get('livello', '?'))}/"
           f"{((profilo or {}).get('obiettivo', '?'))} -> moduli {nmin}-{nmax}", flush=True)
-    catena = CONFIG.get("llm_modelli_fallback")
-    if not isinstance(catena, list) or not catena:
-        catena = ["comboact"]
     if primo_contenuto is not None:
         # materiale immagine: solo modelli con visione
         candidati = _vision_models()
     else:
-        candidati = []
-        for m in [LLM_MODEL or pick_model(), *catena, "comboact"]:
-            if m and m not in candidati:
-                candidati.append(m)
+        candidati = _llm_chain_candidates()
     # Controllo automatico: usa solo modelli realmente raggiungibili (cache breve).
     models = resolve_llm_models(candidati)
+    if not models and primo_contenuto is None:
+        alt = _trova_modello_alternativo(escludi=set(candidati) | {"comboact"})
+        if alt:
+            models = [alt]
     if not models:
         raise LLMIndisponibile(
             "Nessun modello LLM raggiungibile al probe: " + ", ".join(candidati[:6]))
@@ -1409,7 +1744,7 @@ def llm_structure(ext, use_cache=True, profilo=None, primo_contenuto=None):
     nm = len(struct.get("moduli", []))
     if nm < nmin:
         try:
-            struct = _complete_modules(testo, struct, nmin, profilo)
+            struct = _complete_modules(testo, struct, nmin, profilo, models)
             nm = len(struct.get("moduli", []))
         except Exception as e:  # noqa: BLE001
             raise LLMIndisponibile(
@@ -2459,8 +2794,9 @@ def build_from_source(path, force=False, bozza=False, no_cache=False,
         print(f"  ⚠ Un'altra generazione è già in corso ({LOCK.name} presente): salto {path}.")
         return None, False
     try:
-        return _build_impl(path, force=force, bozza=bozza, no_cache=no_cache,
-                           single=single, keep_folder=keep_folder, profilo=profilo)
+        return _build_con_progress(lambda: _build_impl(
+            path, force=force, bozza=bozza, no_cache=no_cache,
+            single=single, keep_folder=keep_folder, profilo=profilo))
     finally:
         try:
             from sources import set_transcription_progress
@@ -2520,31 +2856,11 @@ def build_from_sources(sources, force=False, bozza=False, no_cache=False,
               "salto la lezione multi-fonte.")
         return None, False
     try:
-        from sources import extract_source
-        estrazioni = []
-        for i, src in enumerate(sources, 1):
-            display = src if is_url(src) else Path(src).name
-            _set_progress("lettura materiale", 3, f"fonte {i}/{len(sources)}: {display}")
-            print(f"\n[fonte {i}/{len(sources)}] {display}", flush=True)
-            try:
-                estrazioni.append(extract_source(src))
-            except Exception as exc:  # noqa: BLE001
-                # una fonte irraggiungibile non annulla le altre: la lezione
-                # esce con i materiali che sono arrivati, e il motivo resta
-                # nel log
-                print(f"  ⚠ fonte {i} non utilizzabile ({str(exc)[:140]}): "
-                      "la lezione continua con le altre", flush=True)
-        if not estrazioni:
-            raise ValueError("Nessuna delle fonti indicate è utilizzabile.")
-        if len(estrazioni) < len(sources):
-            print(f"  → lezione costruita su {len(estrazioni)}/{len(sources)} fonti.",
-                  flush=True)
-        est = _merge_sources(estrazioni, fonti=sources)
-        etichette = ", ".join((e.get("title") or "")[:48] for e in estrazioni)
-        return _build_impl(None, force=force, bozza=bozza, no_cache=no_cache,
-                           single=single, keep_folder=keep_folder, profilo=profilo,
-                           ext=est,
-                           display=f"{len(estrazioni)} fonti ({etichette})")
+        return _build_sources_impl(sources, force=force, bozza=bozza, no_cache=no_cache,
+                                   single=single, keep_folder=keep_folder, profilo=profilo)
+    except Exception as e:  # noqa: BLE001
+        _set_progress("errore", 100, f"{type(e).__name__}: {str(e)[:120]}")
+        raise
     finally:
         try:
             from sources import set_transcription_progress
@@ -2552,6 +2868,35 @@ def build_from_sources(sources, force=False, bozza=False, no_cache=False,
         except Exception:
             pass
         _unlock_build()
+
+
+def _build_sources_impl(sources, force=False, bozza=False, no_cache=False,
+                        single=False, keep_folder=False, profilo=None):
+    from sources import extract_source
+    estrazioni = []
+    for i, src in enumerate(sources, 1):
+        display = src if is_url(src) else Path(src).name
+        _set_progress("lettura materiale", 3, f"fonte {i}/{len(sources)}: {display}")
+        print(f"\n[fonte {i}/{len(sources)}] {display}", flush=True)
+        try:
+            estrazioni.append(extract_source(src))
+        except Exception as exc:  # noqa: BLE001
+            # una fonte irraggiungibile non annulla le altre: la lezione
+            # esce con i materiali che sono arrivati, e il motivo resta
+            # nel log
+            print(f"  ⚠ fonte {i} non utilizzabile ({str(exc)[:140]}): "
+                  "la lezione continua con le altre", flush=True)
+    if not estrazioni:
+        raise ValueError("Nessuna delle fonti indicate è utilizzabile.")
+    if len(estrazioni) < len(sources):
+        print(f"  → lezione costruita su {len(estrazioni)}/{len(sources)} fonti.",
+              flush=True)
+    est = _merge_sources(estrazioni, fonti=sources)
+    etichette = ", ".join((e.get("title") or "")[:48] for e in estrazioni)
+    return _build_con_progress(lambda: _build_impl(
+        None, force=force, bozza=bozza, no_cache=no_cache,
+        single=single, keep_folder=keep_folder, profilo=profilo,
+        ext=est, display=f"{len(estrazioni)} fonti ({etichette})"))
 
 
 def _espandi_argomento(testo):
@@ -2568,23 +2913,50 @@ def _espandi_argomento(testo):
         "seguente, adatto a studenti: definizioni chiare, spiegazioni passo "
         "passo, esempi concreti ed eventuali passaggi chiave. Solo il testo "
         "continuo, niente titoli ne' markdown.\n\nARGOMENTO:\n" + testo)
-    for model in ([LLM_MODEL or pick_model(), "comboact"]):
+    candidati = _llm_chain_candidates()
+    models = resolve_llm_models(candidati)
+    if not models:
+        alt = _trova_modello_alternativo(escludi=set(candidati) | {"comboact"})
+        if alt:
+            models = [alt]
+    if not models:
+        models = candidati[:1]
+    ultimo = None
+    for model in models:
         if not model:
             continue
-        try:
-            out = _llm_richiesta({"model": model, "temperature": 0.4,
-                                  "max_tokens": 2500,
-                                  "messages": [{"role": "user", "content": prompt}]})
-            espanso = (_risposta_testo(out) or "").strip()
-            if len(espanso) >= 300:
-                print(f"  argomento espanso in {len(espanso)} caratteri "
-                      f"di materiale ({model})", flush=True)
-                return espanso
-            print(f"  espansione troppo corta su {model}", flush=True)
-        except Exception as e:  # noqa: BLE001
-            print(f"  espansione argomento fallita su {model}: {str(e)[:80]}",
-                  flush=True)
-    raise LLMIndisponibile("espansione dell'argomento non riuscita con alcun modello")
+        meta = _llm_model_meta(model)
+        payload = {"model": model, "temperature": 0.4,
+                   "max_tokens": _llm_model_max_tokens(model, 3500, meta=meta),
+                   "messages": [{"role": "user", "content": prompt}]}
+        sforzo = _llm_reasoning_effort(model, meta=meta)
+        if sforzo:
+            payload["reasoning_effort"] = sforzo
+        for tentativo in range(2):
+            try:
+                out = _llm_richiesta(payload, timeout=LLM_REQUEST_TIMEOUT)
+                espanso = (_testo_espansione(out) or "").strip()
+                if len(espanso) >= 300:
+                    print(f"  argomento espanso in {len(espanso)} caratteri "
+                          f"di materiale ({model})", flush=True)
+                    return espanso
+                ultimo = f"testo troppo corto ({len(espanso)} caratteri)"
+                print(f"  espansione troppo corta su {model} ({len(espanso)} caratteri)", flush=True)
+            except Exception as e:  # noqa: BLE001
+                ultimo = e
+                low = str(e).lower()
+                print(f"  espansione argomento fallita su {model}: {str(e)[:100]}",
+                      flush=True)
+                if "reasoning_effort" in low and "reasoning_effort" in payload:
+                    payload.pop("reasoning_effort", None)
+                    continue
+                if not any(k in low for k in ("timeout", "timed out", "empty", "vuot",
+                                              "429", "502", "503", "504")):
+                    break
+            if tentativo == 0:
+                _backoff_sleep(1, base=0.8, cap=2)
+    raise LLMIndisponibile(
+        f"espansione dell'argomento non riuscita con alcun modello: {str(ultimo)[:160]}")
 
 
 def build_from_topic(topic, force=False, bozza=False, no_cache=False,
@@ -2618,10 +2990,13 @@ def build_from_topic(topic, force=False, bozza=False, no_cache=False,
         espanso = _espandi_argomento(testo)
         est = {"title": titolo,
                "sections": [{"heading": titolo, "paras": [espanso or testo]}]}
-        return _build_impl(None, force=force, bozza=bozza, no_cache=no_cache,
-                           single=single, keep_folder=keep_folder,
-                           profilo=profilo, ext=est,
-                           display=f"argomento: {titolo}")
+        return _build_con_progress(lambda: _build_impl(
+            None, force=force, bozza=bozza, no_cache=no_cache,
+            single=single, keep_folder=keep_folder,
+            profilo=profilo, ext=est, display=f"argomento: {titolo}"))
+    except Exception as e:  # noqa: BLE001
+        _set_progress("errore", 100, f"{type(e).__name__}: {str(e)[:120]}")
+        raise
     finally:
         try:
             from sources import set_transcription_progress
@@ -2649,7 +3024,17 @@ def _set_progress(fase, pct, extra=""):
         pass
 
 
-def _complete_modules(testo, struct, nmin, profilo):
+def _build_con_progress(fn):
+    """Esegue la build; se fallisce lascia nel progress file la fase "errore"
+    cosi' il pannello smette di mostrare "generazione in corso"."""
+    try:
+        return fn()
+    except Exception as e:  # noqa: BLE001
+        _set_progress("errore", 100, f"{type(e).__name__}: {str(e)[:120]}")
+        raise
+
+
+def _complete_modules(testo, struct, nmin, profilo, models=None):
     """Retry parziale LLM: se mancano moduli, ne chiede solo la differenza
     invece di scartare tutta la risposta (risparmia minuti)."""
     have = len(struct.get("moduli", []))
@@ -2669,26 +3054,16 @@ def _complete_modules(testo, struct, nmin, profilo):
         # moduli mancanti invece di essere completata.
         "Rispondi SOLO con un JSON {{\"moduli\": [...]}}.\n\nMATERIALE:\n{testo}"
     ).format(need=need, testo=testo[:FLATTEN_LIMIT])
-    for model in ([LLM_MODEL or pick_model(), "comboact"]):
-        if not model:
-            continue
-        try:
-            out = _llm_richiesta({"model": model, "temperature": 0.3,
-                                  "max_tokens": LLM_MAX_TOKENS,
-                                  "messages": [{"role": "user", "content": mini_prompt}]})
-            testo_risposta = _risposta_testo(out)
-            try:
-                add = parse_json(testo_risposta)
-            except ValueError:
-                add = _ripara_json(testo_risposta)
-            for m in add.get("moduli", [])[:need]:
-                if isinstance(m, dict) and m.get("titolo"):
-                    struct.setdefault("moduli", []).append(m)
-            _check_struct(struct)
-            print(f"  retry parziale ok: ora {len(struct['moduli'])} moduli", flush=True)
-            return struct
-        except Exception as e:  # noqa: BLE001
-            print(f"  retry parziale fallito su {model}: {str(e)[:80]}", flush=True)
+    catena = list(models or []) or _llm_chain_candidates()
+    try:
+        add, modello = _llm_json(mini_prompt, catena, max_tokens=LLM_MAX_TOKENS)
+        for m in (add or {}).get("moduli", [])[:need]:
+            if isinstance(m, dict) and m.get("titolo"):
+                struct.setdefault("moduli", []).append(m)
+        _check_struct(struct)
+        print(f"  retry parziale ok ({modello}): ora {len(struct['moduli'])} moduli", flush=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"  retry parziale fallito: {str(e)[:100]}", flush=True)
     return struct
 
 
@@ -2941,8 +3316,9 @@ def build_from_text(text, title=None, force=False, bozza=False, no_cache=False,
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(testo)
-        return _build_impl(str(tmp), force=force, bozza=bozza, no_cache=no_cache,
-                           single=single, keep_folder=keep_folder, profilo=profilo)
+        return _build_con_progress(lambda: _build_impl(
+            str(tmp), force=force, bozza=bozza, no_cache=no_cache,
+            single=single, keep_folder=keep_folder, profilo=profilo))
     finally:
         try:
             from sources import set_transcription_progress
@@ -3102,6 +3478,9 @@ def require_llm(timeout=NINE_ROUTER_START_TIMEOUT):
         candidati.extend(catena)
     models = resolve_llm_models(candidati)
     if not models:
+        alt = _trova_modello_alternativo(escludi=set(candidati))
+        if alt:
+            return
         raise LLMIndisponibile(
             "Nessun modello LLM risponde al controllo automatico: "
             + ", ".join(dict.fromkeys(candidati))

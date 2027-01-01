@@ -54,6 +54,7 @@ def test_espandi_argomento_fallisce_senza_llm(monkeypatch):
 def test_espandi_argomento_usa_la_risposta_del_modello(monkeypatch):
     import new_lesson as nl
     monkeypatch.setattr(nl, "ensure_llm", lambda timeout=15: True)
+    monkeypatch.setattr(nl, "_llm_model_meta", lambda model: {})
     monkeypatch.setattr(nl, "_llm_richiesta", lambda payload, timeout=None: {"ok": 1})
     monkeypatch.setattr(nl, "_risposta_testo", lambda out: "materiale " * 60)
     espanso = nl._espandi_argomento("Il ciclo dell'acqua per bambini")

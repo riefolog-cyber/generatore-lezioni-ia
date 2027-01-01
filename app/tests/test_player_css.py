@@ -134,8 +134,8 @@ def test_foglio_di_stile_applicato_con_gzip(lezione):
         "la pagina si vedrebbe bianca e senza formattazione")
     n = int(re.search(r"REGOLE=(\d+)", esito).group(1))
     assert n > 100, f"foglio di stile quasi vuoto: {esito}"
-    # il tema scuro deve essere applicato (palette Aurora: notte blu)
-    assert "rgb(13, 19, 34)" in esito, f"fondo non scuro: {esito}"
+    # il tema scuro deve essere applicato (palette Lumen: caffe' scuro)
+    assert "rgb(20, 17, 13)" in esito, f"fondo non scuro: {esito}"
 
 
 def test_gzip_davvero_attivo_e_corretto():

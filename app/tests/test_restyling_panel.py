@@ -822,8 +822,8 @@ def test_rigenera_scansiona_anche_sottocartella_lezioni(tmp_path):
     ok, msg = rp.rigenera(base=tmp_path, log=lambda *a, **k: None)
     assert ok, msg
     assert "2 lezioni" in msg, msg
-    assert "Rinascita" in (lez_root / "main.css").read_text(encoding="utf-8")
-    assert "Rinascita" in (lez_sub / "main.css").read_text(encoding="utf-8")
+    assert "Lumen" in (lez_root / "main.css").read_text(encoding="utf-8")
+    assert "Lumen" in (lez_sub / "main.css").read_text(encoding="utf-8")
     out = singolo.read_text(encoding="utf-8")
     assert "COPIA_OBSOLETA" not in out
     assert "window.LESSON_DATA" in out and "iph-fallback" in out

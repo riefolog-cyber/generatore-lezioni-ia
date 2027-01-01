@@ -64,7 +64,7 @@ def test_stampa_h1_escapato_e_in_livrea():
     corpo = PLAYER_JS.split("function printLesson()")[1].split("const _bPrnt")[0]
     assert "<h1>' + escTitle" in corpo
     assert "<h1>' + document.title" not in corpo
-    assert "#2f5fe0" in corpo
+    assert "#a8401c" in corpo
 
 
 def test_template_player_cfbox_e_nmbox(tmp_path):
@@ -653,9 +653,9 @@ def test_hub_css_in_cache_per_mtime(tmp_path, monkeypatch):
     st = f.stat()
     os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
     assert sl._hub_css() == "/* due */ b{color:red}"
-    # il foglio reale contiene il layer 68
+    # il foglio reale contiene l'identita' corrente
     monkeypatch.undo()
-    assert "Aurora" in sl._hub_css()
+    assert "Lumen" in sl._hub_css()
 
 
 def test_hub_link_codifica_il_nome(tmp_path, monkeypatch):
@@ -1023,8 +1023,8 @@ def test_ripiego_iphone_in_livrea():
     css = export_single._IPH_FALLBACK_CSS
     assert "Georgia" in css
     assert "border-radius:999px" not in css
-    assert "border-left:3px solid #5b8cff" in css
-    assert "var(--card,#131e30)" in css
+    assert "border-left:3px solid #a8401c" in css
+    assert "var(--card,#1e1914)" in css
     assert "#slide:has(> .iph-fallback){animation:none}" in css
 
 
@@ -1133,7 +1133,7 @@ def _layer_r81(css, mark=MARK_r81):
 
 
 def test_stampa_presente_nel_codino():
-    coda = PLAYER_CSS.split("restyling 69 — Faro", 1)[1]
+    coda = PLAYER_CSS.split("Livrea Lumen", 1)[1]
     assert "@media print" in coda
 
 
@@ -1949,26 +1949,3 @@ HUB_CSS = (BASE / "tools" / "hub.css").read_text(encoding="utf-8")
 REPORT_CSS = (BASE / "tools" / "report_style.py").read_text(encoding="utf-8")
 LEGGIMI = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
 
-MARK_r98 = "restyling 98 — Quiete"
-
-
-def _layer_r98(testo):
-    return testo.split(MARK_r98, 1)[1]
-
-
-# ============================================================
-# Restyling 100 — Rinascita (livrea completa "carta e inchiostro caldi")
-# ============================================================
-# Giro 100: restyling totale su player, pannello, hub e report. I neutri
-# passano dal blu-navy al caldo carta/inchiostro (avorio in chiaro, caffe' in
-# scuro), la tipografia abbandona il serif corsivo per un grotesk di sistema
-# deciso, geometria e componenti sono ridisegnati in modo coerente. Il marchio
-# rosa->ambra e gli accenti derivati dal titolo restano invariati; i layer
-# storici restano nel file (i loro test li richiedono) e il layer 100, in coda,
-# vince la cascata.
-
-MARK_r100 = "restyling 100 — Rinascita"
-
-
-def _layer_r100(testo):
-    return testo.split(MARK_r100, 1)[1]

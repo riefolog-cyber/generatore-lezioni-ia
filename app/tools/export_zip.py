@@ -110,10 +110,10 @@ class _Silenzioso(http.server.SimpleHTTPRequestHandler):
             reason = _IT[code]
         corpo = ("<!DOCTYPE html><html lang=\\"it\\"><head><meta charset=\\"utf-8\\">"
                  "<title>Lezione</title><style>"
-                 "body{font-family:'Segoe UI',system-ui,sans-serif;background:#0d1322;"
+                 "body{font-family:'Segoe UI',system-ui,sans-serif;background:#14110d;"
                  "color:#f8f0df;max-width:560px;margin:0 auto;padding:56px 22px;line-height:1.6}"
                  "h1{font-family:Georgia,'Times New Roman',serif;font-size:26px;"
-                 "border-bottom:2px solid #5b8cff;padding-bottom:10px}"
+                 "border-bottom:2px solid #f0a35e;padding-bottom:10px}"
                  "a{color:#ff9db0;font-weight:700}</style></head><body>"
                  f"<h1>{code} — {html.escape(reason)}</h1>"
                  "<p>La pagina richiesta non è disponibile.</p>"

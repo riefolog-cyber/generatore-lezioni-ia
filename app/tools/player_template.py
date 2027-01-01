@@ -28,22 +28,23 @@ from common import write_text_atomic
 # Entrambe le palette finiscono nel CSS: il toggle del player cambia
 # data-theme su <html> al volo (con persistenza in localStorage).
 THEMES = {
-    # Identità "Aurora" 2026: notte blu e superfici slate, in sintonia con
-    # pannello, hub e report. I contrasti testo/superfici restano >= 4.5:1
-    # (test_contrasto legge proprio questi valori).
+    # Identità "Lumen" 2027: carta calda e inchiostro (avorio in chiaro,
+    # caffe' scuro in notte), in sintonia con pannello, hub e report.
+    # I contrasti testo/superfici restano >= 4.5:1 (test_contrasto legge
+    # proprio questi valori).
     'dark': {
-        'bg': '#0d1322', 'bg2': '#080d18', 'card': '#151d32', 'card2': '#1d2842',
-        'text': '#f2f6ff', 'muted': '#b3c0dd', 'line': '#2a3858',
+        'bg': '#14110d', 'bg2': '#0e0c09', 'card': '#1e1914', 'card2': '#29221b',
+        'text': '#f7f1e5', 'muted': '#c8b9a4', 'line': '#332a21',
         'cardsh': 'rgba(0, 0, 0, .55)',
-        'dot': 'rgba(140, 170, 255, .07)',
-        'ok': '#5fe3a1', 'ko': '#ff8f8f', 'warn': '#ffd166',
+        'dot': 'rgba(240, 163, 94, .07)',
+        'ok': '#7fe0a5', 'ko': '#ff9e8f', 'warn': '#f4cf7a',
     },
     'light': {
-        'bg': '#eef2fa', 'bg2': '#e2e9f5', 'card': '#ffffff', 'card2': '#f3f6fd',
-        'text': '#15203a', 'muted': '#4a5b7e', 'line': '#d6dfef',
-        'cardsh': 'rgba(21, 32, 58, .16)',
-        'dot': 'rgba(47, 95, 224, .07)',
-        'ok': '#0b7a45', 'ko': '#c53030', 'warn': '#8a5a00',
+        'bg': '#f4efe4', 'bg2': '#e3d8c3', 'card': '#fffcf5', 'card2': '#ece3d2',
+        'text': '#201a14', 'muted': '#5e5245', 'line': '#d9ccb6',
+        'cardsh': 'rgba(32, 26, 20, .18)',
+        'dot': 'rgba(168, 64, 28, .07)',
+        'ok': '#1c6b3f', 'ko': '#a6271c', 'warn': '#7d5200',
     },
 }
 
@@ -74,16 +75,16 @@ def _accent_from_title(titolo):
     """Palette accent derivata dal titolo: ogni lezione ha la sua tinta.
 
     Restituisce tre valori:
-      accent     — il colore decorativo: aurora, gradienti, bordi, bagliori
+      accent     — il colore decorativo: filetti, gradienti, bordi, bagliori
       accent2    — la tinta complementare per i gradienti
       accent-ink — il colore di TESTO da mettere SOPRA l'accent
 
-    La tinta non e' piu' libera su tutto il cerchio cromatico: l'hash sceglie
-    solo DENTRO la famiglia del marchio (blu -> indaco -> turchese, come il
-    gradiente del pannello: #5b8cff -> #36d6b4). Prima ogni lezione usciva con
-    un colore a caso (una verde, una viola, una azzurra) e player e pannello
-    non sembravano lo stesso prodotto. Ora la variazione resta (ogni lezione
-    ha la sua posizione nella famiglia), ma la gamma e' una sola.
+    La tinta non e' libera su tutto il cerchio cromatico: l'hash sceglie
+    solo DENTRO la famiglia calda del marchio Lumen (terracotta -> ambra,
+    come l'accento del pannello: #a8401c -> #e2704a). Prima ogni lezione
+    usciva con un colore a caso e player e pannello non sembravano lo
+    stesso prodotto. Ora la variazione resta (ogni lezione ha la sua
+    posizione nella famiglia), ma la gamma e' una sola.
 
     Il principio: **la vivacità dipende dalla saturazione, la leggibilità dalla
     luminosità**. Le due cose vanno regolate separatamente. Prima la versione
@@ -98,12 +99,12 @@ def _accent_from_title(titolo):
     schiacciamento del colore).
     """
     h = int(hashlib.sha1((titolo or 'lezione').encode('utf-8')).hexdigest(), 16)
-    hue = 212 + (h % 44)             # famiglia del marchio: 212..255 (blu/indaco)
-    sat = 0.72                       # vivace, ma non neon: niente frange sui proiettori
-    lum = 0.58
+    hue = 8 + (h % 22)               # famiglia Lumen: 8..29 (terracotta -> ambra calda)
+    sat = 0.66                       # ricco, ma non neon: niente frange sui proiettori
+    lum = 0.40
     r, g, b = colorsys.hls_to_rgb((hue % 360) / 360, lum, sat)
     a = '#%02x%02x%02x' % (int(r * 255), int(g * 255), int(b * 255))
-    r2, g2, b2 = colorsys.hls_to_rgb(((hue + 40) % 360) / 360, lum - 0.08, sat * 0.92)
+    r2, g2, b2 = colorsys.hls_to_rgb(((hue + 14) % 360) / 360, lum - 0.06, sat * 0.92)
     a2 = '#%02x%02x%02x' % (int(r2 * 255), int(g2 * 255), int(b2 * 255))
 
     def _coppia(c1, c2):
@@ -124,8 +125,8 @@ def _accent_from_title(titolo):
         lum = min(0.94, max(0.04, lum))
         r, g, b = colorsys.hls_to_rgb(hue / 360, lum, sat)
         a = '#%02x%02x%02x' % (int(r * 255), int(g * 255), int(b * 255))
-        r2, g2, b2 = colorsys.hls_to_rgb(((hue + 40) % 360) / 360,
-                                         max(0.04, lum - 0.08), sat * 0.92)
+        r2, g2, b2 = colorsys.hls_to_rgb(((hue + 14) % 360) / 360,
+                                         max(0.04, lum - 0.06), sat * 0.92)
         a2 = '#%02x%02x%02x' % (int(r2 * 255), int(g2 * 255), int(b2 * 255))
         ink, best = _coppia(a, a2)
     return a, a2, ink
@@ -141,10 +142,10 @@ def _esc(s):
 SHELL_VERSION = "68"
 ICON_SVG = (
     "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'>"
-    "<rect width='192' height='192' rx='40' fill='#0d1322'/>"
-    "<path fill='none' stroke='#6d9bff' stroke-width='14' stroke-linecap='round' stroke-linejoin='round' "
+    "<rect width='192' height='192' rx='40' fill='#14110d'/>"
+    "<path fill='none' stroke='#f0a35e' stroke-width='14' stroke-linecap='round' stroke-linejoin='round' "
     "d='M40 54c20-5 39-2 56 9 17-11 36-14 56-9v84c-20-5-39-2-56 9-17-11-36-14-56-9z'/>"
-    "<path fill='none' stroke='#36d6b4' stroke-width='12' stroke-linecap='round' d='M96 63v84'/>"
+    "<path fill='none' stroke='#e2704a' stroke-width='12' stroke-linecap='round' d='M96 63v84'/>"
     "</svg>\n"
 )
 
@@ -235,7 +236,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
     tema = tema if tema in THEMES else 'dark'
     t = dict(THEMES[tema])
     t['accent'], t['accent2'], t['accentink'] = _accent_from_title(titolo)
-    colore_tema = '#eef2fa' if tema == 'light' else '#0d1322'
+    colore_tema = '#f4efe4' if tema == 'light' else '#14110d'
     html = f"""<!DOCTYPE html>
 <html lang="it" data-theme="{_esc(tema)}">
 <head>
@@ -245,7 +246,7 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
 <meta name="format-detection" content="telephone=no">
 <title>{_esc(titolo)}</title>
 <meta name="theme-color" content="{colore_tema}">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%235b8cff'/><path fill='%23ffffff' d='M6 5.5h5.2c1.7 0 2.8.9 2.8 2.5v9.5c-.5-.7-1.3-1.1-2.4-1.1H6zm12 0h-2.6c-.6 0-1.1.1-1.4.4V17.5c.5-.7 1.3-1.1 2.4-1.1H18z'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%23a8401c'/><path fill='%23ffffff' d='M6 5.5h5.2c1.7 0 2.8.9 2.8 2.5v9.5c-.5-.7-1.3-1.1-2.4-1.1H6zm12 0h-2.6c-.6 0-1.1.1-1.4.4V17.5c.5-.7 1.3-1.1 2.4-1.1H18z'/></svg>">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="{_esc(titolo[:12])}">

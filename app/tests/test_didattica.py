@@ -486,7 +486,7 @@ def test_accent_vivace_il_contrasto_non_lo_spenga():
 
 
 def test_accent_dentro_la_famiglia_del_marchio():
-    """Ogni lezione deve stare nella famiglia blu/indaco di Aurora.
+    """Ogni lezione deve stare nella famiglia terracotta/ambra di Lumen.
 
     Prima l'hash sceglieva su 360 gradi: il player cambiava colore a ogni
     lezione e non sembrava lo stesso prodotto.
@@ -499,5 +499,5 @@ def test_accent_dentro_la_famiglia_del_marchio():
         a, _a2, _ink = pt._accent_from_title(f"Lezione famiglia {i}")
         r, g, b = int(a[1:3], 16), int(a[3:5], 16), int(a[5:7], 16)
         h = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)[0] * 360
-        # 212..255: margine per l'arrotondamento RGB->HLS ai bordi
-        assert 210 <= h <= 258, f"{a}: tinta {h:.0f} fuori dalla famiglia"
+        # 8..29: margine per l'arrotondamento RGB->HLS ai bordi
+        assert 6 <= h <= 31, f"{a}: tinta {h:.0f} fuori dalla famiglia"
