@@ -60,7 +60,7 @@ def norm_opts(raw, maxn=4):
 
 def extra_max(profilo) -> int:
     """Quante attività extra per modulo."""
-    return 2
+    return 3
 
 
 def max_opzioni(profilo) -> int:
@@ -113,7 +113,7 @@ def _norm_vf(value):
             good.append({"affermazione": testo,
                          "vero": v["vero"],
                          "spiegazione": str(v.get("spiegazione") or "")})
-    return good[:3]
+    return good[:4]
 
 
 def _norm_seq(value):
@@ -145,7 +145,7 @@ def _norm_compila(value):
                  if str(a).strip() and str(a).strip() != risp]
         good.append({"frase": str(c["frase"]), "risposta": risp,
                      "aiuto": aiuti[:3]})
-    return good[:3]
+    return good[:4]
 
 
 def _norm_scenario(value):
@@ -227,7 +227,7 @@ def _norm_flashcards(value):
             visti.add(chiave)
             good.append({"termine": termine,
                          "definizione": str(f0["definizione"])})
-    return good[:3]
+    return good[:4]
 
 
 def _norm_workbook(value):
@@ -315,7 +315,7 @@ def _build_vf(v, i, ctx):
     if len(v) < 2:
         return None
     items = [{"t": x["affermazione"], "ok": x["vero"],
-              "fb": x.get("spiegazione") or ""} for x in v[:3]]
+              "fb": x.get("spiegazione") or ""} for x in v[:4]]
     return (f"Vero o falso — modulo {i + 1}",
             [{"callout": "Vero o falso"}, {"vf": items}],
             "Ora un gioco rapido: giudica se queste affermazioni sono vere o false.",
@@ -326,7 +326,7 @@ def _build_compila(v, i, ctx):
     if len(v) < 2:
         return None
     items = [{"frase": x["frase"], "risposta": x["risposta"],
-              "aiuto": x.get("aiuto") or [""]} for x in v[:3]]
+              "aiuto": x.get("aiuto") or [""]} for x in v[:4]]
     return (f"Compila il vuoto — modulo {i + 1}",
             [{"callout": "Compila il vuoto"}, {"compila": items}],
             "Completa le frasi: clicca il vuoto e scegli la parola giusta tra le opzioni.",
@@ -659,6 +659,8 @@ SCHEMA_QUIZ = """{
     "domanda": "domanda a scelta multipla sul modulo",
     "opzioni": [
       {"testo": "risposta corretta", "corretta": true, "feedback": "perché è giusta"},
+      {"testo": "distrattore", "corretta": false, "feedback": "perché è sbagliata"},
+      {"testo": "distrattore", "corretta": false, "feedback": "perché è sbagliata"},
       {"testo": "distrattore", "corretta": false, "feedback": "perché è sbagliata"}
     ],
     "ok": "feedback quando la risposta è corretta",
@@ -668,42 +670,90 @@ SCHEMA_QUIZ = """{
 SCHEMA_FRAGMENTS = {
     "quiz_narrazione": '"quiz_narrazione": "1 frase parlata che introduce il quiz"',
     "quiz": '"quiz": ' + SCHEMA_QUIZ,
-    "abbinamenti": '''"abbinamenti": [{"termine": "concetto", "definizione": "definizione corretta"}],''',
-    "vero_falso": '''"vero_falso": [{"affermazione": "frase da giudicare Vero o Falso", "vero": true,
-                  "spiegazione": "perché è vero/falso, 1 frase"}],''',
+    "abbinamenti": '''"abbinamenti": [
+      {"termine": "concetto 1", "definizione": "definizione corretta"},
+      {"termine": "concetto 2", "definizione": "definizione corretta"},
+      {"termine": "concetto 3", "definizione": "definizione corretta"}
+    ],''',
+    "vero_falso": '''"vero_falso": [
+      {"affermazione": "frase vera da giudicare Vero o Falso", "vero": true,
+       "spiegazione": "perché è vera, 1 frase"},
+      {"affermazione": "frase falsa da giudicare Vero o Falso", "vero": false,
+       "spiegazione": "perché è falsa, 1 frase"},
+      {"affermazione": "seconda frase vera da giudicare", "vero": true,
+       "spiegazione": "perché è vera, 1 frase"},
+      {"affermazione": "seconda frase falsa da giudicare", "vero": false,
+       "spiegazione": "perché è falsa, 1 frase"}
+    ],''',
     "sequenza": '''"sequenza": {"istruzione": "Metti in ordine i passaggi di…",
-               "passi": ["passo 1", "passo 2", "passo 3"]},''',
-    "compila": '''"compila": [{"frase": "frase con una ___ al posto della parola chiave",
-               "risposta": "parola corretta", "aiuto": ["distrattore", "distrattore"]}],''',
+      "passi": ["passo 1", "passo 2", "passo 3", "passo 4"]},''',
+    "compila": '''"compila": [
+      {"frase": "frase con una ___ al posto della parola chiave",
+       "risposta": "parola corretta", "aiuto": ["distrattore", "distrattore"]},
+      {"frase": "seconda frase con una ___",
+       "risposta": "parola corretta", "aiuto": ["distrattore", "distrattore"]},
+      {"frase": "terza frase con una ___",
+       "risposta": "parola corretta", "aiuto": ["distrattore", "distrattore"]}
+    ],''',
     "scenari": '''"scenari": [{"situazione": "caso concreto breve da risolvere",
-               "opzioni": [{"testo": "azione più corretta", "corretta": true,
-                            "conseguenza": "cosa succede e perché"}],
-               "conclusione": "morale del caso, 1 frase"}],''',
-    "errori": '''"errori": [{"brano": "frase di 15-25 parole con UN errore concettuale",
-              "errore": "esatta parte sbagliata del brano",
-              "correzione": "versione corretta di quella parte",
-              "spiegazione": "perché è un errore, 1 frase"}],''',
+      "opzioni": [
+        {"testo": "azione più corretta", "corretta": true,
+         "conseguenza": "cosa succede e perché"},
+        {"testo": "azione sbagliata", "corretta": false,
+         "conseguenza": "rischio o problema"},
+        {"testo": "altra azione sbagliata", "corretta": false,
+         "conseguenza": "rischio o problema"}
+      ],
+      "conclusione": "morale del caso, 1 frase"}],''',
+    "errori": '''"errori": [{"brano": "frase di 20-30 parole con UN errore concettuale",
+      "errore": "esatta parte sbagliata del brano",
+      "correzione": "versione corretta di quella parte",
+      "spiegazione": "perché è un errore, 1 frase"}],''',
     "classificazione": '''"classificazione": {"istruzione": "Assegna ogni elemento alla categoria giusta",
-                      "categorie": ["categoria 1", "categoria 2", "categoria 3"],
-                      "elementi": [{"testo": "concetto breve", "categoria": "categoria 1",
-                                    "spiegazione": "perché finisce lì, 1 frase"}]},''',
-    "flashcards": '''"flashcards": [{"termine": "concetto chiave", "definizione": "spiegazione in max 15 parole"}],''',
+      "categorie": ["categoria 1", "categoria 2"],
+      "elementi": [
+        {"testo": "concetto breve", "categoria": "categoria 1",
+         "spiegazione": "perché finisce lì, 1 frase"},
+        {"testo": "altro concetto", "categoria": "categoria 2"},
+        {"testo": "terzo concetto", "categoria": "categoria 1"},
+        {"testo": "quarto concetto", "categoria": "categoria 2"},
+        {"testo": "quinto concetto", "categoria": "categoria 1"},
+        {"testo": "sesto concetto", "categoria": "categoria 2"}
+      ]},''',
+    "flashcards": '''"flashcards": [
+      {"termine": "concetto chiave", "definizione": "spiegazione in max 15 parole"},
+      {"termine": "secondo concetto", "definizione": "spiegazione in max 15 parole"},
+      {"termine": "terzo concetto", "definizione": "spiegazione in max 15 parole"},
+      {"termine": "quarto concetto", "definizione": "spiegazione in max 15 parole"}
+    ],''',
     "workbook": '''"workbook": [
-    {"domanda": "domanda che chiede una RISPOSTA LIBERA in una riga",
-     "risposta": "risposta attesa, 3-12 parole",
-     "chiavi": ["parola", "altra parola"],
-     "spiegazione": "perché questa è la risposta, 1 frase",
-     "aiuto": "suggerimento mostrato prima di rispondere, 1 frase breve"}
-  ],''',
+      {"domanda": "domanda che chiede una RISPOSTA LIBERA in una riga",
+       "risposta": "risposta attesa, 3-12 parole",
+       "chiavi": ["parola", "altra parola"],
+       "spiegazione": "perché questa è la risposta, 1 frase",
+       "aiuto": "suggerimento mostrato prima di rispondere, 1 frase breve"},
+      {"domanda": "seconda domanda che chiede di applicare o spiegare",
+       "risposta": "risposta attesa, 3-12 parole",
+       "chiavi": ["parola", "altra parola"],
+       "spiegazione": "perché questa è la risposta, 1 frase",
+       "aiuto": "suggerimento breve"},
+      {"domanda": "terza domanda di collegamento o confronto",
+       "risposta": "risposta attesa, 3-12 parole",
+       "chiavi": ["parola", "altra parola"],
+       "spiegazione": "perché questa è la risposta, 1 frase",
+       "aiuto": "suggerimento breve"}
+    ],''',
     "quiz_esame": '''"quiz_esame": {
-    "domanda": "domanda di SINTESI, mai identica a quella del quiz del modulo",
-    "opzioni": [
-      {"testo": "risposta corretta", "corretta": true, "feedback": "perché è giusta"},
-      {"testo": "distrattore", "corretta": false, "feedback": "perché è sbagliata"}
-    ],
-    "ok": "feedback quando la risposta è corretta",
-    "ko": "feedback quando la risposta è errata"
-  }''',
+      "domanda": "domanda di SINTESI, mai identica a quella del quiz del modulo",
+      "opzioni": [
+        {"testo": "risposta corretta", "corretta": true, "feedback": "perché è giusta"},
+        {"testo": "distrattore", "corretta": false, "feedback": "perché è sbagliata"},
+        {"testo": "distrattore", "corretta": false, "feedback": "perché è sbagliata"},
+        {"testo": "distrattore", "corretta": false, "feedback": "perché è sbagliata"}
+      ],
+      "ok": "feedback quando la risposta è corretta",
+      "ko": "feedback quando la risposta è errata"
+    }''',
 }
 
 # Ordine in cui i campi compaiono nello schema completo e nel prompt
@@ -834,13 +884,25 @@ EXTRA_ROTATION = ["vf", "compila", "seq", "classifica", "errore", "scenario",
 EXTRA_PRIORITY = ["classifica", "errore", "scenario", "seq",
                   "workbook", "compila", "vf", "flashcards"]
 ROT_PER_BLOOM = {
-    "conoscenza":   ["vf", "compila", "flashcards", "workbook", "seq"],
-    "comprensione": ["vf", "flashcards", "workbook", "scenario", "seq"],
-    "applicazione": ["scenario", "seq", "errore", "workbook", "compila", "vf"],
-    "analisi":      ["errore", "classifica", "workbook", "seq", "scenario"],
+    "conoscenza":   ["vf", "compila", "flashcards", "workbook", "seq", "classifica", "errore", "scenario"],
+    "comprensione": ["vf", "flashcards", "workbook", "scenario", "seq", "compila", "classifica", "errore"],
+    "applicazione": ["scenario", "seq", "errore", "workbook", "compila", "vf", "classifica", "flashcards"],
+    "analisi":      ["errore", "classifica", "workbook", "seq", "scenario", "compila", "vf", "flashcards"],
     "auto":         EXTRA_ROTATION,
 }
-EXTRA_MAX = 2
+FOCUS_ROTATION = (
+    "definizioni e concetti chiave",
+    "passaggi, cause ed effetti",
+    "esempi concreti e casi pratici",
+    "errori frequenti e distinzioni sottili",
+    "confronti e relazioni tra concetti",
+)
+EXTRA_MAX = 3
+
+
+def focus_modulo(i) -> str:
+    """Taglio suggerito per il modulo i: varia esempi e formulazioni."""
+    return FOCUS_ROTATION[int(i) % len(FOCUS_ROTATION)]
 
 
 def modulo_ha(modulo, tipo) -> bool:
@@ -974,34 +1036,37 @@ def regole_attivita(campi, scarso=False) -> str:
                       "con feedback per ogni opzione.")
     if "quiz_esame" in campi:
         regole.append("- quiz_esame: domanda di SINTESI su più concetti del modulo, "
-                      "mai identica al quiz del modulo.")
+                      "con 4 opzioni, una sola corretta, mai identica al quiz del modulo.")
     if "abbinamenti" in campi:
-        regole.append("- Abbinamenti: 2-3 coppie termine/definizione brevi e distinte.")
+        regole.append("- Abbinamenti: 3 coppie termine/definizione brevi e distinte.")
     if "vero_falso" in campi:
-        n = 2 if scarso else 3
+        n = 3 if scarso else 4
         regole.append(f"- Vero/falso: {n} affermazioni, mescola vere e false, "
                       "con una spiegazione breve per ciascuna.")
     if "sequenza" in campi:
-        regole.append("- Sequenza: 3-5 passi in ordine logico, con un'istruzione chiara.")
+        passi = "3-4" if scarso else "4-6"
+        regole.append(f"- Sequenza: {passi} passi in ordine logico, con un'istruzione chiara.")
     if "compila" in campi:
-        n = 1 if scarso else 2
+        n = 2 if scarso else 3
         regole.append(f"- Compila: {n} frasi con ___ e parola chiave; in 'aiuto' "
                       "2 parole plausibili ma sbagliate, mai la risposta.")
     if "scenari" in campi:
         regole.append("- Scenario: 1 caso concreto con 3 opzioni, una sola corretta, "
                       "conseguenza per ogni opzione e conclusione breve.")
     if "errori" in campi:
-        regole.append("- Trova l'errore: brano di 15-25 parole con UN errore; in "
+        regole.append("- Trova l'errore: brano di 20-30 parole con UN errore; in "
                       "'errore' riporta ESATTAMENTE le parole sbagliate del brano.")
     if "classificazione" in campi:
-        regole.append("- Classificazione: 2-3 categorie nette, 4-6 elementi brevi "
+        n = "4-5" if scarso else "5-6"
+        regole.append(f"- Classificazione: 2-3 categorie nette, {n} elementi brevi "
                       "assegnati a categorie esistenti; se le categorie non sono "
                       "nette ometti il campo.")
     if "flashcards" in campi:
-        regole.append("- Flashcards: 3 carte termine/definizione, definizioni brevi "
+        n = 3 if scarso else 4
+        regole.append(f"- Flashcards: {n} carte termine/definizione, definizioni brevi "
                       "e diverse tra loro.")
     if "workbook" in campi:
-        n = 1 if scarso else 2
+        n = 2 if scarso else 3
         regole.append(f"- Quaderno: {n} domande con RISPOSTA LIBERA e breve "
                       "(3-12 parole), con 2-3 'chiavi' obbligatorie mai pari "
                       "all'intera risposta; niente domande sì/no.")

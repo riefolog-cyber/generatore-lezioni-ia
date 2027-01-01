@@ -157,12 +157,27 @@ def test_piano_attivita_segue_il_bloom_e_taglia_lo_schema():
     analisi = {"obiettivo": "analisi"}
     campi = act.planned_fields(0, analisi, {})
     for atteso in ("quiz", "quiz_esame", "abbinamenti", "errori",
-                   "classificazione", "workbook"):
+                   "classificazione", "workbook", "sequenza"):
         assert atteso in campi
-    for escluso in ("flashcards", "compila", "scenari", "sequenza", "vero_falso"):
+    for escluso in ("flashcards", "compila", "scenari", "vero_falso"):
         assert escluso not in campi
     schema = act.schema_modulo(campi)
     assert '"errori":' in schema and '"flashcards":' not in schema
+
+
+def test_piano_attivita_ricco_e_variato():
+    """Ogni modulo riceve 3 attività extra e la rotazione copre più tipi."""
+    assert act.EXTRA_MAX == 3
+    assert act.extra_max({}) == 3
+    p0 = act.planned_extra_keys(0, {"obiettivo": "auto"}, {})
+    p1 = act.planned_extra_keys(1, {"obiettivo": "auto"}, {})
+    assert len(p0) == 4 and len(p1) == 4
+    assert len(set(p0) | set(p1)) >= 6
+    for bloom in ("conoscenza", "comprensione", "applicazione", "analisi"):
+        assert set(act.ROT_PER_BLOOM[bloom]) == set(act.EXTRA_ROTATION)
+    schema = act.schema_modulo(["quiz"])
+    assert schema.count('"corretta": true') == 1
+    assert schema.count('"corretta": false') == 3
 
 
 def test_prompt_modulo_chiede_solo_le_attivita_previste(monkeypatch):
@@ -187,10 +202,12 @@ def test_prompt_modulo_chiede_solo_le_attivita_previste(monkeypatch):
     assert len(prompts) == 2
     for p in prompts:
         assert "ATTIVITÀ RICHIESTE PER QUESTO MODULO" in p
+        assert "TAGLIO DI QUESTO MODULO:" in p
         assert '"flashcards": [' not in p
-        assert '"compila": [' not in p
-    assert '"errori": [' in prompts[0]
-    assert '"scenari": [' in prompts[1]
+    # moduli consecutivi: tipi diversi, non lo stesso elenco ripetuto
+    assert '"errori": [' in prompts[0] and '"sequenza": {' in prompts[0]
+    assert '"compila": [' not in prompts[0]
+    assert '"scenari": [' in prompts[1] and '"compila": [' in prompts[1]
     assert all(m.get("quiz") and m.get("quiz_esame") for m in struct["moduli"])
 
 

@@ -94,7 +94,9 @@ Copia `app/config/config.example.json` in `app/config.json` per personalizzare
 URL, modello, chiave o parametri. La configurazione locale non va su git.
 
 Le attività di verifica sono pianificate per modulo in base al livello Bloom:
-il prompt chiede solo i tipi previsti, con uno schema ridotto, e il registro
+il prompt chiede solo i tipi previsti, con uno schema ridotto e un taglio
+specifico per ogni modulo; ogni modulo riceve fino a 3 attività extra in
+rotazione tra i tipi previsti, con più elementi per esercizio. Il registro
 unico `app/tools/activity_types.py` definisce schema, normalizzazione, soglie,
 costruzione della slide e validazione di ogni tipo.
 

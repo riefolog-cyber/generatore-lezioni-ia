@@ -88,7 +88,7 @@ def _check_no_bozza(bozza):
 
 MIN_MODULI = int(CONFIG.get("num_moduli_min", 4))
 MAX_MODULI = int(CONFIG.get("num_moduli_max", 7))
-CACHE_VERSION = "v6"  # bump: registro attività e schema modulo pianificato
+CACHE_VERSION = "v7"  # bump: attività più ricche, più tipi per modulo e rotazione ampliata
 
 
 def _is_retryable(msg):
@@ -586,7 +586,7 @@ in una lezione interattiva strutturata. Regole:
   max 12 parole ciascuno. Nessun testo fuori dal JSON.
 {regole}
 {profilo_istruzioni}
-- Se il materiale lo consente aggiungi anche "sequenza" (3-5 passi); altrimenti null/vuoto.
+- Se il materiale lo consente aggiungi anche "sequenza" (4-6 passi); altrimenti null/vuoto.
 - Sii fedele al documento: nessuna invenzione.
 - Le narrazioni devono suonare naturali e parlate, in italiano.
 - Rispondi SOLO con un JSON valido, senza testo fuori dal JSON, con questa struttura esatta:
@@ -652,21 +652,21 @@ def _regole_adattive(nchars, profilo=None):
     if nchars < 3500:
         return ("""- Ogni quiz ha ESATTAMENTE 4 opzioni, una sola corretta (se il materiale
   non basta a 4 opzioni serie, usa 3 opzioni: mai distrattori inventati).
-- Ogni modulo ha 2 abbinamenti termine/definizione (se il materiale lo consente).
-- Ogni modulo ha ESATTAMENTE 2 affermazioni vero/falso (mischiare vere e false)
+- Ogni modulo ha 2-3 abbinamenti termine/definizione (se il materiale lo consente).
+- Ogni modulo ha 2-3 affermazioni vero/falso (mischiare vere e false)
   con una breve spiegazione.
-- Ogni modulo ha ESATTAMENTE 1 frase "compila" (___ = parola chiave mancante;
+- Ogni modulo ha 2 frasi "compila" (___ = parola chiave mancante;
   "aiuto" = 2 parole plausibili ma SBAGLIATE, mai la risposta).
 - Ogni modulo ha ESATTAMENTE 1 scenario decisionale (3 opzioni, una sola corretta).
-- Ogni modulo ha ESATTAMENTE 1 "errore" da trovare (brano 15-25 parole;
+- Ogni modulo ha ESATTAMENTE 1 "errore" da trovare (brano 20-30 parole;
   "errore" riporta ESATTAMENTE le parole sbagliate del brano).
-- Ogni modulo ha ESATTAMENTE 3 "flashcards" termine/definizione sui concetti
+- Ogni modulo ha 3-4 "flashcards" termine/definizione sui concetti
   chiave (definizioni brevi, definizioni diverse tra loro).
 - Ogni modulo ha 1 "quiz_esame": domanda di SINTESI (mette insieme piu' concetti
   del modulo), diversa dal "quiz" di questo modulo.
-- Ogni modulo ha 2 "workbook" (risposta libera breve, 3-12 parole, con 2-3
+- Ogni modulo ha 2-3 "workbook" (risposta libera breve, 3-12 parole, con 2-3
   "chiavi" obbligatorie): una di definizione, una di applicazione. Se il
-  modulo non offre niente da far scrivere, riducile a 1.
+  modulo non offre niente da far scrivere, riducile a 2.
 - SOLO se il materiale offre concetti raggruppabili in 2-3 CATEGORIE nette
   (es. cause/effetti, vero/mito, tipi), aggiungi anche "classificazione":
   2-3 categorie, 4-6 elementi (testo breve max 6 parole, categoria esistente).
@@ -675,23 +675,24 @@ def _regole_adattive(nchars, profilo=None):
   esistono, omettila o rendila più semplice (3 opzioni, 1 abbinamento, 2
   flashcards) piuttosto che inventare.""", 3, 4)
     return ("""- Ogni quiz ha ESATTAMENTE 4 opzioni, una sola corretta.
-- Ogni modulo ha 2-3 abbinamenti termine/definizione.
-- Ogni modulo ha ESATTAMENTE 3 affermazioni vero/falso (mischiare vere e false)
+- Ogni modulo ha 3 abbinamenti termine/definizione.
+- Ogni modulo ha ESATTAMENTE 4 affermazioni vero/falso (mischiare vere e false)
   con una breve spiegazione.
-- Ogni modulo ha ESATTAMENTE 2 frasi "compila" (___ = parola chiave mancante;
+- Ogni modulo ha ESATTAMENTE 3 frasi "compila" (___ = parola chiave mancante;
   "aiuto" = 2 parole plausibili ma SBAGLIATE, mai la risposta).
 - Ogni modulo ha ESATTAMENTE 1 scenario decisionale (3 opzioni, una sola corretta).
-- Ogni modulo ha ESATTAMENTE 1 "errore" da trovare (brano 15-25 parole;
+- Ogni modulo ha ESATTAMENTE 1 "errore" da trovare (brano 20-30 parole;
   "errore" riporta ESATTAMENTE le parole sbagliate del brano).
-- Ogni modulo ha ESATTAMENTE 3 "flashcards" termine/definizione sui concetti
+- Ogni modulo ha ESATTAMENTE 4 "flashcards" termine/definizione sui concetti
   chiave (definizioni brevi, definizioni diverse tra loro).
 - Ogni modulo ha 1 "quiz_esame": domanda di SINTESI (mette insieme piu' concetti
   del modulo), diversa dal "quiz" di questo modulo.
-- Ogni modulo ha 2 "workbook" (risposta libera breve, 3-12 parole, con 2-3
-  "chiavi" obbligatorie): una di definizione/spiegazione, una di applicazione.
+- Ogni modulo ha 3 "workbook" (risposta libera breve, 3-12 parole, con 2-3
+  "chiavi" obbligatorie): una di definizione/spiegazione, una di applicazione,
+  una di collegamento.
 - SOLO se il materiale offre concetti raggruppabili in 2-3 CATEGORIE nette
   (es. cause/effetti, vero/mito, tipi), aggiungi anche "classificazione":
-  2-3 categorie, 4-6 elementi (testo breve max 6 parole, categoria esistente).
+  2-3 categorie, 5-6 elementi (testo breve max 6 parole, categoria esistente).
   Se le categorie non sono nette, ometti del tutto "classificazione".""",
             *profilo_moduli(profilo))
 
@@ -1332,15 +1333,20 @@ MODULO:
   Genera SOLO queste attività: lo schema JSON qui sotto è già ridotto a loro.
   Non aggiungere campi non presenti nello schema. Le regole generali sulle
   altre attività non si applicano a questo modulo.
+- Compila TUTTI i campi dello schema ridotto con il numero massimo di elementi
+  previsto dalle regole, non il minimo. Varia formulazioni, esempi e prospettiva:
+  nessuna domanda, frase o coppia deve ripetersi.
+- TAGLIO DI QUESTO MODULO: {focus_modulo}. Usalo per dare un angolo diverso alle
+  domande e agli esempi, senza inventare contenuti estranei al modulo.
 - Ogni attività deve riferirsi SOLO al contenuto del modulo qui sopra.
 - "quiz_esame" è la domanda che verrà posta a FINE percorso: deve mettere
   insieme più concetti del modulo (sintesi, confronto, trasferimento) e NON
   può essere uguale al campo "quiz".
-- Se è richiesto "workbook": 2-4 domande con RISPOSTA LIBERA (definisci,
-  spiega, elenca, confronta). La risposta attesa deve essere BREVE (3-12
-  parole) e verificabile: indica in "chiavi" le parole che DEVONO comparire
-  nella risposta corretta (2-3 parole chiave, mai la risposta intera). Non
-  porre domande con risposta sì/no, che si risolvono con un quiz.
+- Se è richiesto "workbook": 3-4 domande con RISPOSTA LIBERA (definisci,
+  spiega, elenca, confronta, applica). La risposta attesa deve essere BREVE
+  (3-12 parole) e verificabile: indica in "chiavi" le parole che DEVONO
+  comparire nella risposta corretta (2-3 parole chiave, mai la risposta
+  intera). Non porre domande con risposta sì/no, che si risolvono con un quiz.
 - Rispondi SOLO con il JSON dello schema, nessun testo fuori dal JSON.
 
 SCHEMA JSON DELLE ATTIVITÀ (esatto, rispetta i nomi dei campi):
@@ -1560,7 +1566,7 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
 
     def una(posizione, modulo):
         nonlocal n_cache
-        key = _llm_cache_key_attivita(modulo, profilo, models) if reuse else None
+        key = _llm_cache_key_attivita(modulo, profilo, models, posizione) if reuse else None
         if key:
             hit = _llm_cache_get_raw(key)
             if isinstance(hit, dict) and isinstance(hit.get("att"), dict):
@@ -1591,6 +1597,7 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
             schema_modulo=activities.schema_modulo(piano_campi),
             profilo_istruzioni=istruzioni,
             attivita_richieste=activities.richieste_label(posizione, profilo, modulo),
+            focus_modulo=activities.focus_modulo(posizione),
             contesto=_contesto_modulo(testo, modulo, posizione, len(moduli)))
         try:
             att, _m = _llm_json(prompt, models, max_tokens=LLM_MAX_TOKENS)
@@ -1776,20 +1783,27 @@ def _llm_cache_key(ext, profilo=None):
     return hashlib.sha1(payload.encode("utf-8")).hexdigest()
 
 
-def _llm_cache_key_attivita(modulo, profilo, modelli):
+def _llm_cache_key_attivita(modulo, profilo, modelli, posizione=None):
     """Chiave della cache delle attività di UN singolo modulo.
 
     Senza questo, la cache delle attività esisteva solo a fine processo: se un
     modulo su sette falliva, al retry venivano rifatte tutte e sette le
     chiamate. Con la cache per-modulo i quattro moduli riusciti sopravvivono.
+    La posizione entra nella chiave: decide piano attività e taglio del modulo.
     """
+    campi = ""
+    if posizione is not None:
+        campi = ",".join(activities.planned_fields(posizione, profilo, modulo))
     payload = "\x1f".join([
-        json.dumps({k: modulo.get(k) for k in
+        json.dumps({k: (modulo or {}).get(k) for k in
                     ("titolo", "testo", "punti", "keywords")},
                    ensure_ascii=False, sort_keys=True),
         json.dumps(list(modelli or []), ensure_ascii=False),
         str((profilo or {}).get("durata", "")), str((profilo or {}).get("livello", "")),
         str((profilo or {}).get("obiettivo", "")),
+        str((modulo or {}).get("bloom", "")),
+        str("" if posizione is None else posizione),
+        campi,
         CACHE_VERSION + "|att",
     ])
     return hashlib.sha1(payload.encode("utf-8")).hexdigest()
@@ -1921,10 +1935,10 @@ BLOOM_LABEL = {"conoscenza": "Conoscenza", "comprensione": "Comprensione",
 # genera attività adatte all'obiettivo del singolo modulo e non sempre lo
 # stesso mix di quattro tipi.
 _ATTIVITA_PER_BLOOM = {
-    "conoscenza": "ricordare e riconoscere: vero/falso, compila il vuoto, flashcards.",
-    "comprensione": "spiegare e collegare: vero/falso, sequenza, scenario, workbook.",
-    "applicazione": "usare una regola o una procedura: scenario, sequenza, workbook, compila.",
-    "analisi": "distinguere e valutare: trova l'errore, classificazione, workbook.",
+    "conoscenza": "ricordare e riconoscere: vero/falso, compila il vuoto, flashcards, sequenza.",
+    "comprensione": "spiegare e collegare: vero/falso, sequenza, scenario, workbook, compila.",
+    "applicazione": "usare una regola o una procedura: scenario, sequenza, workbook, compila, errore.",
+    "analisi": "distinguere e valutare: trova l'errore, classificazione, workbook, scenario, sequenza.",
 }
 
 
