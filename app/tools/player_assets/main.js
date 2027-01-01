@@ -990,6 +990,8 @@ function buildExport() {
                          superato: EX.superato, domande: EX.svolte + '/' + EX.totale } : null,
            esame_ripreso: esameIdx.some(i => { const b2 = (slides[i].blocks || [])
              .find(b3 => b3.quiz && b3.quiz.exam); return b2 && b2.quiz.ripresa; }),
+           esame_ripete: esameIdx.some(i => { const b2 = (slides[i].blocks || [])
+             .find(b3 => b3.quiz && b3.quiz.exam); return b2 && b2.quiz.duplicata; }),
            // segnalibri "da rivedere": non saputi dal docente, che è il vuoto
            // più grande dell'export
            segnalibri: [...review].map(i => ({ slide: i + 1,

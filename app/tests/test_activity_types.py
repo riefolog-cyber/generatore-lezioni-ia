@@ -186,12 +186,13 @@ def test_prompt_modulo_chiede_solo_le_attivita_previste(monkeypatch):
 
     def finto_llm_json(prompt, models, max_tokens=None, timeout=None):
         prompts.append(prompt)
-        return ({"quiz": {"domanda": "Q?", "opzioni": [
-                    {"testo": "A", "corretta": True},
-                    {"testo": "B", "corretta": False}]},
-                 "quiz_esame": {"domanda": "E?", "opzioni": [
-                    {"testo": "A", "corretta": True},
-                    {"testo": "B", "corretta": False}]}}, "modello")
+        if '"Secondo"' in prompt:
+            att = _att_completa(domanda="Qual e' la capitale della Francia?",
+                                esame="Descrivi il sistema solare.")
+        else:
+            att = _att_completa(domanda="Cos'e' l'acqua?",
+                                esame="Spiega il ciclo dell'acqua.")
+        return att, "modello"
 
     monkeypatch.setattr(nl, "_llm_json", finto_llm_json)
     monkeypatch.setitem(nl.CONFIG, "llm_cache_attivita", False)
@@ -290,6 +291,301 @@ def test_esame_che_ripete_il_quiz_viene_segnalato(tmp_path):
     ok, errs, _stats = validate_lesson(out, slides)
     assert not ok
     assert any("la domanda d'esame ripete il quiz del modulo" in e for e in errs)
+
+
+def _att_completa(domanda="Cos'e' l'acqua?", esame="Spiega il ciclo dell'acqua."):
+    """Risposta attività completa e valida (per i test della correzione mirata)."""
+    return {
+        "quiz_narrazione": "Ora verifica le tue conoscenze.",
+        "quiz": {"domanda": domanda, "opzioni": [
+            {"testo": "Risposta giusta", "corretta": True},
+            {"testo": "Risposta sbagliata", "corretta": False}],
+            "ok": "Esatto", "ko": "Riprova"},
+        "quiz_esame": {"domanda": esame, "opzioni": [
+            {"testo": "Risposta giusta", "corretta": True},
+            {"testo": "Risposta sbagliata", "corretta": False}],
+            "ok": "Esatto", "ko": "Riprova"},
+        "abbinamenti": [
+            {"termine": "Termine A", "definizione": "Definizione A"},
+            {"termine": "Termine B", "definizione": "Definizione B"}],
+        "vero_falso": [
+            {"affermazione": "Il sole e' caldo", "vero": True, "spiegazione": "si'"},
+            {"affermazione": "La terra e' piatta", "vero": False, "spiegazione": "no"}],
+        "sequenza": {"istruzione": "Ordina i passi",
+                     "passi": ["primo", "secondo", "terzo"]},
+        "compila": [
+            {"frase": "La ___ e' blu", "risposta": "acqua", "aiuto": ["fuoco"]},
+            {"frase": "Il ___ e' giallo", "risposta": "sole", "aiuto": ["mare"]}],
+        "scenari": [{"situazione": "Caso pratico", "opzioni": [
+            {"testo": "Azione giusta", "corretta": True},
+            {"testo": "Azione sbagliata", "corretta": False}],
+            "conclusione": "Fine."}],
+        "errori": [{"brano": "La terra e piatta oggi", "errore": "piatta",
+                    "correzione": "rotonda", "spiegazione": "perche'"}],
+        "classificazione": {
+            "istruzione": "Classifica", "categorie": ["A", "B"],
+            "elementi": [{"testo": "uno", "categoria": "A"},
+                         {"testo": "due", "categoria": "B"},
+                         {"testo": "tre", "categoria": "A"},
+                         {"testo": "quattro", "categoria": "B"}]},
+        "flashcards": [
+            {"termine": "Termine uno", "definizione": "Definizione uno"},
+            {"termine": "Termine due", "definizione": "Definizione due"}],
+        "workbook": [
+            {"domanda": "Definisci A?", "risposta": "unita base della vita",
+             "chiavi": ["unita", "vita"], "spiegazione": "perche'", "aiuto": "suggerimento"},
+            {"domanda": "Definisci B?", "risposta": "processo delle piante",
+             "chiavi": ["processo", "piante"], "spiegazione": "perche'", "aiuto": "suggerimento"}],
+    }
+
+
+def _slide_quiz(q, opts=None, exam=False):
+    if opts is None:
+        opts = [{"t": "Roma", "ok": True}, {"t": "Milano", "ok": False}]
+    blocco = {"q": q, "opts": [dict(o) for o in opts]}
+    if exam:
+        blocco["exam"] = True
+    return {"title": "S", "blocks": [{"quiz": blocco}]}
+
+
+def test_validate_segnala_domande_duplicate_tra_moduli():
+    slides = [
+        _slide_quiz("Cos'e' l'acqua?"),
+        _slide_quiz("Che cos'e' l'acqua?"),
+    ]
+    errs, _ = act.validate_slides_activities(slides)
+    assert any("domanda duplicata tra moduli" in e for e in errs), errs
+    # domande diverse sullo stesso argomento non devono essere confuse
+    ok_slides = [
+        _slide_quiz("Qual e' la capitale d'Italia?"),
+        _slide_quiz("Qual e' la capitale della Francia?"),
+    ]
+    errs_ok, _ = act.validate_slides_activities(ok_slides)
+    assert not any("duplicata" in e or "simile" in e for e in errs_ok), errs_ok
+
+
+def test_validate_segnala_opzioni_ripetute():
+    slides = [_slide_quiz("Qual e' la capitale?", [
+        {"t": "Roma", "ok": True},
+        {"t": "roma", "ok": False},
+        {"t": "Milano", "ok": False},
+    ])]
+    errs, _ = act.validate_slides_activities(slides)
+    assert any("opzioni ripetute" in e for e in errs), errs
+    scenario = [{"title": "S", "blocks": [{"scenario": {
+        "situazione": "Caso", "opts": [
+            {"t": "Agisci subito", "ok": True},
+            {"t": "agisci subito!", "ok": False},
+        ]}}]}]
+    errs_sc, _ = act.validate_slides_activities(scenario)
+    assert any("opzioni ripetute" in e and "scenario" in e for e in errs_sc), errs_sc
+
+
+def test_validate_segnala_esame_troppo_simile_al_quiz():
+    slides = [
+        _slide_quiz("Cos'e' la fotosintesi?"),
+        _slide_quiz("Che cos'e' la fotosintesi?", exam=True),
+    ]
+    errs, _ = act.validate_slides_activities(slides)
+    assert any("troppo simile" in e for e in errs), errs
+    # due domande distinte non devono essere segnalate
+    distinte = [
+        _slide_quiz("Cos'e' la fotosintesi?"),
+        _slide_quiz("Qual e' la capitale della Francia?", exam=True),
+    ]
+    errs_ok, _ = act.validate_slides_activities(distinte)
+    assert not any("troppo simile" in e or "ripete il quiz" in e for e in errs_ok), errs_ok
+
+
+def test_esame_simile_viene_marcato_duplicata():
+    q = {"domanda": "Cos'e' la fotosintesi?", "opzioni": [
+        {"testo": "Processo delle piante", "corretta": True},
+        {"testo": "Colore", "corretta": False}], "ok": "ok", "ko": "ko"}
+    q_esame = dict(q, domanda="Che cos'e' la fotosintesi?")
+    esame = nl.build_final_exam([_modulo_con(quiz=q, quiz_esame=q_esame)])
+    assert esame and esame[0].get("duplicata") is True
+
+
+def test_validate_segnala_domande_senza_risposta_corretta():
+    opts_false = [{"t": "A", "ok": False}, {"t": "B", "ok": False}]
+    casi = [
+        ([_slide_quiz("Q?", opts_false)], "quiz senza risposta corretta"),
+        ([_slide_quiz("Q?", opts_false, exam=True)], "esame senza risposta corretta"),
+        ([{"title": "S", "blocks": [{"scenario": {
+            "situazione": "Caso", "opts": opts_false}}]}],
+         "scenario senza risposta corretta"),
+        ([{"title": "S", "blocks": [{"workbook": [
+            {"q": "Domanda?", "k": ["chiave"]}]}]}],
+         "quaderno senza risposta corretta"),
+        ([{"title": "S", "blocks": [{"vf": [{"t": "Uno", "ok": None}]}]}],
+         "senza risposta corretta"),
+    ]
+    for slides, atteso in casi:
+        errs, _ = act.validate_slides_activities(slides)
+        assert any(atteso in e for e in errs), (atteso, errs)
+    # controllo positivo: un quiz con una corretta non genera l'errore
+    ok_errs, _ = act.validate_slides_activities([_slide_quiz("Q?")])
+    assert not any("senza risposta corretta" in e for e in ok_errs), ok_errs
+
+
+def test_domande_simili_confronto_prudente():
+    assert act.domande_simili("Che cos'e' l'acqua?", "Cos'e' l'acqua?") is True
+    assert act.domanda_ripetuta("[Modulo] cos e l'acqua", "Cos'e' l'acqua?") is True
+    assert act.domande_simili("Qual e' la capitale d'Italia?",
+                              "Qual e' la capitale della Francia?") is False
+    assert act.domande_simili("Cos'e' l'acqua?", "Cos'e' l'aria?") is False
+    assert act.domande_simili("Cos'e' la fotosintesi?",
+                              "Che cos'e' la fotosintesi clorofilliana?") is True
+    assert act.domande_simili("Domanda?",
+                              "Domanda di sintesi su tutto il modulo?") is False
+
+
+def test_validate_lesson_segnala_quiz_duplicato_tra_moduli(tmp_path):
+    q = {"domanda": "Cos'e' la fotosintesi?", "opzioni": [
+        {"testo": "Processo delle piante", "corretta": True},
+        {"testo": "Colore", "corretta": False}], "ok": "ok", "ko": "ko"}
+    m1 = _modulo_con(quiz=q)
+    m2 = _modulo_con(titolo="Secondo", quiz=dict(q))
+    struct = _struttura()
+    struct["moduli"] = [m1, m2]
+    nl._check_struct(struct)
+    slides = nl.build_slides(struct, profilo={"obiettivo": "auto"})
+    out = tmp_path / "dup_moduli_lesson"
+    out.mkdir()
+    (out / "index.html").write_text("x", encoding="utf-8")
+    (out / "lesson-data.js").write_text("x", encoding="utf-8")
+    ok, errs, _ = validate_lesson(out, slides)
+    assert not ok
+    assert any("domanda duplicata tra moduli" in e for e in errs), errs
+
+
+def test_correzione_mirata_recupera_attivita_mancante(monkeypatch, capsys):
+    """Se l'LLM salta un'attività prevista, una sola richiesta la recupera."""
+    calls = []
+
+    def finto(prompt, models, max_tokens=None, timeout=None):
+        calls.append(prompt)
+        if len(calls) == 1:
+            att = _att_completa()
+            del att["workbook"]
+            return att, "modello"
+        return _att_completa(), "modello"
+
+    monkeypatch.setattr(nl, "_llm_json", finto)
+    monkeypatch.setitem(nl.CONFIG, "llm_cache_attivita", False)
+    struct = {"titolo": "T", "moduli": [_modulo_con()]}
+    profilo = {"obiettivo": "applicazione"}
+    nl._llm_attivita_moduli(struct, "testo del modulo", "- regole", profilo, ["modello"])
+    out = capsys.readouterr().out
+    assert len(calls) == 2, "deve fare una sola richiesta correttiva"
+    assert "correzione mirata modulo 1: workbook" in out
+    assert "MANCANTE" in calls[1] and "workbook" in calls[1]
+    assert '"workbook":' in calls[1]
+    assert "avviso modulo" not in out
+    assert struct["moduli"][0].get("workbook")
+    assert act.problemi_moduli_attivita(struct["moduli"], profilo) == {}
+
+
+def test_correzione_mirata_recupera_quiz_duplicato(monkeypatch, capsys):
+    """Tra due moduli uguali, solo il secondo riceve la correzione mirata."""
+    calls = []
+
+    def finto(prompt, models, max_tokens=None, timeout=None):
+        calls.append(prompt)
+        correzione = "SCHEMA JSON DELLE ATTIVITÀ DA CORREGGERE" in prompt
+        if '"Secondo"' in prompt:
+            if correzione:
+                return _att_completa(domanda="Qual e' la capitale della Francia?",
+                                     esame="Spiega il ciclo dell'acqua."), "modello"
+            return _att_completa(domanda="Cos'e' l'acqua?",
+                                 esame="Spiega il ciclo dell'acqua."), "modello"
+        return _att_completa(domanda="Cos'e' l'acqua?",
+                             esame="Descrivi il sistema solare."), "modello"
+
+    monkeypatch.setattr(nl, "_llm_json", finto)
+    monkeypatch.setitem(nl.CONFIG, "llm_cache_attivita", False)
+    struct = {"titolo": "T", "moduli": [
+        _modulo_con(titolo="Primo"), _modulo_con(titolo="Secondo")]}
+    profilo = {"obiettivo": "auto"}
+    nl._llm_attivita_moduli(struct, "testo del modulo", "- regole", profilo, ["modello"])
+    out = capsys.readouterr().out
+    assert len(calls) == 3, "due iniziali + una sola correttiva per il modulo 2"
+    correttivi = [p for p in calls if "SCHEMA JSON DELLE ATTIVITÀ DA CORREGGERE" in p]
+    assert len(correttivi) == 1
+    assert "DUPLICATO (quiz)" in correttivi[0]
+    assert "correzione mirata modulo 2: quiz" in out
+    assert "avviso modulo" not in out
+    assert struct["moduli"][1]["quiz"]["domanda"] == "Qual e' la capitale della Francia?"
+    assert struct["moduli"][0]["quiz"]["domanda"] == "Cos'e' l'acqua?"
+    assert act.problemi_moduli_attivita(struct["moduli"], profilo) == {}
+
+
+def test_correzione_mirata_recupera_esame_troppo_simile(monkeypatch, capsys):
+    calls = []
+
+    def finto(prompt, models, max_tokens=None, timeout=None):
+        calls.append(prompt)
+        if "SCHEMA JSON DELLE ATTIVITÀ DA CORREGGERE" in prompt:
+            return _att_completa(domanda="Cos'e' la fotosintesi?",
+                                 esame="Descrivi il sistema solare."), "modello"
+        return _att_completa(domanda="Cos'e' la fotosintesi?",
+                             esame="Che cos'e' la fotosintesi?"), "modello"
+
+    monkeypatch.setattr(nl, "_llm_json", finto)
+    monkeypatch.setitem(nl.CONFIG, "llm_cache_attivita", False)
+    struct = {"titolo": "T", "moduli": [_modulo_con()]}
+    profilo = {"obiettivo": "auto"}
+    nl._llm_attivita_moduli(struct, "testo del modulo", "- regole", profilo, ["modello"])
+    out = capsys.readouterr().out
+    assert len(calls) == 2
+    assert "DUPLICATO (quiz_esame)" in calls[1]
+    assert "correzione mirata modulo 1: quiz_esame" in out
+    assert struct["moduli"][0]["quiz_esame"]["domanda"] == "Descrivi il sistema solare."
+    assert act.problemi_moduli_attivita(struct["moduli"], profilo) == {}
+
+
+def test_correzione_mirata_una_sola_volta_poi_avviso(monkeypatch, capsys):
+    """Se la correzione non basta, non ritenta e chiude con l'avviso."""
+    calls = []
+
+    def finto(prompt, models, max_tokens=None, timeout=None):
+        calls.append(prompt)
+        att = _att_completa()
+        del att["workbook"]
+        return att, "modello"
+
+    monkeypatch.setattr(nl, "_llm_json", finto)
+    monkeypatch.setitem(nl.CONFIG, "llm_cache_attivita", False)
+    struct = {"titolo": "T", "moduli": [_modulo_con()]}
+    profilo = {"obiettivo": "applicazione"}
+    nl._llm_attivita_moduli(struct, "testo del modulo", "- regole", profilo, ["modello"])
+    out = capsys.readouterr().out
+    assert len(calls) == 2, "una iniziale + UNA correttiva, poi basta"
+    assert "avviso modulo 1" in out and "workbook" in out
+    assert "non risolte dopo una richiesta correttiva" in out
+    assert "correzione modulo 1 non ha prodotto i campi attesi" in out
+
+
+def test_correzione_mirata_fallita_non_blocca_la_build(monkeypatch, capsys):
+    calls = []
+
+    def finto(prompt, models, max_tokens=None, timeout=None):
+        calls.append(prompt)
+        if len(calls) == 1:
+            att = _att_completa()
+            del att["workbook"]
+            return att, "modello"
+        raise RuntimeError("rete giu'")
+
+    monkeypatch.setattr(nl, "_llm_json", finto)
+    monkeypatch.setitem(nl.CONFIG, "llm_cache_attivita", False)
+    struct = {"titolo": "T", "moduli": [_modulo_con()]}
+    profilo = {"obiettivo": "applicazione"}
+    nl._llm_attivita_moduli(struct, "testo del modulo", "- regole", profilo, ["modello"])
+    out = capsys.readouterr().out
+    assert len(calls) == 2
+    assert "correzione modulo 1 non riuscita" in out
+    assert "avviso modulo 1" in out and "workbook" in out
 
 
 def test_esame_diverso_dal_quiz_non_viene_segnalato(tmp_path):

@@ -120,6 +120,126 @@ def test_il_menu_attivita_e_collegato_nel_js():
     assert "#actdrop" in css, "manca il CSS del menu Attivita'"
 
 
+def _campi_annidati(valore, out=None):
+    out = set() if out is None else out
+    if isinstance(valore, dict):
+        for k, v in valore.items():
+            out.add(k)
+            _campi_annidati(v, out)
+    elif isinstance(valore, list):
+        for v in valore:
+            _campi_annidati(v, out)
+    return out
+
+
+def _blocchi_reali_dal_registro():
+    """Costruisce slide con TUTTI i tipi del registro (casi di esempio)."""
+    import activity_types as act
+    import new_lesson as nl
+    modulo = {
+        "titolo": "Modulo di prova", "testo": "Testo del modulo.",
+        "punti": ["punto"], "keywords": ["chiave"], "narrazione": "N.",
+        "bloom": "auto",
+        "quiz": {"domanda": "Domanda?", "opzioni": [
+            {"testo": "A", "corretta": True, "feedback": "ok"},
+            {"testo": "B", "corretta": False, "feedback": "ko"}],
+            "ok": "Esatto", "ko": "Riprova"},
+        "quiz_esame": {"domanda": "Sintesi?", "opzioni": [
+            {"testo": "A", "corretta": True}, {"testo": "B", "corretta": False}]},
+        "abbinamenti": [{"termine": "A", "definizione": "a"},
+                       {"termine": "B", "definizione": "b"}],
+        "vero_falso": [
+            {"affermazione": "Uno", "vero": True, "spiegazione": "s"},
+            {"affermazione": "Due", "vero": False, "spiegazione": "s"}],
+        "sequenza": {"istruzione": "Ordina", "passi": ["a", "b", "c"]},
+        "compila": [
+            {"frase": "La ___ è rossa", "risposta": "mela", "aiuto": ["pera"]},
+            {"frase": "Il ___ è blu", "risposta": "mare", "aiuto": ["cielo"]}],
+        "scenari": [{"situazione": "Caso", "opzioni": [
+            {"testo": "A", "corretta": True}, {"testo": "B", "corretta": False}],
+            "conclusione": "fine"}],
+        "errori": [{"brano": "La terra e piatta", "errore": "piatta",
+                    "correzione": "rotonda", "spiegazione": "perché"}],
+        "classificazione": {"categorie": ["A", "B"], "elementi": [
+            {"testo": "1", "categoria": "A"}, {"testo": "2", "categoria": "B"},
+            {"testo": "3", "categoria": "A"}, {"testo": "4", "categoria": "B"}]},
+        "flashcards": [{"termine": "Uno", "definizione": "a"},
+                       {"termine": "Due", "definizione": "b"}],
+        "workbook": [
+            {"domanda": "D1?", "risposta": "unita base vita",
+             "chiavi": ["unita", "vita"]},
+            {"domanda": "D2?", "risposta": "processo piante",
+             "chiavi": ["processo", "piante"]}],
+    }
+    struct = {"titolo": "T",
+              "moduli": [dict(modulo, titolo=f"M{i}") for i in range(4)]}
+    nl._check_struct(struct)
+    slides = nl.build_slides(struct, profilo={"obiettivo": "auto"})
+    trovati = {}
+    for s in slides:
+        for b in s.get("blocks", []):
+            for k, v in b.items():
+                if k in {sp.block_key for sp in act.SPECS.values()}:
+                    trovati.setdefault(k, set()).update(_campi_annidati(v))
+    return trovati
+
+
+def test_campi_del_registro_coprono_tutti_i_blocchi_reali():
+    """Ogni campo che finisce davvero in una slide e' dichiarato nel registro.
+
+    Se un costruttore aggiunge un campo (o nasce un nuovo tipo) senza
+    dichiararlo in `ActivitySpec.player_fields` / senza un caso di esempio,
+    questo test lo blocca subito.
+    """
+    import activity_types as act
+    trovati = _blocchi_reali_dal_registro()
+    attesi = {sp.block_key for sp in act.SPECS.values()}
+    assert set(trovati) == attesi, (
+        "tipi del registro non coperti dai casi di prova (nuovo tipo?): "
+        + ", ".join(sorted(set(trovati) ^ attesi)))
+    for block_key, campi in trovati.items():
+        dichiarati = set()
+        for sp in act.SPECS.values():
+            if sp.block_key == block_key:
+                dichiarati.update(sp.player_fields)
+        non_dichiarati = campi - dichiarati
+        assert not non_dichiarati, (
+            f"tipo '{block_key}': campi non dichiarati in player_fields: "
+            + ", ".join(sorted(non_dichiarati)))
+        non_prodotti = dichiarati - campi
+        assert not non_prodotti, (
+            f"tipo '{block_key}': player_fields contiene campi mai prodotti: "
+            + ", ".join(sorted(non_prodotti)))
+
+
+def test_player_conosce_tutti_i_tipi_e_campi_del_registro():
+    """Controllo di contratto: registro attività -> player reale."""
+    errori = pt.activity_contract_errors()
+    assert errori == [], "player non allineato al registro attività:\n- " + "\n- ".join(errori)
+
+
+def test_il_controllo_segnala_un_tipo_mancante_nel_player():
+    rotto = (ASSETS / "main.js").read_text(encoding="utf-8").replace(
+        "if (b.workbook) return blockWorkbook(b.workbook, idx);", "")
+    errori = pt.activity_contract_errors(rotto)
+    assert any("workbook" in e and "renderBlock" in e for e in errori), errori
+
+
+def test_il_controllo_segnala_un_campo_non_letto_dal_player():
+    rotto = (ASSETS / "main.js").read_text(encoding="utf-8").replace(
+        "const chiavi = it.k || [];", "const chiavi = it.zz || [];")
+    errori = pt.activity_contract_errors(rotto)
+    assert any("workbook" in e and "'k'" in e for e in errori), errori
+
+
+def test_write_player_rifiuta_un_player_non_allineato(monkeypatch, tmp_path):
+    rotto = (ASSETS / "main.js").read_text(encoding="utf-8").replace(
+        "if (b.workbook) return blockWorkbook(b.workbook, idx);", "")
+    monkeypatch.setattr(pt, "_js", lambda: rotto)
+    with pytest.raises(RuntimeError, match="workbook"):
+        pt.write_player(tmp_path / "lezione", "Prova")
+
+
 def test_workbook_e_un_tipo_di_attivita_del_player():
     """Un blocco nuovo deve essere dichiarato in TUTTI i posti che contano:
     `ACT_TYPES` (il conteggio delle attivita' e i punti di navigazione),

@@ -1440,6 +1440,31 @@ SCHEMA JSON DELLE ATTIVITÀ (esatto, rispetta i nomi dei campi):
 MATERIALE DI RIFERIMENTO (solo per il lessico: non aggiungere contenuti nuovi):
 {contesto}"""
 
+PROMPT_CORREZIONE_ATTIVITA = """Sei un esperto di instructional design. Correggi le ATTIVITÀ DI VERIFICA
+del modulo {indice} di {totale}: la prima risposta ha lasciato problemi.
+
+MODULO:
+{modulo}
+{profilo_istruzioni}
+{regole}
+- ATTIVITÀ DA CORREGGERE PER QUESTO MODULO: {attivita_richieste}.
+  Genera SOLO i campi dello schema JSON qui sotto, che sono quelli da
+  correggere. Non aggiungere né riscrivere i campi già validi.
+- PROBLEMI DA RISOLVERE:
+{problemi}
+- Per i campi MANCANTI: compilali con il numero massimo di elementi previsto
+  dalle regole, usando solo il contenuto del modulo qui sopra.
+- Per le domande DUPLICATE o TROPPO SIMILI: scrivi domande nuove, diverse da
+  quelle indicate nei problemi e da quelle degli altri moduli.
+- TAGLIO DI QUESTO MODULO: {focus_modulo}.
+- Rispondi SOLO con il JSON dello schema, nessun testo fuori dal JSON.
+
+SCHEMA JSON DELLE ATTIVITÀ DA CORREGGERE (esatto, rispetta i nomi dei campi):
+{schema_modulo}
+
+MATERIALE DI RIFERIMENTO (solo per il lessico: non aggiungere contenuti nuovi):
+{contesto}"""
+
 
 def _backoff_sleep(attempt, base=1.5, cap=30):
     # backoff esponenziale con jitter (429/502/vuoto/length)
@@ -1635,10 +1660,14 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
     solo modulo) e la risposta va buttata. Chiedendo le attività di UN modulo
     per volta ogni risposta resta piccola e completa; le chiamate viaggiano in
     parallelo, quindi il tempo complessivo non cresce. Se un modulo fallisce
-    la generazione si blocca: non si consegnano lezioni incomplete."""
+    la generazione si blocca: non si consegnano lezioni incomplete.
+
+    Dopo la prima passata, se un modulo ha attività mancanti o domande
+    duplicate/troppo simili, riceve UNA sola richiesta correttiva mirata.
+    Se resta un problema, la build prosegue e chiude con un avviso."""
     moduli = [m for m in struct.get("moduli", []) if isinstance(m, dict)]
     if not moduli:
-        return
+        return []
     campi = activities.MODULE_ACTIVITY_FIELDS
     # `regole` resta nel contratto per compatibilità: le regole effettive
     # vengono ora generate dal registro per i soli campi chiesti al modulo.
@@ -1646,12 +1675,14 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
     istruzioni = profilo_istruzioni(profilo)
     reuse = CONFIG.get("llm_cache_attivita", True)
     n_cache = 0
+    chiavi_modulo = {}
 
     errori = []
 
     def una(posizione, modulo):
         nonlocal n_cache
         key = _llm_cache_key_attivita(modulo, profilo, models, posizione) if reuse else None
+        chiavi_modulo[posizione] = key
         if key:
             hit = _llm_cache_get_raw(key)
             if isinstance(hit, dict) and isinstance(hit.get("att"), dict):
@@ -1707,6 +1738,95 @@ def _llm_attivita_moduli(struct, testo, regole, profilo, models):
     print(f"  attività per {len(moduli)} moduli "
           f"(quiz: {sum(1 for m in moduli if m.get('quiz'))}"
           + (f", {n_cache} dalla cache" if n_cache else "") + ")", flush=True)
+
+    # Seconda passata mirata: UNA richiesta correttiva per ogni modulo con
+    # attività mancanti o domande duplicate/troppo simili. Poi si chiude con
+    # l'avviso: niente cicli di ritentativi che allungano la build.
+    problemi = activities.problemi_moduli_attivita(moduli, profilo)
+    for posizione in sorted(problemi):
+        issue = problemi[posizione]
+        modulo = moduli[posizione]
+        campi_correzione = issue.get("campi") or []
+        schema_campi = [activities.SPEC_PER_CAMPO[c].schema_field
+                        for c in campi_correzione
+                        if c in activities.SPEC_PER_CAMPO
+                        and activities.SPEC_PER_CAMPO[c].schema_field]
+        schema_campi = list(dict.fromkeys(schema_campi))
+        if not schema_campi:
+            continue
+        print(f"  correzione mirata modulo {posizione + 1}: "
+              + ", ".join(campi_correzione), flush=True)
+        righe_problemi = []
+        for campo in issue.get("mancanti") or []:
+            spec = activities.SPEC_PER_CAMPO.get(campo)
+            etichetta = spec.label if spec else campo
+            righe_problemi.append(
+                f"- MANCANTE: {etichetta} (campo JSON: {campo})")
+        for campo, motivi in (issue.get("duplicati") or {}).items():
+            for motivo in motivi:
+                righe_problemi.append(f"- DUPLICATO ({campo}): {motivo}")
+        etichette = []
+        for campo in campi_correzione:
+            spec = activities.SPEC_PER_CAMPO.get(campo)
+            etichette.append(spec.label if spec else campo)
+        bloom = _bloom_valido(modulo.get("bloom"))
+        obiettivo_modulo = (
+            f"- Livello Bloom di QUESTO modulo: {bloom}. Scegli le attività "
+            f"adatte a {BLOOM_LABEL.get(bloom, bloom)}: "
+            f"{_ATTIVITA_PER_BLOOM.get(bloom, '')}\n" if bloom else "")
+        regole_correzione = activities.regole_attivita(
+            schema_campi, scarso=len(testo) < 3500)
+        prompt = PROMPT_CORREZIONE_ATTIVITA.format(
+            indice=posizione + 1, totale=len(moduli),
+            modulo=json.dumps({k: modulo.get(k) for k in ("titolo", "testo", "punti", "keywords")},
+                              ensure_ascii=False),
+            regole=regole_correzione + "\n" + obiettivo_modulo,
+            schema_modulo=activities.schema_modulo(schema_campi),
+            profilo_istruzioni=istruzioni,
+            attivita_richieste=", ".join(etichette),
+            problemi="\n".join(righe_problemi),
+            focus_modulo=activities.focus_modulo(posizione),
+            contesto=_contesto_modulo(testo, modulo, posizione, len(moduli)))
+        try:
+            att_corr, _m = _llm_json(prompt, models, max_tokens=LLM_MAX_TOKENS)
+        except Exception as e:  # noqa: BLE001
+            print(f"  ⚠ avviso: correzione modulo {posizione + 1} non riuscita: "
+                  f"{str(e)[:120]}", flush=True)
+            continue
+        if not isinstance(att_corr, dict):
+            print(f"  ⚠ avviso: correzione modulo {posizione + 1} senza dati", flush=True)
+            continue
+        aggiornati = []
+        for campo in campi_correzione:
+            valore = att_corr.get(campo)
+            if valore not in (None, [], ""):
+                modulo[campo] = valore
+                aggiornati.append(campo)
+        if not aggiornati:
+            print(f"  ⚠ avviso: correzione modulo {posizione + 1} non ha prodotto "
+                  "i campi attesi", flush=True)
+        elif chiavi_modulo.get(posizione):
+            att_cache = {k: modulo.get(k) for k in campi
+                         if modulo.get(k) not in (None, [], "")}
+            _llm_cache_put_raw(chiavi_modulo[posizione], {"att": att_cache})
+
+    problemi_dopo = activities.problemi_moduli_attivita(moduli, profilo)
+    avvisi = []
+    for posizione in sorted(problemi_dopo):
+        issue = problemi_dopo[posizione]
+        parti = []
+        if issue.get("mancanti"):
+            parti.append("mancanti: " + ", ".join(issue["mancanti"]))
+        if issue.get("duplicati"):
+            parti.append("duplicate: " + "; ".join(
+                f"{campo} ({motivo})"
+                for campo, motivi in issue["duplicati"].items()
+                for motivo in motivi))
+        testo_avviso = (f"modulo {posizione + 1}: attività non risolte dopo una "
+                        f"richiesta correttiva — " + "; ".join(parti))
+        avvisi.append(testo_avviso)
+        print(f"  ⚠ avviso {testo_avviso}", flush=True)
+    return avvisi
 
 
 def _contesto_modulo(testo, modulo, posizione, totale):
@@ -1802,8 +1922,10 @@ def llm_structure(ext, use_cache=True, profilo=None, primo_contenuto=None):
         print(f"  struttura da {modello}: {nm} moduli", flush=True)
     if LLM_MODO != "unica":
         # SECONDA FASE: attività di verifica, un modulo per chiamata (in parallelo)
-        _llm_attivita_moduli(struct, testo, regole, profilo, models)
+        avvisi_att = _llm_attivita_moduli(struct, testo, regole, profilo, models)
         _check_struct(struct)
+        if avvisi_att:
+            struct["_avvisi_attivita"] = avvisi_att
     if key:
         _llm_cache_put(key, struct)
     return struct, "llm"
@@ -2809,6 +2931,7 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
         raise LLMIndisponibile(
             f"strutturazione LLM fallita: {type(e).__name__}: {str(e)[:160]}") from e
     _times["llm"] = round(time.time() - t_llm, 1)
+    avvisi_attivita = list(struct.pop("_avvisi_attivita", []) or [])
 
     moduli = struct.get("moduli", [])
     n_quiz = sum(1 for m in moduli if m.get("quiz"))
@@ -2857,6 +2980,9 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
 
     print("[6/6] Validazione…")
     ok, errs, stats = validate_lesson(out_dir, slides)
+    for avviso in avvisi_attivita:
+        errs.append("attività: " + avviso)
+    ok = len(errs) == 0
     print(f'Slide: {stats["slide"]} | Quiz: {stats["quiz"]} | V/F: {stats.get("vf", 0)} | '
           f'Sequenze: {stats.get("seq", 0)} | Compila: {stats.get("compila", 0)} | '
           f'Scenari: {stats.get("scenario", 0)} | Errori: {stats.get("errore", 0)} | '

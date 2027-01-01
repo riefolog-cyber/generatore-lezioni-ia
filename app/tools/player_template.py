@@ -228,6 +228,12 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
     Il tema (dark/light) è il predefinito; l'utente può cambiarlo al volo dal
     player e la tinta accent deriva dal titolo. lesson-data.js viene scritto
     a parte dalla pipeline."""
+    # Contratto registro attività -> player: fallisce subito (prima di
+    # scrivere file) se un tipo o un campo non e' conosciuto dal player.
+    errori_contratto = activity_contract_errors(_js())
+    if errori_contratto:
+        raise RuntimeError("Player non allineato al registro attività: "
+                           + "; ".join(errori_contratto))
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     # Un tema sconosciuto (CLI, config scritta a mano) non deve finire
@@ -422,6 +428,142 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark'):
             "})));});\n")
     except OSError:
         pass
+
+
+def _js_function_body(js, name):
+    """Estrae il corpo di una funzione top-level `function <name>(...) {…}`.
+
+    Bilanciamento delle graffe con salto di stringhe e commenti: serve al
+    controllo di contratto per verificare i campi letti dentro la funzione.
+    """
+    m = re.search(rf"(?m)^function\s+{re.escape(name)}\s*\([^)]*\)\s*\{{", js)
+    if not m:
+        return None
+    i = m.end()
+    inizio = i
+    depth = 1
+    stato = None
+    while i < len(js) and depth > 0:
+        c = js[i]
+        nxt = js[i + 1] if i + 1 < len(js) else ""
+        if stato == "line":
+            if c == "\n":
+                stato = None
+        elif stato == "block":
+            if c == "*" and nxt == "/":
+                stato = None
+                i += 2
+                continue
+        elif stato in ("'", '"', "`"):
+            if c == "\\":
+                i += 2
+                continue
+            if c == stato:
+                stato = None
+        else:
+            if c == "/" and nxt == "/":
+                stato = "line"
+                i += 2
+                continue
+            if c == "/" and nxt == "*":
+                stato = "block"
+                i += 2
+                continue
+            if c in ("'", '"', "`"):
+                stato = c
+            elif c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+                if depth == 0:
+                    return js[inizio:i]
+        i += 1
+    return None
+
+
+def activity_contract_errors(player_js=None):
+    """Controlla che il player conosca tutti i tipi e i campi del registro.
+
+    Legge il registro attività (activity_types.SPECS): per ogni block_key
+    verifica che renderBlock abbia il ramo giusto, che la funzione di resa
+    esista, che i `player_fields` dichiarati siano letti dal player (dentro
+    la funzione di resa, oppure altrove per i flag d'esame), e che il tipo
+    sia gestito in ACT_TYPES, punteggio, panoramica e stampa.
+
+    Ritorna una lista di errori leggibili (vuota = contratto rispettato).
+    """
+    if player_js is None:
+        player_js = (Path(__file__).resolve().parent / "player_assets" / "main.js").read_text(encoding="utf-8")
+    js = player_js
+    try:
+        from .activity_types import SPECS
+    except ImportError:
+        from activity_types import SPECS
+
+    errori = []
+    per_blocco = {}
+    for spec in SPECS.values():
+        per_blocco.setdefault(spec.block_key, []).append(spec)
+        if not spec.player_fields:
+            errori.append(f"tipo '{spec.key}': player_fields mancante nel registro attività")
+    attesi = set(per_blocco)
+
+    render_block = _js_function_body(js, "renderBlock") or ""
+    dispatch = {}
+    for m in re.finditer(
+            r"if\s*\(\s*b\.([A-Za-z_$][\w$]*)\s*\)\s*return\s+"
+            r"([A-Za-z_$][\w$]*)\s*\(", render_block):
+        dispatch[m.group(1)] = m.group(2)
+    for key in sorted(attesi - set(dispatch)):
+        errori.append(f"tipo '{key}': manca il ramo in renderBlock")
+
+    # Flag letti da esame/export e non dentro la funzione di resa del blocco.
+    meta = {"exam", "ripresa", "duplicata"}
+    for key in sorted(attesi):
+        fn = dispatch.get(key)
+        if not fn:
+            continue
+        corpo = _js_function_body(js, fn)
+        if corpo is None:
+            errori.append(f"tipo '{key}': manca la funzione {fn}()")
+            continue
+        campi = set()
+        for spec in per_blocco[key]:
+            campi.update(spec.player_fields)
+        for campo in sorted(campi):
+            if campo in meta:
+                if not re.search(r"\." + re.escape(campo) + r"\b", js):
+                    errori.append(f"tipo '{key}': il player non usa il campo '{campo}'")
+            elif not re.search(r"\." + re.escape(campo) + r"\b", corpo):
+                errori.append(f"tipo '{key}' ({fn}): il player non legge il campo '{campo}'")
+
+    m_act = re.search(r"const\s+ACT_TYPES\s*=\s*\[(.*?)\];", js, re.S)
+    if m_act is None:
+        errori.append("manca l'elenco ACT_TYPES nel player")
+    else:
+        act_types = set(re.findall(r"['\"]([A-Za-z_$][\w$]*)['\"]", m_act.group(1)))
+        # flashcards e' un'esercitazione facoltativa: non entra in ACT_TYPES
+        # (non conta nel punteggio) ma e' comunque resa e stampata dal player.
+        for key in sorted(attesi - act_types - {"flashcards"}):
+            errori.append(f"tipo '{key}': manca in ACT_TYPES")
+
+    slide_total = _js_function_body(js, "slideTotal") or ""
+    grade = _js_function_body(js, "grade") or ""
+    stampa = _js_function_body(js, "printLesson") or ""
+    for key in sorted(attesi):
+        for nome, corpo in (("slideTotal", slide_total), ("grade", grade),
+                            ("printLesson", stampa)):
+            if not re.search(r"\bb\." + re.escape(key) + r"\b", corpo):
+                errori.append(f"tipo '{key}': manca in {nome}")
+
+    m_ov = re.search(r"const\s+OV_LABELS\s*=\s*\{(.*?)\};\n", js, re.S)
+    if m_ov is None:
+        errori.append("manca OV_LABELS nel player")
+    else:
+        ov_keys = set(re.findall(r"(?:^|[{,\s])([A-Za-z_$][\w$]*)\s*:", m_ov.group(1)))
+        for key in sorted(attesi - ov_keys):
+            errori.append(f"tipo '{key}': manca in OV_LABELS")
+    return errori
 
 
 def bust_cache(out_dir: Path):

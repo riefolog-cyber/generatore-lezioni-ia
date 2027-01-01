@@ -15,6 +15,8 @@ Il modulo è puro (niente I/O, niente config): lo usano la pipeline
 """
 from __future__ import annotations
 
+import copy
+import difflib
 import html as _html
 import re
 import unicodedata
@@ -558,15 +560,53 @@ def _fb_classifica(block, nm, idx, bidx):
 
 
 # --------------------------------------------------------------- validazione blocchi
+def _opt_testo(o):
+    if not isinstance(o, dict):
+        return ""
+    v = o.get("t")
+    if v is None:
+        v = o.get("testo")
+    return str(v or "")
+
+
+def _opt_corretta(o):
+    if not isinstance(o, dict):
+        return False
+    if "ok" in o:
+        return bool(o.get("ok"))
+    return bool(o.get("corretta"))
+
+
+def _opzioni_ripetute(opts):
+    """Testi delle opzioni ripetute (confronto senza maiuscole/punteggiatura)."""
+    visti = set()
+    dup = []
+    for o in opts if isinstance(opts, list) else []:
+        testo = _opt_testo(o).strip()
+        chiave = domanda_norm(testo)
+        if not chiave:
+            continue
+        if chiave in visti:
+            dup.append(testo)
+        else:
+            visti.add(chiave)
+    return dup
+
+
 def _val_quiz(block, slide_no):
     errs = []
     if not isinstance(block, dict):
         return [f"slide {slide_no}: quiz malformato"]
+    etichetta = "esame" if block.get("exam") else "quiz"
     opts = block.get("opts") or []
     if len(opts) < 2:
-        errs.append(f"slide {slide_no}: quiz con meno di 2 opzioni")
-    if not any(o.get("ok") for o in opts if isinstance(o, dict)):
-        errs.append(f"slide {slide_no}: quiz senza risposta corretta")
+        errs.append(f"slide {slide_no}: {etichetta} con meno di 2 opzioni")
+    dup = _opzioni_ripetute(opts)
+    if dup:
+        errs.append(f"slide {slide_no}: opzioni ripetute nel {etichetta}: "
+                    + ", ".join(repr(t[:60]) for t in dup))
+    if not any(_opt_corretta(o) for o in opts if isinstance(o, dict)):
+        errs.append(f"slide {slide_no}: {etichetta} senza risposta corretta")
     return errs
 
 
@@ -581,8 +621,12 @@ def _val_vf(block, slide_no):
     if not isinstance(block, list) or len(block) < 2:
         errs.append(f"slide {slide_no}: vero/falso con meno di 2 affermazioni")
     for v in (block if isinstance(block, list) else []):
-        if not isinstance(v, dict) or not v.get("t") or not isinstance(v.get("ok"), bool):
+        if not isinstance(v, dict) or not v.get("t"):
             errs.append(f"slide {slide_no}: affermazione vero/falso malformata")
+            break
+        if not isinstance(v.get("ok"), bool):
+            errs.append(f"slide {slide_no}: affermazione vero/falso malformata "
+                        "(senza risposta corretta)")
             break
     return errs
 
@@ -597,7 +641,8 @@ def _val_compila(block, slide_no):
     for c in (block if isinstance(block, list) else []):
         if (not isinstance(c, dict) or "___" not in str(c.get("frase", ""))
                 or not c.get("risposta")):
-            return [f"slide {slide_no}: frase compila malformata"]
+            return [f"slide {slide_no}: frase compila malformata "
+                    "(senza risposta corretta o senza ___)"]
     return []
 
 
@@ -605,10 +650,16 @@ def _val_scenario(block, slide_no):
     if not isinstance(block, dict) or not block.get("situazione") \
             or len(block.get("opts") or []) < 2:
         return [f"slide {slide_no}: scenario incompleto"]
-    if not any(o.get("ok") for o in (block.get("opts") or [])
-               if isinstance(o, dict)):
-        return [f"slide {slide_no}: scenario senza opzione corretta"]
-    return []
+    errs = []
+    opts = block.get("opts") or []
+    dup = _opzioni_ripetute(opts)
+    if dup:
+        errs.append(f"slide {slide_no}: opzioni ripetute nello scenario: "
+                    + ", ".join(repr(t[:60]) for t in dup))
+    if not any(_opt_corretta(o) for o in opts if isinstance(o, dict)):
+        errs.append(f"slide {slide_no}: scenario senza risposta corretta "
+                    "(senza opzione corretta)")
+    return errs
 
 
 def _val_errore(block, slide_no):
@@ -647,11 +698,14 @@ def _val_classifica(block, slide_no):
 
 
 def _val_workbook(block, slide_no):
+    errs = []
     for w in (block if isinstance(block, list) else []):
         if not isinstance(w, dict) or not w.get("q") or not w.get("k"):
             return [f"slide {slide_no}: domanda di quaderno malformata "
                     "(manca la domanda o le parole chiavi)"]
-    return []
+        if not str(w.get("r") or "").strip():
+            errs.append(f"slide {slide_no}: domanda di quaderno senza risposta corretta")
+    return errs
 
 
 # --------------------------------------------------------------- schemi per il prompt
@@ -790,44 +844,64 @@ class ActivitySpec:
     stat: str                      # chiave nelle statistiche di validate_lesson
     schema_order: int = 99
     fallback: Optional[Callable[[Any, str, int, int], str]] = None
+    # Campi (anche annidati) del blocco slide che il player deve saper leggere.
+    # Un nuovo tipo deve dichiararli qui: il controllo di contratto in
+    # player_template.activity_contract_errors() verifica che main.js li usi.
+    player_fields: tuple[str, ...] = ()
 
 
 _SPECS_LIST = [
     ActivitySpec("quiz", "quiz", "quiz", "quiz", "quiz",
                  _norm_quiz, _usable_quiz, None, _val_quiz, "quiz", 1,
-                 fallback=_fb_quiz),
+                 fallback=_fb_quiz,
+                 player_fields=("q", "opts", "t", "ok", "fb", "ko",
+                                "modulo_slide")),
     ActivitySpec("match", "abbinamenti", "match", "abbinamenti", "abbinamenti",
                  _norm_abbinamenti, _usable_abbinamenti, None,
-                 _val_match, "matching", 2, fallback=_fb_match),
+                 _val_match, "matching", 2, fallback=_fb_match,
+                 player_fields=("instr", "pairs", "term", "def")),
     ActivitySpec("vf", "vero_falso", "vf", "vero/falso", "vero_falso",
                  _norm_vf, _usable_vf, _build_vf, _val_vf, "vf", 3,
-                 fallback=_fb_vf),
+                 fallback=_fb_vf,
+                 player_fields=("t", "ok", "fb")),
     ActivitySpec("seq", "sequenza", "seq", "sequenza", "sequenza",
                  _norm_seq, _usable_seq, _build_seq, _val_seq, "seq", 4,
-                 fallback=_fb_seq),
+                 fallback=_fb_seq,
+                 player_fields=("instr", "passi")),
     ActivitySpec("compila", "compila", "compila", "compila il vuoto", "compila",
                  _norm_compila, _usable_compila, _build_compila, _val_compila,
-                 "compila", 5, fallback=_fb_compila),
+                 "compila", 5, fallback=_fb_compila,
+                 player_fields=("frase", "risposta", "aiuto")),
     ActivitySpec("scenario", "scenari", "scenario", "scenario", "scenari",
                  _norm_scenario, _usable_scenario, _build_scenario,
-                 _val_scenario, "scenario", 6, fallback=_fb_scenario),
+                 _val_scenario, "scenario", 6, fallback=_fb_scenario,
+                 player_fields=("situazione", "opts", "t", "ok", "fb",
+                                "conclusione")),
     ActivitySpec("errore", "errori", "errore", "trova l'errore", "errori",
                  _norm_errori, _usable_errori, _build_errori, _val_errore,
-                 "errore", 7, fallback=_fb_errore),
+                 "errore", 7, fallback=_fb_errore,
+                 player_fields=("brano", "sbagliato", "correzione",
+                                "spiegazione")),
     ActivitySpec("classifica", "classificazione", "classifica", "classificazione",
                  "classificazione", _norm_classifica, _usable_classifica,
                  _build_classifica, _val_classifica, "classifica", 9,
-                 fallback=_fb_classifica),
+                 fallback=_fb_classifica,
+                 player_fields=("instr", "cats", "items", "t", "cat")),
     ActivitySpec("flashcards", "flashcards", "flashcards", "flashcards",
                  "flashcards", _norm_flashcards, _usable_flashcards,
                  _build_flashcards, _val_flashcards, "flashcards", 10,
-                 fallback=_fb_flashcards),
+                 fallback=_fb_flashcards,
+                 player_fields=("instr", "cards", "t", "d")),
     ActivitySpec("workbook", "workbook", "workbook", "quaderno", "workbook",
                  _norm_workbook, _usable_workbook, _build_workbook,
-                 _val_workbook, "workbook", 11, fallback=_fb_workbook),
+                 _val_workbook, "workbook", 11, fallback=_fb_workbook,
+                 player_fields=("q", "r", "k", "sp", "ai")),
     ActivitySpec("esame", "quiz_esame", "quiz", "esame", "quiz_esame",
                  _norm_quiz, _usable_quiz, None, _val_quiz, "quiz", 12,
-                 fallback=_fb_quiz),
+                 fallback=_fb_quiz,
+                 player_fields=("q", "opts", "t", "ok", "fb", "ko",
+                                "modulo_slide", "exam", "ripresa",
+                                "duplicata")),
 ]
 
 # Specs con chiave -> oggetto (comprende i tipi che non vanno in rotazione)
@@ -864,6 +938,9 @@ MODULE_SPEC_FIELDS = [
     SPECS[k] for k in ("quiz", "match", "vf", "seq", "compila", "workbook",
                        "scenario", "errore", "classifica", "flashcards", "esame")
 ]
+
+# Campo del modulo -> spec (normalizzazione, soglia, schema)
+SPEC_PER_CAMPO = {s.field: s for s in MODULE_SPEC_FIELDS}
 
 # Nome breve -> campo del modulo (per _modulo_ha e i test)
 CAMPO_DI = {s.key: s.field for s in _SPECS_LIST}
@@ -981,11 +1058,67 @@ def domanda_norm(value) -> str:
     return " ".join(testo.split())
 
 
+# Parole che non distinguono due domande: servono solo a confrontare i concetti.
+_STOP_DOMANDA = frozenset({
+    "a", "al", "alla", "alle", "agli", "ai", "all", "allo",
+    "che", "chi", "cosa", "cos", "come", "con", "da", "dai", "dagli",
+    "dal", "dall", "dalla", "dalle", "dallo", "dei", "del", "dell",
+    "della", "delle", "dello", "di", "e", "ed", "essere", "fra", "gli",
+    "ha", "hanno", "i", "il", "in", "l", "la", "le", "lo", "loro",
+    "molto", "nei", "nel", "nell", "nella", "nelle", "nello", "negli",
+    "non", "o", "od", "per", "perche", "piu", "possono", "puo", "qual",
+    "quale", "quali", "quando", "quanta", "quante", "quanti", "quanto",
+    "questa", "queste", "questi", "questo", "quella", "quelle", "quelli",
+    "quello", "si", "sono", "su", "sugli", "sui", "sull", "sulla",
+    "sulle", "sullo", "sul", "tra", "tutta", "tutte", "tutti", "tutto",
+    "un", "una", "uno", "vengono", "viene",
+})
+
+
+def _parole_domanda(testo_norm: str) -> set:
+    return {w for w in testo_norm.split()
+            if len(w) > 1 and w not in _STOP_DOMANDA}
+
+
+def domande_simili(domanda_a, domanda_b) -> bool:
+    """True se due domande coincidono o sono troppo simili.
+
+    Confronta la forma canonica, le parole chiave (ignorando articoli e
+    interrogativi) e, in ultima battuta, la somiglianza carattere per
+    carattere per cogliere refusi e piccole variazioni.
+    """
+    na = domanda_norm(domanda_a)
+    nb = domanda_norm(domanda_b)
+    if not na or not nb:
+        return False
+    if na == nb:
+        return True
+    ta = _parole_domanda(na)
+    tb = _parole_domanda(nb)
+    if ta and tb:
+        comuni = ta & tb
+        if comuni:
+            jaccard = len(comuni) / len(ta | tb)
+            if jaccard >= 0.65:
+                return True
+            # una domanda riprende quasi tutte le parole dell'altra
+            # (almeno due concetti, per non scattare su domande generiche)
+            if min(len(ta), len(tb)) >= 2:
+                copertura = len(comuni) / min(len(ta), len(tb))
+                if copertura >= 0.8 and jaccard >= 0.5:
+                    return True
+            # un solo concetto condiviso con un piccolo qualificatore
+            # (es. "l'acqua" / "l'acqua potabile")
+            elif (len(comuni) == 1 and min(len(ta), len(tb)) == 1
+                    and max(len(ta), len(tb)) <= 2
+                    and len(next(iter(comuni))) >= 4):
+                return True
+    return difflib.SequenceMatcher(None, na, nb).ratio() >= 0.92
+
+
 def domanda_ripetuta(domanda_esame, domanda_quiz) -> bool:
-    """True se la domanda d'esame coincide con quella del quiz del modulo."""
-    a = domanda_norm(domanda_esame)
-    b = domanda_norm(domanda_quiz)
-    return bool(a and b and a == b)
+    """True se la domanda d'esame coincide o e' troppo simile al quiz."""
+    return domande_simili(domanda_esame, domanda_quiz)
 
 
 def esame_ripete_quiz(modulo) -> bool:
@@ -1057,8 +1190,8 @@ def regole_attivita(campi, scarso=False) -> str:
         regole.append("- Trova l'errore: brano di 20-30 parole con UN errore; in "
                       "'errore' riporta ESATTAMENTE le parole sbagliate del brano.")
     if "classificazione" in campi:
-        n = "4-5" if scarso else "5-6"
-        regole.append(f"- Classificazione: 2-3 categorie nette, {n} elementi brevi "
+        n_class = "4-5" if scarso else "5-6"
+        regole.append(f"- Classificazione: 2-3 categorie nette, {n_class} elementi brevi "
                       "assegnati a categorie esistenti; se le categorie non sono "
                       "nette ometti il campo.")
     if "flashcards" in campi:
@@ -1077,6 +1210,85 @@ def regole_attivita(campi, scarso=False) -> str:
     return "\n".join(regole)
 
 
+def problemi_moduli_attivita(moduli, profilo=None) -> dict:
+    """Trova attività mancanti o domande duplicate/simili nei moduli.
+
+    Guarda il piano attività del modulo (`planned_fields`): un campo previsto
+    ma assente o non utilizzabile dopo la normalizzazione e' "mancante".
+    Inoltre confronta le domande dei quiz tra moduli, l'esame col proprio quiz,
+    e le domande d'esame tra loro.
+
+    Ritorna {indice: {"mancanti": [campi], "duplicati": {campo: [motivi]},
+    "campi": [campi da rigenerare]}} per i soli moduli con problemi.
+    """
+    mods = [m if isinstance(m, dict) else {} for m in (moduli or [])]
+    norm: list[dict] = []
+    for m in mods:
+        cp = copy.deepcopy(m)
+        normalize_module(cp)
+        norm.append(cp)
+
+    problemi: dict[int, dict] = {}
+
+    def _issue(i):
+        return problemi.setdefault(i, {"mancanti": [], "duplicati": {}})
+
+    for i, m in enumerate(norm):
+        mancanti = []
+        for campo in planned_fields(i, profilo, m):
+            if campo == "quiz_narrazione":
+                continue  # narrazione, non attività di verifica
+            spec = SPEC_PER_CAMPO.get(campo)
+            if spec is None or not spec.usable(m.get(campo)):
+                if campo not in mancanti:
+                    mancanti.append(campo)
+        if mancanti:
+            _issue(i)["mancanti"] = mancanti
+
+    # Domande quiz gia' viste, in ordine di modulo.
+    quiz_testi: list[tuple[int, str]] = []  # (indice modulo, testo)
+    for i, m in enumerate(norm):
+        q = m.get("quiz")
+        if not (isinstance(q, dict) and q.get("domanda")):
+            continue
+        testo = str(q["domanda"])
+        for j, prev in quiz_testi:
+            if domande_simili(testo, prev):
+                _issue(i)["duplicati"].setdefault("quiz", []).append(
+                    f"domanda simile a quella del modulo {j + 1}: {prev[:160]}")
+                break
+        quiz_testi.append((i, testo))
+
+    # Esami: simili al quiz di un modulo o a un esame precedente.
+    esami_testi: list[tuple[int, str]] = []  # (indice modulo, testo)
+    for i, m in enumerate(norm):
+        e = m.get("quiz_esame")
+        if not (isinstance(e, dict) and e.get("domanda")):
+            continue
+        testo_e = str(e["domanda"])
+        for j, testo_q in quiz_testi:
+            if domande_simili(testo_e, testo_q):
+                _issue(i)["duplicati"].setdefault("quiz_esame", []).append(
+                    f"domanda d'esame simile al quiz del modulo {j + 1}: {testo_q[:160]}")
+                break
+        for j, prev in esami_testi:
+            if domande_simili(testo_e, prev):
+                _issue(i)["duplicati"].setdefault("quiz_esame", []).append(
+                    f"domanda d'esame simile a quella del modulo {j + 1}: {prev[:160]}")
+                break
+        esami_testi.append((i, testo_e))
+
+    for issue in problemi.values():
+        campi = list(issue["mancanti"])
+        for campo in issue["duplicati"]:
+            if campo not in campi:
+                campi.append(campo)
+        issue["campi"] = campi
+        for campo, motivi in list(issue["duplicati"].items()):
+            issue["duplicati"][campo] = list(dict.fromkeys(motivi))
+    return problemi
+
+
 # --------------------------------------------------------------- validazione slide
 def validate_slides_activities(slides) -> tuple:
     """Valida tutti i blocchi attività delle slide e restituisce (errori, stats).
@@ -1088,17 +1300,35 @@ def validate_slides_activities(slides) -> tuple:
     errs = []
     stats = {s.stat: 0 for s in _SPECS_LIST}
     stats["glossario"] = 0
-    # domanda dei quiz di modulo -> slide: serve a scoprire l'esame che le ripete
+    # domande dei quiz di modulo -> slide: servono per duplicati tra moduli
+    # e per scoprire l'esame che ripete o imita il quiz.
     domande_modulo: dict[str, int] = {}
+    domande_modulo_testi: list[tuple[str, str, int]] = []
     for i, s in enumerate(slides):
         for b in s.get("blocks", []):
             if not isinstance(b, dict):
                 continue
             qb = b.get("quiz")
             if isinstance(qb, dict) and not qb.get("exam"):
-                chiave = domanda_norm(qb.get("q"))
-                if chiave:
-                    domande_modulo.setdefault(chiave, i + 1)
+                testo = str(qb.get("q") or "")
+                chiave = domanda_norm(testo)
+                if not chiave:
+                    continue
+                if chiave in domande_modulo:
+                    errs.append(
+                        f"slide {i + 1}: domanda duplicata tra moduli "
+                        f"(slide {domande_modulo[chiave]})")
+                else:
+                    simile = next(
+                        (m for m in domande_modulo_testi
+                         if domande_simili(testo, m[1])), None)
+                    if simile:
+                        errs.append(
+                            f"slide {i + 1}: domanda duplicata tra moduli "
+                            f"(molto simile alla slide {simile[2]})")
+                    domande_modulo[chiave] = i + 1
+                domande_modulo_testi.append((chiave, testo, i + 1))
+    visti_esame: list[tuple[str, str, int]] = []
     # ordine dei controlli identico a quello storico (e ordinato per blocco)
     ordine = [SPECS["quiz"], SPECS["match"], SPECS["vf"], SPECS["seq"],
               SPECS["compila"], SPECS["scenario"], SPECS["errore"],
@@ -1118,11 +1348,28 @@ def validate_slides_activities(slides) -> tuple:
             qb = b.get("quiz")
             if (isinstance(qb, dict) and qb.get("exam")
                     and not qb.get("ripresa")):
-                chiave = domanda_norm(qb.get("q"))
-                if chiave in domande_modulo:
+                testo_esame = str(qb.get("q") or "")
+                chiave = domanda_norm(testo_esame)
+                esatto = next((m for m in domande_modulo_testi
+                               if chiave and chiave == m[0]), None)
+                if esatto:
                     errs.append(
                         f"slide {slide_no}: la domanda d'esame ripete il quiz "
-                        f"del modulo (slide {domande_modulo[chiave]})")
+                        f"del modulo (slide {esatto[2]})")
+                else:
+                    simile = next((m for m in domande_modulo_testi
+                                   if domande_simili(testo_esame, m[1])), None)
+                    if simile:
+                        errs.append(
+                            f"slide {slide_no}: la domanda d'esame è troppo "
+                            f"simile al quiz del modulo (slide {simile[2]})")
+                for m in visti_esame:
+                    if (chiave and chiave == m[0]) or domande_simili(testo_esame, m[1]):
+                        errs.append(
+                            f"slide {slide_no}: domanda d'esame duplicata o "
+                            f"troppo simile a quella della slide {m[2]}")
+                        break
+                visti_esame.append((chiave, testo_esame, slide_no))
             if "glossario" in b:
                 gl = b["glossario"]
                 groups = gl.get("groups", []) if isinstance(gl, dict) else []
