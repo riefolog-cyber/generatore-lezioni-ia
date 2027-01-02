@@ -1973,7 +1973,7 @@ class PanelHandler(_RangeHandler):
         from common import normalize_profilo
         data = self._read_json_body()
         text = str(data.get("text") or "")
-        title = str(data.get("title") or "Materiale incollato")[:80]
+        title = str(data.get("title") or "Materiale incollato")[:120]
         if len(text.strip()) < 50:
             raise ValueError("Testo troppo corto (min 50 caratteri).")
         force = bool(data.get("force"))
