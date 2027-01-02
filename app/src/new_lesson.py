@@ -2120,11 +2120,6 @@ def _llm_cache_put_raw(key, data):
         return False
 
 
-def _llm_cache_get(key):
-    data = _llm_cache_get_raw(key)
-    return data.get("struct") if isinstance(data, dict) else None
-
-
 def _llm_cache_put(key, struct):
     return _llm_cache_put_raw(key, {"struct": struct})
 

@@ -46,6 +46,11 @@ jobs:
         run: python -m ruff check --config config/ruff.toml .
       - name: type-check graduale (mypy)
         run: python -m mypy --config-file config/mypy.ini .
+      - name: sintassi JavaScript (node --check)
+        shell: bash
+        run: |
+          node --check tools/panel_ui/panel.js
+          node --check tools/player_assets/main.js
 
   test:
     runs-on: windows-latest

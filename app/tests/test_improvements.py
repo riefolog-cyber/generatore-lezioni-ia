@@ -673,8 +673,7 @@ def test_whisper_cache_progress_and_cancel(tmp_path, monkeypatch):
     second = sources.extract_audio(audio)
     assert progress[-1][3] is True
     assert first["sections"][0]["paras"] == second["sections"][0]["paras"]
-    sources.cancel_transcription()
-    assert sources.is_transcription_cancelled()
+    assert sources.cancel_transcription()
     sources.set_transcription_progress(None)
 
 
@@ -822,8 +821,7 @@ def test_il_flag_annullamento_non_resta_appiccicato():
     successivo con 'Trascrizione annullata dall'utente'."""
     import sources
 
-    sources.cancel_transcription()
-    assert sources.is_transcription_cancelled()
+    assert sources.cancel_transcription()
     sources.begin_transcription()
-    assert not sources.is_transcription_cancelled(), (
+    assert not sources._TRANSCRIBE_CANCEL.is_set(), (
         "il flag di annullamento sopravvive al job successivo")

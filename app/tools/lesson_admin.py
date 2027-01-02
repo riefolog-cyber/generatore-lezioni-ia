@@ -9,7 +9,8 @@ import html
 import json
 
 from backup import snapshot_lesson
-from common import estrai_lesson_data, write_text_atomic
+from common import (estrai_lesson_data, unique_lesson_destination,
+                    valid_lesson_name, write_text_atomic)
 import re
 import shutil
 from pathlib import Path
@@ -18,15 +19,14 @@ BASE = Path(__file__).resolve().parent.parent
 
 
 def _valid_dir_name(name):
-    # \w in modalità testo comprende anche le lettere accentuate: senza, una
-    # lezione con "à" o "è" (es. Saman_Abbas_..._libertà_lesson) risultava
-    # "non valida" e non si poteva più rinominare, archiviare o eliminare.
-    return bool(re.fullmatch(r"\w[\w \-]{0,99}_lesson", name or ""))
+    # \w in modalità testo comprende anche le lettere accentuate e le parentesi
+    # sono ammesse per le copie "Nome (2)_lesson" (vedi common.valid_lesson_name).
+    return valid_lesson_name(name)
 
 
 def _safe_lesson(base, name, parent):
     if not _valid_dir_name(name):
-        raise ValueError("Nome lezione non valido: usa lettere, numeri, spazi o _.")
+        raise ValueError("Nome lezione non valido: usa lettere, numeri, spazi, - o parentesi.")
     lesson = (base / name).resolve()
     root = parent.resolve()
     if lesson.parent != root or not lesson.is_dir():
@@ -53,15 +53,7 @@ def safe_archived(base, name):
 
 def unique_destination(parent, name):
     """Nome libero mantenendo _lesson; es. Prova_lesson -> Prova (2)_lesson."""
-    parent = Path(parent)
-    if not (parent / name).exists():
-        return parent / name
-    stem, suffix = name[:-7], "_lesson"
-    for n in range(2, 1000):
-        candidate = f"{stem} ({n}){suffix}"
-        if not (parent / candidate).exists():
-            return parent / candidate
-    raise ValueError("Esistono già troppe copie con questo nome.")
+    return unique_lesson_destination(parent, name)
 
 
 def lesson_info(base, name):

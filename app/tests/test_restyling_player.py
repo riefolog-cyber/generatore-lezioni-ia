@@ -31,7 +31,6 @@ import player_template as pt
 from tools import report_style
 
 
-
 # ============================================================
 # Sezione originale: tests/test_restyling35.py
 # ============================================================
@@ -655,7 +654,6 @@ quando viene aperto da `file://`, che i campi sui telefoni stiano a 16px
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE / "src"))
-
 
 
 def test_player_dichiara_la_csp_anche_nel_documento(tmp_path):
@@ -1355,10 +1353,6 @@ PANEL_SRC = (BASE / "src" / "panel.py").read_text(encoding="utf-8")
 LEGGIMI = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
 
 MARK_r97 = "restyling 97 — Rivista"
-
-
-def _layer_r97(testo):
-    return testo.split(MARK_r97, 1)[1]
 
 
 def test_log_download_senza_cache():

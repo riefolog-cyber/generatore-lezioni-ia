@@ -286,6 +286,29 @@ def lesson_roots(base=None):
     return roots
 
 
+def valid_lesson_name(name):
+    """Nome cartella lezione ammesso: lettere, numeri, spazi, _, -, parentesi.
+
+    Le parentesi servono alle copie create da unique_destination
+    (es. "Prova (2)_lesson"): senza, quelle lezioni non si potevano piu'
+    rinominare, archiviare, eliminare o salvare in backup.
+    """
+    return bool(re.fullmatch(r"\w[\w ()\-]{0,99}_lesson", str(name or "")))
+
+
+def unique_lesson_destination(parent, name):
+    """Percorso libero mantenendo il suffisso _lesson; es. Prova (2)_lesson."""
+    parent = Path(parent)
+    if not (parent / name).exists():
+        return parent / name
+    stem = name[:-7] if name.endswith("_lesson") else name
+    for n in range(2, 1000):
+        cand = f"{stem} ({n})_lesson"
+        if not (parent / cand).exists():
+            return parent / cand
+    raise ValueError("Esistono gia' troppe copie con questo nome.")
+
+
 def resolve_lesson_path(base, name):
     """Percorso reale di una lezione/singolo in root o lezioni/."""
     base = Path(base) if base else BASE

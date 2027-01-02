@@ -15,13 +15,6 @@ from new_lesson import _flatten, build_slides
 from common import validate_lesson
 
 
-def _ext_fake():
-    return {"title": "Lezione prova", "sections": [
-        {"heading": "Intro", "paras": ["Prima frase. Seconda frase."]},
-        {"heading": "Sviluppo", "paras": ["Terza frase con contenuto."]},
-    ]}
-
-
 def test_pipeline_struttura_valida_a_slides(tmp_path):
     """Senza fallback: una struttura completa (come prodotta da LLM) deve
     generare slide valide."""

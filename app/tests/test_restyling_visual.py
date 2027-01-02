@@ -33,7 +33,6 @@ from tools import report_style
 import player_template as pt
 
 
-
 # ============================================================
 # Sezione originale: tests/test_restyling41.py
 # ============================================================
@@ -48,13 +47,6 @@ sys.path.insert(0, str(BASE / "src"))
 
 PLAYER_JS = (BASE / "tools" / "player_assets" / "main.js").read_text(encoding="utf-8")
 PANEL_JS = (BASE / "tools" / "panel_ui" / "panel.js").read_text(encoding="utf-8")
-
-
-def _report_r41(studente):
-    return {"studente": studente, "lezione": "Prova_lesson", "punti": "8/10",
-            "precisione": "80%", "errori": 2, "tempo_min": 12,
-            "data": "2026-12-13",
-            "risposte": [{"tipo": "quiz", "esito": True}, {"tipo": "quiz", "esito": False}]}
 
 
 # --------------------------------------------------------------- CSV injection
@@ -100,15 +92,6 @@ player non usa e che possono eseguire script sulla stessa origine.
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE / "src"))
-
-
-
-def _report_r55(studente):
-    return {"studente": studente, "lezione": "Prova_lesson", "punti": "8/10",
-            "precisione": "80%", "errori": 2, "tempo_min": 12,
-            "data": "2026-12-15",
-            "risposte": [{"tipo": "quiz", "esito": True},
-                         {"tipo": "quiz", "esito": False}]}
 
 
 # --------------------------------------------------------------- report
@@ -242,7 +225,6 @@ sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE / "src"))
 
 
-
 def _lesson_dir(tmp_path, titolo="Il Sistema Solare"):
     d = tmp_path / "Prova_lesson"
     d.mkdir()
@@ -350,12 +332,6 @@ sys.path.insert(0, str(BASE / "src"))
 
 HUB_CSS = (BASE / "tools" / "hub.css").read_text(encoding="utf-8")
 PANEL_CSS = (BASE / "tools" / "panel_ui" / "panel.css").read_text(encoding="utf-8")
-
-
-def _blocco(css):
-    """Il testo che segue l'ultimo `@supports not color-mix` del foglio."""
-    parti = css.split("@supports not (color: color-mix(in srgb, red 50%, blue))")
-    return parti[-1] if len(parti) > 1 else ""
 
 
 # ============================================================
@@ -558,13 +534,6 @@ TEMPLATE = (BASE / "tools" / "player_template.py").read_text(encoding="utf-8")
 MARK_r68 = "restyling 68 — Orizzonte"
 
 
-def _coda_r68(css):
-    """Solo il layer 68 (dopo il marcatore), senza commenti."""
-    assert MARK_r68 in css
-    parte = css.split(MARK_r68, 1)[1]
-    return re.sub(r"/\*.*?\*/", "", parte, flags=re.S)
-
-
 def test_player_scorciatoia_z_e_guida():
     assert "function cycleZoom()" in PLAYER_JS
     assert "if (btnZoom) btnZoom.onclick = cycleZoom;" in PLAYER_JS
@@ -699,14 +668,6 @@ TEMPLATE = (BASE / "tools" / "player_template.py").read_text(encoding="utf-8")
 MARK_r69 = "restyling 69 — Faro"
 
 
-def _coda_r69(css):
-    assert MARK_r69 in css
-    parte = css.split(MARK_r69, 1)[1]
-    if "*/" in parte:
-        parte = parte.split("*/", 1)[1]
-    return re.sub(r"/\*.*?\*/", "", parte, flags=re.S)
-
-
 def _senza_commenti_r69(css):
     return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
 
@@ -799,15 +760,6 @@ PANEL_HTML = (BASE / "tools" / "panel_ui" / "index.html").read_text(encoding="ut
 HUB_CSS = (BASE / "tools" / "hub.css").read_text(encoding="utf-8")
 TEMPLATE = (BASE / "tools" / "player_template.py").read_text(encoding="utf-8")
 MARK_r77 = "restyling 77 — Inchiostro"
-MARK_HUB_r77 = "restyling 77 — Inchiostro"
-
-
-def _layer_r77(css, mark=MARK_r77):
-    assert mark in css
-    parte = css.split(mark, 1)[1]
-    if "*/" in parte:
-        parte = parte.split("*/", 1)[1]
-    return re.sub(r"/\*.*?\*/", "", parte, flags=re.S)
 
 
 def test_shell_version_e_titoli_con_grazie():
@@ -973,15 +925,6 @@ PANEL_HTML = (BASE / "tools" / "panel_ui" / "index.html").read_text(encoding="ut
 HUB_CSS = (BASE / "tools" / "hub.css").read_text(encoding="utf-8")
 START = (BASE / "src" / "start_lesson.py").read_text(encoding="utf-8")
 MARK_r78 = "restyling 78 — Inchiostro, finiture"
-MARK_HUB_r78 = "restyling 78 — Inchiostro, finiture"
-
-
-def _layer_r78(css, mark=MARK_r78):
-    assert mark in css
-    parte = css.split(mark, 1)[1]
-    if "*/" in parte:
-        parte = parte.split("*/", 1)[1]
-    return re.sub(r"/\*.*?\*/", "", parte, flags=re.S)
 
 
 def test_hub_scorciatoia_non_rompe_esc_e_csp():
@@ -1124,14 +1067,6 @@ LEGGIMI = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
 MARK_r81 = "81 · Penna"
 
 
-def _layer_r81(css, mark=MARK_r81):
-    assert mark in css
-    parte = css.split(mark, 1)[1]
-    if "*/" in parte:
-        parte = parte.split("*/", 1)[1]
-    return parte
-
-
 def test_stampa_presente_nel_codino():
     coda = PLAYER_CSS.split("Livrea Lumen", 1)[1]
     assert "@media print" in coda
@@ -1166,14 +1101,6 @@ START = (BASE / "src" / "start_lesson.py").read_text(encoding="utf-8")
 PANEL = (BASE / "src" / "panel.py").read_text(encoding="utf-8")
 ZIP_SRC = (BASE / "tools" / "export_zip.py").read_text(encoding="utf-8")
 LEGGIMI = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
-
-
-def _layer_r82(css, mark="82 · Carta"):
-    assert mark in css
-    parte = css.split(mark, 1)[1]
-    if "*/" in parte:
-        parte = parte.split("*/", 1)[1]
-    return parte
 
 
 def test_hub_legge_una_sola_volta_la_data():
@@ -1242,18 +1169,6 @@ LEGGIMI = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
 MARK_r87 = "restyling 87 — Vetro"
 
 
-def _coda_r87(css):
-    assert MARK_r87 in css
-    parte = css.split(MARK_r87, 1)[1]
-    if "*/" in parte:
-        parte = parte.split("*/", 1)[1]
-    return re.sub(r"/\*.*?\*/", "", parte, flags=re.S)
-
-
-def _senza_commenti_r87(css):
-    return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-
-
 # ============================================================
 # Sezione originale: tests/test_restyling88.py
 # ============================================================
@@ -1286,10 +1201,6 @@ PANEL = (BASE / "src" / "panel.py").read_text(encoding="utf-8")
 LEGGIMI = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
 
 MARK_r88 = "restyling 88 — Quarzo"
-
-
-def _layer_r88(testo):
-    return testo.split(MARK_r88, 1)[1]
 
 
 # ------------------------------------------------------------------ grafica
@@ -1569,15 +1480,6 @@ LEGGIMI = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
 MARK_r89 = "restyling 89 — Bottega"
 
 
-def _layer_r89(testo):
-    return testo.split(MARK_r89, 1)[1]
-
-
-def _senza_commenti_r89(css):
-    import re
-    return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-
-
 # ------------------------------------------------------------------ grafica
 # ------------------------------------------------------------------- review
 def test_cache_llm_con_lock_e_profilo(tmp_path, monkeypatch):
@@ -1593,7 +1495,7 @@ def test_cache_llm_con_lock_e_profilo(tmp_path, monkeypatch):
     monkeypatch.setattr(nl, "LLM_CACHE_DIR", tmp_path)
     key = nl._llm_cache_key(ext)
     assert nl._llm_cache_put(key, {"ok": True}) is True
-    assert nl._llm_cache_get(key) == {"ok": True}
+    assert nl._llm_cache_get_raw(key) == {"struct": {"ok": True}}
 
 
 def test_gzip_memorizza_anche_la_voce_negativa(tmp_path):
@@ -1759,10 +1661,6 @@ LEGGIMI = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
 MARK_r90 = "restyling 90 — Grafite"
 
 
-def _layer_r90(testo):
-    return testo.split(MARK_r90, 1)[1]
-
-
 # ------------------------------------------------------------------ grafica
 # ------------------------------------------------------------------- review
 def test_shared_lesson_scrive_atomico(tmp_path):
@@ -1853,10 +1751,6 @@ LEGGIMI = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
 MARK_r91 = "restyling 91 — Velluto"
 
 
-def _layer_r91(testo):
-    return testo.split(MARK_r91, 1)[1]
-
-
 # ------------------------------------------------------------------ grafica
 # ------------------------------------------------------------------- review
 def test_upload_rifiuta_cartelle_e_collegamenti(tmp_path):
@@ -1921,10 +1815,6 @@ PANEL_SRC = (BASE / "src" / "panel.py").read_text(encoding="utf-8")
 LEGGIMI = (BASE / "docs" / "LEGGIMI.md").read_text(encoding="utf-8")
 
 MARK_r95 = "restyling 95 — Progetto"
-
-
-def _layer_r95(testo):
-    return testo.split(MARK_r95, 1)[1]
 
 
 def test_deps_non_duplica_sys_path():

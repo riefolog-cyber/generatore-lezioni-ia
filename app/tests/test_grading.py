@@ -550,33 +550,6 @@ def _clicca(lezione, piano):
     return json.loads(_h.unescape(testo))
 
 
-ORDINE_JS = r"""
-// Lettura e rilettura NELLA STESSA sessione: e' il caso che conta. Fra due
-// caricamenti diversi della pagina il rimescolamento e' casuale per scelta
-// (uno studente che riapre la lezione trova un ordine nuovo), quindi confrontare
-// due sessioni non significherebbe nulla.
-window.addEventListener('load', () => setTimeout(() => {
-  const out = document.getElementById('r');
-  try {
-    const A = window.LESSON_API;
-    const leggi = () => [...document.querySelectorAll('#slide .quiz .opt')]
-      .map(o => {
-        const l = o.querySelector('.letter');
-        const t = o.textContent.trim();
-        return (l ? t.slice(l.textContent.length) : t).trim();
-      });
-    A.go(1);
-    const primo = leggi();
-    A.go(0); A.go(1);          // indietro e poi avanti, come lo studente
-    const secondo = leggi();
-    A.go(2); A.go(1);          // un secondo giro, per sicurezza
-    const terzo = leggi();
-    out.textContent = JSON.stringify({ primo: primo, secondo: secondo, terzo: terzo });
-  } catch (e) { out.textContent = 'ERRORE: ' + e.message; }
-}, 1300));
-"""
-
-
 def test_risposta_sbagliata_crea_il_segnalibro(lezione):
     """Il segnalibro 'da rivedere' era solo manuale (tasto S): gli errori non
     finivano mai nel percorso di ripasso, cioe' il ripasso non guardava dove

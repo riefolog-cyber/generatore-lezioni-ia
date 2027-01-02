@@ -211,3 +211,24 @@ def test_flog_esistente_resta_compatibile(tmp_path, monkeypatch):
     monkeypatch.setattr(panel, "BASE", tmp_path)
     panel._flog("prova")
     assert "prova" in (tmp_path / "logs" / "panel_errors.log").read_text(encoding="utf-8")
+
+
+def test_lezione_copia_con_parentesi_si_gestisce_e_si_salva_in_backup(tmp_path):
+    """Le copie "Nome (2)_lesson" devono restare rinominabili e salvabili.
+
+    Prima le parentesi non erano ammesse nel nome: una copia non si poteva
+    rinominare, archiviare, eliminare e non entrava nei backup automatici.
+    """
+    from tools import backup, lesson_admin
+    _crea_lezione(tmp_path, "Prova copia_lesson")
+    _crea_lezione(tmp_path, "Prova copia copia_lesson")
+    seconda = lesson_admin.duplicate_lesson(tmp_path, "Prova copia_lesson")
+    assert seconda == "Prova copia copia (2)_lesson"
+    assert lesson_admin._valid_dir_name(seconda)
+    assert backup.snapshot_lesson(tmp_path, tmp_path / "lezioni" / seconda, "test") is not None
+    for _ in range(3):
+        backup.snapshot_lesson(tmp_path, tmp_path / "lezioni" / seconda, "test")
+    bs = backup.list_backups(tmp_path)
+    assert bs and all(b["reason"] == "test" for b in bs)
+    nuovo = lesson_admin.rename_lesson(tmp_path, seconda, "Prova copia rinominata")
+    assert (tmp_path / "lezioni" / nuovo).is_dir()

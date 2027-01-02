@@ -19,7 +19,6 @@ except ImportError:  # tools/ e' in sys.path
     from common import config_path  # type: ignore[no-redef]
 
 BASE = Path(__file__).resolve().parent.parent
-CONFIG_FILE = BASE / "config.json"
 
 
 def _default_path():

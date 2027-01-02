@@ -20,16 +20,19 @@ import time
 import zipfile
 from pathlib import Path
 
+try:  # importato come tools.backup
+    from .common import unique_lesson_destination as _unique_destination
+    from .common import valid_lesson_name as _safe_lesson_name
+except ImportError:  # tools/ e' in sys.path
+    from common import unique_lesson_destination as _unique_destination  # type: ignore[no-redef]
+    from common import valid_lesson_name as _safe_lesson_name  # type: ignore[no-redef]
+
 MAX_BACKUP = 40
 PER_LEZIONE = 3
 
 
 def _backup_root(base):
     return Path(base) / "stato" / "backup"
-
-
-def _safe_lesson_name(name):
-    return bool(re.fullmatch(r"\w[\w \-]{0,99}_lesson", str(name or "")))
 
 
 def _recenti(root):
@@ -110,22 +113,10 @@ def list_backups(base):
             "file": p.name,
             "lesson": parti[0] if parti else "",
             "created": st.st_mtime,
-            "reason": parti[2] if len(parti) > 2 else "",
+            "reason": re.sub(r"-\d+$", "", parti[2]) if len(parti) > 2 else "",
             "size": st.st_size,
         })
     return out
-
-
-def _unique_destination(parent, name):
-    parent = Path(parent)
-    if not (parent / name).exists():
-        return parent / name
-    stem = name[:-7] if name.endswith("_lesson") else name
-    for n in range(2, 1000):
-        cand = f"{stem} ({n})_lesson"
-        if not (parent / cand).exists():
-            return parent / cand
-    raise ValueError("Esistono gia' troppe copie con questo nome.")
 
 
 def restore_backup(base, backup_name):

@@ -259,8 +259,8 @@ def test_llm_cache_put_get_roundtrip():
             struct = {"titolo": "T", "moduli": []}
             key = new_lesson._llm_cache_key(ext)
             assert new_lesson._llm_cache_put(key, struct) is True
-            assert new_lesson._llm_cache_get(key) == struct
-            assert new_lesson._llm_cache_get("inesistente") is None
+            assert new_lesson._llm_cache_get_raw(key)["struct"] == struct
+            assert new_lesson._llm_cache_get_raw("inesistente") is None
     finally:
         new_lesson.LLM_CACHE_DIR = old
 

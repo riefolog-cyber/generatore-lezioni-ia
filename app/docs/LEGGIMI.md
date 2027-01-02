@@ -49,6 +49,9 @@ La pagina mostra tre passi, nell'ordine:
    le combinazioni *Approfondita + Avanzato*. Livello, obiettivo,
    rigenerazione, file unico e trascrizione Whisper stanno in
    **Opzioni avanzate** (chiuse di default).
+   **Anteprima prompt** mostra, senza chiamare il modello, quanto materiale
+   entra nel prompt, i token stimati, le chiamate LLM e il tempo stimato.
+   Se la stima supera 4 minuti il pannello chiede conferma prima di partire.
 2. **Lezioni generate** — schede con **Apri**, **Mostra in classe** e menu
    **Azioni** (modifica slide, HTML singolo, ZIP, duplica, rinomina, archivia,
    elimina). La ricerca cerca nel titolo e nel contenuto. Archivio e file
@@ -64,8 +67,10 @@ apre la prima lezione trovata.
 In fondo c'è il blocco chiuso **Strumenti tecnici e assistenza**:
 ambiente e dipendenze, registro di generazione, impostazioni (porta, upload,
 Whisper, IP fisso, PIN, cestino), modello LLM (scelta modello, probe, storici),
-manutenzione (aggiorna player, cronologia, import ZIP), diagnostica di rete,
-pulizia file temporanei e cestino.
+manutenzione (aggiorna player, cronologia, import ZIP, backup automatici
+con **Ripristina backup**), diagnostica di rete, pulizia file temporanei e
+cestino. Nel blocco del modello LLM c'è **Svuota cache LLM** con l'uso
+corrente della cache.
 
 ### Sicurezza
 
@@ -125,6 +130,20 @@ mirata segnala anche affermazioni, frasi, termini, situazioni e domande
 ripetute tra moduli. Il registro
 unico `app/tools/activity_types.py` definisce schema, normalizzazione, soglie,
 costruzione della slide e validazione di ogni tipo.
+
+### Ripresa, backup e log
+
+- Se una generazione si interrompe dopo lo scheletro, un nuovo tentativo
+  riprende da lì: completa solo le attività mancanti (le parti già fatte
+  restano in cache).
+- Prima di rinomina, archiviazione, eliminazione, rigenerazione della
+  lezione o del player, la lezione viene salvata in uno ZIP in
+  `app/stato/backup/`. Si tengono gli ultimi 3 backup per lezione e al
+  massimo 40 in totale. **Ripristina backup** rimette lo ZIP in `lezioni/`
+  come nuova lezione.
+- I log in `app/logs/` ruotano quando superano 2 MB (3 copie) e le copie
+  più vecchie di 30 giorni vengono cancellate; `generazione.log` resta
+  gestito dal logger.
 
 ## Cosa viene generato
 

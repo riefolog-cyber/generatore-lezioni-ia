@@ -1410,24 +1410,24 @@ body::before{opacity:.72}
 
 /* ---- L.2 · testata ------------------------------------------------------- */
 header{
-  width:calc(100% - 24px);max-width:940px;margin:6px auto 0;
-  padding:6px 12px;gap:8px;border-radius:15px;
+  width:calc(100% - 24px);max-width:940px;margin:2px auto 0;
+  padding:4px 10px;gap:8px;border-radius:14px;
   border:1px solid var(--hair);background:var(--card);
   box-shadow:0 10px 28px var(--cardsh);
 }
 header h1{
   font-family:var(--font-display);font-style:normal;font-weight:700;
-  font-size:16px;letter-spacing:-.01em;
+  font-size:15px;letter-spacing:-.01em;
   background:none;-webkit-background-clip:initial;background-clip:initial;
   color:var(--text);-webkit-text-fill-color:var(--text);
 }
 header .mk{
-  width:30px;height:30px;border-radius:9px;
+  width:26px;height:26px;border-radius:8px;
   box-shadow:0 4px 10px var(--cardsh);
 }
-header .mk svg{width:17px;height:17px}
+header .mk svg{width:15px;height:15px}
 header .mk::after{display:none}
-.hchip,.hbtn{height:26px;padding:0 8px;font-size:11px}
+.hchip,.hbtn{height:24px;padding:0 7px;font-size:11px}
 .hbtn .lbl{font-size:11px}
 .hbtn .ico{font-size:12.5px}
 .hbtn .ico svg,.hchip .ico svg{width:13px;height:13px}
@@ -1451,7 +1451,7 @@ header .mk::after{display:none}
   background:var(--wash);
 }
 #pbar{
-  width:calc(100% - 24px);max-width:940px;height:4px;margin:0 auto;
+  width:calc(100% - 24px);max-width:940px;height:3px;margin:1px auto 0;
   background:var(--line);border-radius:999px;
 }
 #pfill{
@@ -1460,14 +1460,14 @@ header .mk::after{display:none}
 }
 
 /* ---- L.3 · mappa moduli -------------------------------------------------- */
-#map{width:calc(100% - 24px);max-width:940px;margin:0 auto;padding:5px 4px 3px;gap:6px}
+#map{width:calc(100% - 24px);max-width:940px;margin:0 auto;padding:2px 4px 1px;gap:5px}
 #map .st{min-width:74px;gap:2px}
 #map .stico{
-  width:28px;height:28px;font-size:15px;border-radius:9px;border:1px solid var(--hair2);
+  width:24px;height:24px;font-size:13px;border-radius:8px;border:1px solid var(--hair2);
   background:linear-gradient(180deg,var(--card2),var(--card));
   box-shadow:0 3px 10px var(--cardsh);
 }
-@media (min-width:761px){#map::before{top:19px}}
+@media (min-width:761px){#map::before{top:14px}}
 #map .st:hover .stico{border-color:var(--accent);transform:translateY(-2px)}
 #map .st.now .stico{
   border-color:var(--accent);background:var(--wash);
@@ -1484,7 +1484,7 @@ header .mk::after{display:none}
 }
 
 /* ---- L.4 · foglio slide -------------------------------------------------- */
-#stage{padding:10px 16px 12px}
+#stage{padding:4px 12px 6px}
 #slide{
   width:min(940px,100%);max-width:940px;
   border:1px solid var(--hair);border-radius:20px;padding:24px 34px 28px;
@@ -1621,8 +1621,8 @@ header .mk::after{display:none}
 
 /* ---- L.6 · navigazione --------------------------------------------------- */
 nav{
-  width:fit-content;max-width:940px;margin:3px auto 5px;padding:4px 8px;
-  border:1px solid var(--hair);border-radius:18px;background:var(--card);
+  width:fit-content;max-width:940px;margin:2px auto 3px;padding:2px 6px;
+  border:1px solid var(--hair);border-radius:16px;background:var(--card);
   box-shadow:0 14px 34px var(--cardsh);
   backdrop-filter:none;-webkit-backdrop-filter:none;
 }
@@ -1717,19 +1717,19 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
 
 /* ---- L.10 · responsive --------------------------------------------------- */
 @media (max-width:760px){
-  header{width:calc(100% - 18px);margin:5px auto 0;padding:6px 10px;border-radius:14px}
-  header h1{font-size:15px}
-  header .mk{width:28px;height:28px;border-radius:9px}
-  #pbar{width:calc(100% - 18px);height:4px}
-  #map{width:calc(100% - 18px);padding:5px 0 3px}
-  #stage{padding:12px 12px 18px}
+  header{width:calc(100% - 18px);margin:2px auto 0;padding:calc(3px + env(safe-area-inset-top)) 8px 3px;border-radius:13px}
+  header h1{font-size:14px}
+  header .mk{width:24px;height:24px;border-radius:8px}
+  #pbar{width:calc(100% - 18px);height:3px}
+  #map{width:calc(100% - 18px);padding:2px 0 1px}
+  #stage{padding:7px 10px 12px}
   #slide{padding:20px 16px 24px;border-radius:17px}
   #slide.cover{padding:32px 18px 36px}
   #slide h2{font-size:20px}
   #slide .quiz,#slide .scn,#slide .vf,#slide .seq,#slide .wbk,#slide .match,
   #slide .cmp,#slide .flash,#slide .classify{padding:16px 14px;border-radius:15px}
-  nav{width:calc(100% - 18px);margin:4px auto 6px;padding:5px 8px;border-radius:14px}
-  nav button{padding:9px 14px;flex:1 1 0}
+  nav{width:calc(100% - 18px);margin:2px auto 4px;padding:3px 6px calc(3px + env(safe-area-inset-bottom));border-radius:13px}
+  nav button{padding:8px 12px;flex:1 1 0}
 }
 @media (max-width:440px){
   #slide{padding:18px 14px 22px;border-radius:16px}

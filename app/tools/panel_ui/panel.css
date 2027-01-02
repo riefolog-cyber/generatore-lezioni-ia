@@ -136,7 +136,7 @@ input[type="checkbox"]{accent-color:var(--accent); width:16px; height:16px; marg
 label{display:flex; flex-direction:column; gap:5px; font-size:12.5px; font-weight:600; color:var(--ink2)}
 label.check,label.mini{flex-direction:row; align-items:center; gap:7px; color:var(--ink)}
 
-.mini,.primary,.iconbtn,.chipbtn,.gentabs button,.bigbtn{
+.mini,.primary,.iconbtn,.gentabs button,.bigbtn{
   display:inline-flex; align-items:center; justify-content:center; gap:7px;
   min-height:38px; padding:8px 14px; border-radius:11px; font-size:13.5px; font-weight:650;
   background:var(--card2); color:var(--ink); border:1px solid var(--hair);
@@ -144,7 +144,7 @@ label.check,label.mini{flex-direction:row; align-items:center; gap:7px; color:va
   white-space:nowrap; text-decoration:none;
 }
 .mini:hover,.iconbtn:hover{background:var(--d1); border-color:var(--hair2)}
-.mini:active,.primary:active,.bigbtn:active,.chipbtn:active{transform:translateY(1px)}
+.mini:active,.primary:active,.bigbtn:active{transform:translateY(1px)}
 .mini.ghost{background:transparent}
 .mini.ghost:hover{background:var(--card2)}
 .mini.primary,.primary{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:750}
@@ -216,11 +216,6 @@ label.check,label.mini{flex-direction:row; align-items:center; gap:7px; color:va
   border:1px solid var(--hair); border-radius:14px; background:var(--d0);
 }
 .presetrow > label{display:flex; align-items:center; gap:8px; font-size:13.5px; font-weight:650}
-.chipbtn{
-  border-radius:999px; background:var(--accent-soft); border-color:var(--accent); color:var(--ink);
-  padding:7px 15px; min-height:36px;
-}
-.chipbtn:hover{background:var(--accent); color:var(--accent-ink)}
 .tempo{margin-left:auto; font-size:12.5px; color:var(--ink2)}
 .tempo.warn{color:var(--warn); font-weight:650}
 
@@ -388,8 +383,8 @@ label.check,label.mini{flex-direction:row; align-items:center; gap:7px; color:va
 #diagnostica[hidden]{display:none}
 #llmHistory[hidden]{display:none}
 .probeOut{display:grid; gap:6px; min-width:0}
-.probe-row,.probeRow{display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--hair); font-family:var(--sans); font-size:12.5px; min-width:0}
-.probe-row:last-child,.probeRow:last-child{border-bottom:0}
+.probeRow{display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--hair); font-family:var(--sans); font-size:12.5px; min-width:0}
+.probeRow:last-child{border-bottom:0}
 .probeRow strong,.probeRow span{overflow-wrap:anywhere}
 .probeHint{color:var(--ink2); font-size:12px}
 .footnote{text-align:center; color:var(--ink2); font-size:12px; margin:6px 0 0}
@@ -431,7 +426,7 @@ label.check,label.mini{flex-direction:row; align-items:center; gap:7px; color:va
 /* ------------------------------------------------------------ responsive */
 @media (max-width:700px), (pointer: coarse){
   input:not([type="checkbox"]):not([type="file"]), select, textarea{font-size:16px; min-height:46px}
-  .mini,.primary,.iconbtn,.chipbtn,.gentabs button,.bigbtn,.apri,.menu > summary{min-height:44px}
+  .mini,.primary,.iconbtn,.gentabs button,.bigbtn,.apri,.menu > summary{min-height:44px}
   .chkline,label.check,label.mini{min-height:44px}
 }
 @media (max-width:700px){
@@ -470,7 +465,7 @@ label.check,label.mini{flex-direction:row; align-items:center; gap:7px; color:va
   .dlgbtns .mini{flex:1}
 }
 @media (forced-colors: active){
-  .card,.mini,.primary,.bigbtn,.gentabs button,.chipbtn,.iconbtn,.menu > summary{border:1px solid CanvasText}
+  .card,.mini,.primary,.bigbtn,.gentabs button,.iconbtn,.menu > summary{border:1px solid CanvasText}
   .mk,.step,.ltile,.apri{forced-color-adjust:none}
 }
 @media (prefers-reduced-transparency: reduce){

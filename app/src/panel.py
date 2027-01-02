@@ -1136,7 +1136,11 @@ class PanelHandler(_RangeHandler):
             if p.exists() and p.stat().st_size > max_kb * 1024:
                 try:
                     data = p.read_bytes()[-(max_kb * 1024 // 2):]
-                    p.write_bytes(data)
+                    # taglia a inizio riga: una riga a meta' diventa illeggibile
+                    a_capo = data.find(b"\n")
+                    if a_capo != -1:
+                        data = data[a_capo + 1:]
+                    write_text_atomic(p, data.decode("utf-8", "replace"))
                 except Exception:
                     pass
             line = f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{action}\t{str(detail)[:200]}\n"

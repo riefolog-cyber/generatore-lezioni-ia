@@ -33,7 +33,7 @@ def test_ogni_rotta_ha_il_suo_metodo(metodo):
     for path, rotta in (panel_routes.GET_ROUTES if metodo == "GET"
                         else panel_routes.POST_ROUTES).items():
         if rotta.guardia == panel_routes.PUBBLICA:
-            continue          # gestita in do_POST, chiama _classifica_post()
+            continue          # guardia speciale: oggi nessuna rotta la usa
         prefisso = "_api_" if metodo == "GET" else "_post_"
         nome = prefisso + rotta.method
         if not callable(getattr(panel.PanelHandler, nome, None)):
