@@ -5,10 +5,10 @@ const $ = s => document.querySelector(s);
 // mancano: senza guardie il player resta una pagina bianca con pochi tasti.
 const _btn = id => document.getElementById(id);
 if (!_btn('slide') || !_btn('dots')) {
-  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui,sans-serif;color:#f7f1e5;background:#14110d;min-height:100vh;box-sizing:border-box">'
-    + '<h2 style="font-family:Georgia,serif;border-bottom:2px solid #f0a35e;padding-bottom:10px">⚠ Pagina non aggiornata</h2>'
+  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui,sans-serif;color:#edf3fd;background:#090f1c;min-height:100vh;box-sizing:border-box">'
+    + '<h2 style="font-family:Georgia,serif;border-bottom:2px solid #86a6ff;padding-bottom:10px">⚠ Pagina non aggiornata</h2>'
     + '<p>Il browser ha caricato una vecchia versione dalla cache.</p>'
-    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;font-weight:800;cursor:pointer;background:linear-gradient(135deg,#f0a35e,#a8401c);color:#1c1209;border:0;border-radius:10px">'
+    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;font-weight:800;cursor:pointer;background:linear-gradient(135deg,#86a6ff,#2b50e0);color:#071123;border:0;border-radius:12px">'
     + '🔄 Ricarica la pagina</button></div>';
   throw new Error('index.html obsoleto: ricaricare la pagina');
 }
@@ -20,10 +20,10 @@ function _safe(id) {
 const data = window.LESSON_DATA || { titolo: 'Lezione', slides: [] };
 const slides = data.slides;
 if (!slides.length) {
-  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui,sans-serif;color:#f7f1e5;background:#14110d;min-height:100vh;box-sizing:border-box">'
-    + '<h2 style="font-family:Georgia,serif;border-bottom:2px solid #f0a35e;padding-bottom:10px">⚠ Dati della lezione non trovati</h2>'
+  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui,sans-serif;color:#edf3fd;background:#090f1c;min-height:100vh;box-sizing:border-box">'
+    + '<h2 style="font-family:Georgia,serif;border-bottom:2px solid #86a6ff;padding-bottom:10px">⚠ Dati della lezione non trovati</h2>'
     + '<p>Il file lesson-data.js è assente o non valido: rigenera la lezione.</p>'
-    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;font-weight:800;cursor:pointer;background:linear-gradient(135deg,#f0a35e,#a8401c);color:#1c1209;border:0;border-radius:10px">'
+    + '<button onclick="location.reload(true)" style="padding:12px 22px;font-size:16px;font-weight:800;cursor:pointer;background:linear-gradient(135deg,#86a6ff,#2b50e0);color:#071123;border:0;border-radius:12px">'
     + '🔄 Ricarica la pagina</button></div>';
   throw new Error('lesson-data.js vuoto o non valido');
 }
@@ -339,7 +339,7 @@ function applyTheme(tt) {
   document.documentElement.dataset.theme = tt;
   try { localStorage.setItem('lesson-theme', tt); } catch (e) {}
   const mc = document.querySelector('meta[name="theme-color"]');
-  if (mc) mc.setAttribute('content', tt === 'light' ? '#f4efe4' : '#14110d');
+  if (mc) mc.setAttribute('content', tt === 'light' ? '#edf1f7' : '#090f1c');
   if (btnTheme) { const _ic = btnTheme.querySelector('.ic'); if (_ic) _ic.textContent = tt === 'dark' ? '☀️' : '🌙'; }
 }
 // scelta salvata > tema scritto nel template (da config) > sistema.
@@ -1074,13 +1074,13 @@ function exportReport(kind) {
     w.document.write('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">'
       + '<meta name="viewport" content="width=device-width, initial-scale=1">'
       + '<title>Report - ' + escHtml(R.studente) + '</title><style>'
-      + 'body{font-family:"Segoe UI",system-ui,sans-serif;padding:28px;color:#201a14}'
-      + 'h1{font-family:Georgia,serif;font-size:24px;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid #a8401c}'
+      + 'body{font-family:"Segoe UI",system-ui,sans-serif;padding:28px;color:#0e1726}'
+      + 'h1{font-family:Georgia,serif;font-size:24px;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid #2b50e0}'
       + 'table{border-collapse:collapse;width:100%;margin-top:12px}'
-      + 'td,th{border:1px solid #d9ccb6;padding:7px 10px;font-size:13px;text-align:left}'
-      + 'th{background:#f1e9db;color:#201a14;border-bottom:2px solid #a8401c}'
-      + 'tbody tr:nth-child(even){background:#faf5ea}'
-      + '.noprint button{background:#a8401c;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:none}'
+      + 'td,th{border:1px solid #bcc8da;padding:7px 10px;font-size:13px;text-align:left}'
+      + 'th{background:#e4eaf5;color:#0e1726;border-bottom:2px solid #2b50e0}'
+      + 'tbody tr:nth-child(even){background:#f5f7fc}'
+      + '.noprint button{background:#2b50e0;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:none}'
       + '@media print{.noprint{display:none}}'
       + '</style></head><body>'
       + '<h1>Report lezione - ' + escHtml(R.lezione) + '</h1>'
@@ -3378,15 +3378,15 @@ function printLesson() {
   w.document.write('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width, initial-scale=1">'
     + '<title>' + escTitle + ' — versione stampabile</title><style>'
-    + 'body{font-family:"Segoe UI",system-ui,sans-serif;padding:34px 30px;color:#201a14;max-width:820px;margin:auto;line-height:1.55}'
+    + 'body{font-family:"Segoe UI",system-ui,sans-serif;padding:34px 30px;color:#0e1726;max-width:820px;margin:auto;line-height:1.55}'
     + 'h1,h2,h3,h4{font-family:Georgia,"Times New Roman",serif;font-weight:700}'
-    + 'h1{font-size:28px;letter-spacing:0;border-bottom:2px solid #a8401c;padding-bottom:10px}'
-    + 'h2{font-size:18px;margin:22px 0 6px;border-left:3px solid #a8401c;padding-left:10px}'
+    + 'h1{font-size:28px;letter-spacing:0;border-bottom:2px solid #2b50e0;padding-bottom:10px}'
+    + 'h2{font-size:18px;margin:22px 0 6px;border-left:3px solid #2b50e0;padding-left:10px}'
     + 'h3{font-size:16px}h4{font-size:15px}.sl{page-break-inside:avoid;margin-bottom:12px}'
-    + '.call{display:inline-block;font-size:11px;color:#a8401c;font-weight:700;text-transform:uppercase;letter-spacing:.08em;border:1px solid #d9ccb6;background:#f1e9db;border-radius:4px;padding:3px 9px;margin-bottom:6px}'
-    + 'blockquote{border-left:3px solid #a8401c;margin:8px 0;padding:6px 14px;color:#5e5245;font-style:italic;background:#f4efe4}'
-    + 'td,th,li,p{font-size:13.5px;line-height:1.55}img{max-width:100%;border-radius:6px}'
-    + '.noprint button{background:#a8401c;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:none}'
+    + '.call{display:inline-block;font-size:11px;color:#2b50e0;font-weight:700;text-transform:uppercase;letter-spacing:.08em;border:1px solid #bcc8da;background:#e4eaf5;border-radius:999px;padding:3px 9px;margin-bottom:6px}'
+    + 'blockquote{border-left:3px solid #2b50e0;margin:8px 0;padding:6px 14px;color:#44546c;font-style:italic;background:#edf1f7}'
+    + 'td,th,li,p{font-size:13.5px;line-height:1.55}img{max-width:100%;border-radius:10px}'
+    + '.noprint button{background:#2b50e0;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:none}'
     + '@media print{.noprint{display:none}body{padding:0}}'
     + '</style></head><body><h1>' + escTitle + '</h1>' + body
     + '<p class="noprint"><button onclick="window.print()">Stampa / Salva come PDF</button></p>'

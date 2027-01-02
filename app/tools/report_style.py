@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Livrea condivisa dai report (lezione e classe) — identità "Lumen" 2027.
+"""Livrea condivisa dai report (lezione e classe) — identità "Atlante" 2027.
 
 Un solo foglio per entrambi i documenti: superfici di carta leggibili,
 tabelle chiare anche in stampa, tema chiaro/scuro automatico. Nessuno
@@ -8,27 +8,27 @@ script, nessuna risorsa esterna (la CSP resta come rete di sicurezza).
 import html
 
 REPORT_CSS = """
-/* Report — identità Lumen 2027 */
+/* Report — identità Atlante 2027 */
 :root{
   color-scheme:light dark;
-  --d0:#f4efe4; --card:#fffcf5; --card2:#ece3d2;
-  --ink:#201a14; --ink2:#5e5245; --hair:#d9ccb6;
-  --accent:#a8401c; --accent2:#126b5c; --accent-text:#a8401c; --accent-ink:#ffffff;
-  --ok:#1c6b3f; --warn:#7d5200;
-  --wash:rgba(168,64,28,.08);
-  --shadow:0 8px 26px rgba(32,26,20,.10);
-  --r:16px;
-  --font:ui-sans-serif,system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --serif:"Iowan Old Style","Palatino Linotype",Georgia,serif;
+  --d0:#edf1f7; --card:#ffffff; --card2:#dfe6f1;
+  --ink:#0e1726; --ink2:#44546c; --hair:#bcc8da;
+  --accent:#2b50e0; --accent2:#0e7c74; --accent-text:#2b50e0; --accent-ink:#ffffff;
+  --ok:#0f7a4a; --warn:#8a5600;
+  --wash:rgba(43,80,224,.08);
+  --shadow:0 10px 30px rgba(14,23,38,.12);
+  --r:18px;
+  --font:ui-sans-serif,system-ui,"Segoe UI Variable","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --serif:"Sitka Display","Sitka Text","Palatino Linotype","Iowan Old Style",Georgia,serif;
 }
 @media (prefers-color-scheme:dark){:root{
   color-scheme:dark;
-  --d0:#14110d; --card:#1e1914; --card2:#29221b;
-  --ink:#f7f1e5; --ink2:#c8b9a4; --hair:#332a21;
-  --accent:#f0a35e; --accent2:#e2704a; --accent-text:#f0a35e; --accent-ink:#1c1209;
-  --ok:#7fe0a5; --warn:#f4cf7a;
-  --wash:rgba(240,163,94,.12);
-  --shadow:0 10px 30px rgba(0,0,0,.40);
+  --d0:#090f1c; --card:#111a2c; --card2:#19253c;
+  --ink:#edf3fd; --ink2:#a7b6ce; --hair:#26334c;
+  --accent:#86a6ff; --accent2:#5fe3cd; --accent-text:#86a6ff; --accent-ink:#071123;
+  --ok:#6fe3a6; --warn:#f5d17a;
+  --wash:rgba(134,166,255,.12);
+  --shadow:0 12px 34px rgba(0,0,0,.50);
 }}
 *{box-sizing:border-box}
 body{
@@ -36,7 +36,7 @@ body{
   padding:calc(34px + env(safe-area-inset-top)) calc(22px + env(safe-area-inset-right)) calc(58px + env(safe-area-inset-bottom)) calc(22px + env(safe-area-inset-left));
   font-family:var(--font); font-size:15px; line-height:1.58; color:var(--ink);
   background:var(--d0);
-  background-image:radial-gradient(760px 380px at 8% -12%,var(--wash),transparent 70%);
+  background-image:radial-gradient(820px 420px at 8% -12%,var(--wash),transparent 70%),radial-gradient(640px 360px at 100% 0%,rgba(95,227,205,.07),transparent 60%);
   background-repeat:no-repeat; -webkit-font-smoothing:antialiased;
   -webkit-text-size-adjust:100%; text-size-adjust:100%;
   -webkit-tap-highlight-color:transparent;
@@ -49,7 +49,7 @@ body{
   border-image:linear-gradient(90deg,var(--accent),var(--accent2)) 1;
 }
 .mk{
-  flex:0 0 auto; width:44px; height:44px; border-radius:13px;
+  flex:0 0 auto; width:44px; height:44px; border-radius:15px;
   background:linear-gradient(135deg,var(--accent),var(--accent2));
   display:grid; place-items:center; color:var(--accent-ink);
 }
@@ -108,14 +108,14 @@ a:focus-visible{outline:2px solid var(--ink); outline-offset:2px; border-radius:
 }
 @media print{
   body{max-width:none; padding:0; background:#fff; background-image:none}
-  .top{border:1px solid #ccc; border-top:3px solid #a8401c; border-radius:0; background:#fff; box-shadow:none}
-  .mk{background:#a8401c; box-shadow:none}
-  h2{border-left-color:#a8401c}
+  .top{border:1px solid #ccc; border-top:3px solid #2b50e0; border-radius:0; background:#fff; box-shadow:none}
+  .mk{background:#2b50e0; box-shadow:none}
+  h2{border-left-color:#2b50e0}
   .tablewrap{border:1px solid #bbb; border-radius:0; box-shadow:none}
   .stat{border:1px solid #bbb; border-radius:0; box-shadow:none; background:#fff}
-  .note{border:1px solid #bbb; border-left:4px solid #a8401c; border-radius:0; background:#fff}
-  tbody tr:nth-child(even){background:#f1e9db}
-  thead th{background:#a8401c !important; color:#fff !important; -webkit-print-color-adjust:exact; print-color-adjust:exact}
+  .note{border:1px solid #bbb; border-left:4px solid #2b50e0; border-radius:0; background:#fff}
+  tbody tr:nth-child(even){background:#eef2f9}
+  thead th{background:#2b50e0 !important; color:#fff !important; -webkit-print-color-adjust:exact; print-color-adjust:exact}
 }
 """
 
@@ -139,9 +139,9 @@ def page_head(title):
         '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
         f'<meta http-equiv="Content-Security-Policy" content="{_CSP}">'
-        '<meta name="theme-color" content="#f4efe4" '
+        '<meta name="theme-color" content="#edf1f7" '
         'media="(prefers-color-scheme: light)">'
-        '<meta name="theme-color" content="#14110d" '
+        '<meta name="theme-color" content="#090f1c" '
         'media="(prefers-color-scheme: dark)">'
         f"<title>{t}</title><style>{REPORT_CSS}</style></head><body>"
     )

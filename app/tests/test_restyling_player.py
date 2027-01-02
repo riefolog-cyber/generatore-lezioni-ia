@@ -121,7 +121,7 @@ def test_css_pannello_senza_standard_duplicati():
 def test_hub_css_in_livrea_del_marchio():
     hub = (BASE / "tools" / "hub.css").read_text(encoding="utf-8")
     assert ".card" in hub and ":focus-visible" in hub
-    assert "#f0a35e" in hub and "#e2704a" in hub  # gradiente del marchio
+    assert "#86a6ff" in hub and "#5fe3cd" in hub  # gradiente del marchio
     regole = re.sub(r"/\*.*?\*/", "", hub, flags=re.S)
     assert "#5b7bd5" not in regole  # il blu estraneo non e' piu' usato
 
@@ -331,7 +331,7 @@ def test_ricerca_chiude_con_focus_al_bottone():
 def test_meta_theme_color_sincronizzato():
     corpo = PLAYER_JS.split("function applyTheme(tt)")[1].split("\n}")[0]
     assert 'meta[name="theme-color"]' in corpo
-    assert "#f4efe4" in corpo and "#14110d" in corpo
+    assert "#edf1f7" in corpo and "#090f1c" in corpo
 
 
 def test_stampa_avvisa_se_popup_bloccato():
@@ -396,7 +396,7 @@ def test_favicon_e_manifest_a_tema(tmp_path):
     html = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert 'rel="icon"' in html and "data:image/svg+xml" in html
     man = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
-    assert man["theme_color"] == "#f4efe4" and man["background_color"] == "#f4efe4"
+    assert man["theme_color"] == "#edf1f7" and man["background_color"] == "#edf1f7"
 
 
 def test_manifest_dark_resta_scuro(tmp_path):
@@ -404,7 +404,7 @@ def test_manifest_dark_resta_scuro(tmp_path):
     import player_template as pt
     pt.write_player(tmp_path, "Prova 43b", tema="dark")
     man = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
-    assert man["theme_color"] == "#14110d"
+    assert man["theme_color"] == "#090f1c"
 
 
 # --------------------------------------------------------------- pannello
@@ -618,18 +618,18 @@ def test_tema_sconosciuto_normalizzato(tmp_path):
     d = _lezione_r52(tmp_path, tema="arcobaleno")
     html = (d / "index.html").read_text(encoding="utf-8")
     assert 'data-theme="dark"' in html
-    assert '<meta name="theme-color" content="#14110d">' in html
+    assert '<meta name="theme-color" content="#090f1c">' in html
     man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
-    assert man["theme_color"] == "#14110d"
+    assert man["theme_color"] == "#090f1c"
 
 
 def test_theme_color_iniziale_coerente_col_tema_chiaro(tmp_path):
     d = _lezione_r52(tmp_path, tema="light")
     html = (d / "index.html").read_text(encoding="utf-8")
     assert 'data-theme="light"' in html
-    assert '<meta name="theme-color" content="#f4efe4">' in html
+    assert '<meta name="theme-color" content="#edf1f7">' in html
     man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
-    assert man["background_color"] == man["theme_color"] == "#f4efe4"
+    assert man["background_color"] == man["theme_color"] == "#edf1f7"
 
 
 def test_link_nuova_scheda_del_pannello_con_noopener():
@@ -677,7 +677,7 @@ def test_tema_chiaro_ha_ripieghi_senza_color_mix():
     assert "@supports not (color: color-mix(in srgb, red 50%, blue))" in css
     blocco = css.split('@supports not (color: color-mix(in srgb, red 50%, blue))', 1)[1]
     assert '[data-theme="light"]' in blocco
-    assert "--d-1: #ebe2d2" in blocco
+    assert "--d-1: #e4eaf5" in blocco
 
 
 def test_ripieghi_color_mix_per_stati_e_titoli():
@@ -694,8 +694,8 @@ def test_ripieghi_color_mix_per_stati_e_titoli():
     assert ".bdov { background: rgba(0,0,0,.62); }" in blocco
     # i token derivati sono ridichiarati pieni (il color-mix in una custom
     # property puo' sopravvivere come token e invalidarsi all'uso via var())
-    assert "--d1: #231d17" in blocco
-    assert "--d-1: #ebe2d2" in blocco
+    assert "--d1: #0a1222" in blocco
+    assert "--d-1: #e4eaf5" in blocco
     assert "#slide .quiz" in blocco and "background: var(--d-1)" in blocco
 
 
@@ -847,7 +847,7 @@ def test_safari_ios_15_e_16_1():
     assert "-webkit-mask-image" in PLAYER_CSS
     sezione = PLAYER_CSS.rsplit("@supports not (color: color-mix", 1)[1]
     assert "#ovbox, #cfbox { background: var(--bg); }" in sezione
-    assert "#slide .modghost { color: rgba(168, 64, 28, .11); }" in sezione
+    assert "#slide .modghost { color: rgba(43, 80, 224, .11); }" in sezione
 
 
 def test_js_accessibilita_e_stampe():
@@ -1187,7 +1187,7 @@ def test_sw_limita_la_cache_allo_scope_della_lezione(tmp_path):
     assert "if(u.pathname.indexOf(scope)!==0) return;" in sw
     # la versione del guscio resta stabile: il cambio di template cambia gia'
     # l'impronta di rigenera_player e aggiorna tutte le lezioni esistenti
-    assert 'SHELL_VERSION = "68"' in (BASE / "tools" / "player_template.py").read_text(encoding="utf-8")
+    assert 'SHELL_VERSION = "69"' in (BASE / "tools" / "player_template.py").read_text(encoding="utf-8")
     node = shutil.which("node")
     if not node:
         pytest.skip("node non disponibile")

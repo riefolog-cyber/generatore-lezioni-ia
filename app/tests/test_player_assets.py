@@ -332,7 +332,7 @@ def test_le_barre_in_fondo_occupano_poco_altezza():
     css = (ASSETS / "base.css").read_text(encoding="utf-8")
     assert "#audioBar" not in css and "#btnPlay" not in css, (
         "la barra audio e' tornata: la lezione non ha piu' voce")
-    # i bottoni Avanti/Indietro hanno la misura compatta di Lumen
+    # i bottoni Avanti/Indietro hanno la misura compatta di Atlante
     comandi = css.split("nav button{border-radius:12px;")[1].split("}")[0]
     assert "padding:10px 18px" in comandi, "i bottoni Avanti/Indietro sono troppo alti"
     coarse = css.split("@media (pointer: coarse)")[1].split("@media")[0]

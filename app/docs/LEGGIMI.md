@@ -183,9 +183,10 @@ Dipendenze opzionali per PDF, YouTube e Whisper:
 
 ## Identità grafica
 
-Pannello, hub, report e player condividono l'identità **Lumen**: carta calda
-e inchiostro nel tema chiaro, caffè scuro nel tema scuro, accento terracotta
-con tocchi ambra, titoli con grazie e interfaccia sans. La tinta d'accento
-di ogni lezione resta nella famiglia calda del marchio. I contrasti
-testo/superficie rispettano WCAG AA (4.5:1) e sono verificati da
+Pannello, hub, report e player condividono l'identità **Atlante**: nebbia
+chiara e ardesia nel tema chiaro, blu notte nel tema scuro, accento indaco
+con tocchi acqua, angoli morbidi, ombre profonde, titoli con grazie
+(Sitka/Palatino/Georgia) e interfaccia sans. La tinta d'accento di ogni
+lezione resta nella famiglia fredda del marchio (azzurro → indaco). I
+contrasti testo/superficie rispettano WCAG AA (4.5:1) e sono verificati da
 `tests/test_contrasto.py`.

@@ -1,43 +1,44 @@
 /* ------------------------------------------------ 00 · sistema di progetto
    Un solo sistema visivo per il player della lezione e per il pannello del
    docente: gli stessi token (superfici a livelli, raggi, tipografia, ombre,
-   marchio "Spark") e lo stesso vocabolario di componenti. I colori del tema
-   (--bg, --card, --line, --ok, --ko…) arrivano dal blocco :root/[data-theme]
-   che player_template.py scrive sopra questo file; qui stanno le SCALE, cioè
-   ciò che non cambia fra chiaro e scuro. `--text`/`--muted` restano definiti
-   (alias di --ink/--ink2) così nessun componente usa due nomi per la stessa
-   cosa. */
+   marchio) e lo stesso vocabolario di componenti. Identità "Atlante":
+   superfici fredde a livelli, indaco e acqua, angoli morbidi, ombre profonde.
+   I colori del tema (--bg, --card, --line, --ok, --ko…) arrivano dal blocco
+   :root/[data-theme] che player_template.py scrive sopra questo file; qui
+   stanno le SCALE, cioè ciò che non cambia fra chiaro e scuro.
+   `--text`/`--muted` restano definiti (alias di --ink/--ink2) così nessun
+   componente usa due nomi per la stessa cosa. */
 :root {
   --text: var(--ink);
   --muted: var(--ink2);
   /* ripieghi per Safari iOS < 16.2 (niente color-mix): la dichiarazione
      color-mix, non supportata, viene ignorata e resta il valore prima */
-  --d-1: #2a231c;
+  --d-1: #111a2c;
   --d-1: color-mix(in srgb, var(--text) 5%, var(--card2));
   --d0: var(--card);
-  --d1: #231d17;
+  --d1: #0a1222;
   --d1: color-mix(in srgb, var(--card) 72%, var(--bg2));
-  --hair: rgba(51, 42, 33, .72);
+  --hair: rgba(38, 51, 76, .72);
   --hair: color-mix(in srgb, var(--line) 72%, transparent);
-  --hair2: rgba(51, 42, 33, .95);
+  --hair2: rgba(38, 51, 76, .95);
   --hair2: color-mix(in srgb, var(--line) 95%, transparent);
-  --wash: rgba(168, 64, 28, .12);
+  --wash: rgba(43, 80, 224, .12);
   --wash: color-mix(in srgb, var(--accent) 12%, transparent);
-  --wash2: rgba(168, 64, 28, .36);
+  --wash2: rgba(43, 80, 224, .36);
   --wash2: color-mix(in srgb, var(--accent) 36%, transparent);
-  --shadow-1: 0 2px 10px rgba(20, 17, 13, .18);
-  --shadow-2: 0 18px 48px var(--cardsh);
-  --r-xs: 7px; --r-sm: 10px; --r-md: 12px; --r-lg: 18px;
-  --font-ui: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
-  --font-display: "Inter Tight", "Inter", "Segoe UI", system-ui, sans-serif;
+  --shadow-1: 0 2px 12px rgba(5, 10, 22, .26);
+  --shadow-2: 0 22px 54px var(--cardsh);
+  --r-xs: 8px; --r-sm: 11px; --r-md: 14px; --r-lg: 20px;
+  --font-ui: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
+  --font-display: "Sitka Display", "Sitka Text", "Palatino Linotype", "Iowan Old Style", Georgia, serif;
   --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
   --ease: cubic-bezier(.2, .7, .3, 1);
   --dur: .18s;
-  --blob1: rgba(240, 163, 94, .14);
+  --blob1: rgba(134, 166, 255, .14);
   --blob1: color-mix(in srgb, var(--accent) 14%, transparent);
-  --blob2: rgba(226, 112, 74, .12);
+  --blob2: rgba(95, 227, 205, .12);
   --blob2: color-mix(in srgb, var(--accent2) 12%, transparent);
-  --blob3: rgba(168, 64, 28, .10);
+  --blob3: rgba(43, 80, 224, .10);
   --blob3: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
@@ -122,10 +123,10 @@ body::after {
   to   { transform: translate3d(1.5%, 1.5%, 0) scale(1.05); }
 }
 
-/* ------------------------------------------------ 02 · marchio "Spark"
-   Il marchio è lo stesso nel player e nel pannello: una scintilla a quattro
-   punte su un tassello in gradiente. Un'emoji accanto al titolo di ogni
-   lezione era il simbolo di un'altra applicazione, non di questa. */
+/* ------------------------------------------------ 02 · marchio
+   Il marchio è lo stesso nel player, nel pannello e nell'hub: il libro
+   aperto su un tassello in gradiente indaco-acqua. Un'emoji accanto al
+   titolo di ogni lezione era il simbolo di un'altra applicazione. */
 .mk { position: relative; flex: 0 0 auto; width: 36px; height: 36px; border-radius: 12px;
   display: grid; place-items: center; color: var(--accent-ink); overflow: hidden;
   background: linear-gradient(140deg, var(--accent) 0%, var(--accent2) 100%);
@@ -1329,15 +1330,15 @@ html.calm header, html.calm #map, html.calm nav {
      gemelle in :root non bastano), cosi' qui si vincono alla stessa
      specificita' in fondo al file, in entrambi i comportamenti. */
   :root {
-    --d-1: #2a231c; --d1: #231d17;
-    --hair: rgba(51, 42, 33, .72); --hair2: rgba(51, 42, 33, .95);
-    --wash: rgba(168, 64, 28, .12); --wash2: rgba(168, 64, 28, .36);
-    --blob1: rgba(240, 163, 94, .14); --blob2: rgba(226, 112, 74, .12);
-    --blob3: rgba(168, 64, 28, .10);
+    --d-1: #111a2c; --d1: #0a1222;
+    --hair: rgba(38, 51, 76, .72); --hair2: rgba(38, 51, 76, .95);
+    --wash: rgba(43, 80, 224, .12); --wash2: rgba(43, 80, 224, .36);
+    --blob1: rgba(134, 166, 255, .14); --blob2: rgba(95, 227, 205, .12);
+    --blob3: rgba(43, 80, 224, .10);
   }
   [data-theme="light"] {
-    --d-1: #ebe2d2; --d1: #faf5ea;
-    --hair: rgba(217, 205, 185, .72); --hair2: rgba(217, 205, 185, .95);
+    --d-1: #e4eaf5; --d1: #f7f9fd;
+    --hair: rgba(188, 200, 218, .72); --hair2: rgba(188, 200, 218, .95);
   }
   #slide h1, header h1, #slide h2 {
     background: none; color: var(--text); -webkit-text-fill-color: var(--text); }
@@ -1346,11 +1347,11 @@ html.calm header, html.calm #map, html.calm nav {
   #slide .cmp, #slide .flash, #slide .classify { background: var(--d-1); }
   .fcfront { background: var(--d-1); }
   #ovbox, #cfbox { background: var(--bg); }
-  #slide .modghost { color: rgba(168, 64, 28, .11); }
+  #slide .modghost { color: rgba(43, 80, 224, .11); }
   .bdov { background: rgba(0,0,0,.62); }
   .banner { background: rgba(230,70,70,.10); border: 1px solid rgba(230,70,70,.34); }
   #stat { border: 1px solid rgba(40,180,100,.30); background: rgba(40,180,100,.10); }
-  #score { border: 1px solid rgba(168,64,28,.32); background: rgba(168,64,28,.11); }
+  #score { border: 1px solid rgba(43,80,224,.32); background: rgba(43,80,224,.11); }
   #streak.streak { border: 1px solid rgba(255,159,67,.42); background: rgba(255,159,67,.12); }
   .opt.correct { background: rgba(40,180,100,.12); }
   .opt.wrong { background: rgba(230,70,70,.10); }
@@ -1367,7 +1368,7 @@ html.calm header, html.calm #map, html.calm nav {
   .wbkta.ko { background: rgba(230,70,70,.08); }
   .wbkfb.ok { background: rgba(40,180,100,.10); }
   .wbkfb.ko { background: rgba(230,70,70,.10); }
-  .erra .w.pick { background: rgba(168,64,28,.28); }
+  .erra .w.pick { background: rgba(86,120,255,.28); }
   .erra .w.hit { background: rgba(40,180,100,.32); }
   .erra .w.miss { background: rgba(230,70,70,.24); }
   .erra .fixbox { background: rgba(40,180,100,.07); border: 1px solid rgba(40,180,100,.30); }
@@ -1391,37 +1392,38 @@ html.calm header, html.calm #map, html.calm nav {
 }
 
 /* ============================================================================
-   Livrea Lumen — carta calda, inchiostro e accento terracotta
-   Un solo sistema visivo per player, pannello, hub e report: superfici di
-   carta (avorio in chiaro, caffe' scuro in notte), titoli con grazie, filetti
-   e pulsanti in terracotta/ambra. Nessun colore fisso estraneo ai token:
-   accento e accent2 arrivano dal titolo della lezione.
+   Livrea Atlante — ardesia e nebbia, indaco e acqua
+   Un solo sistema visivo per player, pannello, hub e report: superfici
+   fredde a livelli (nebbia chiara in chiaro, blu notte in notte), titoli con
+   grazie, filetti e pulsanti in indaco/acqua. Nessun colore fisso estraneo ai
+   token: accento e accent2 arrivano dal titolo della lezione.
    ============================================================================ */
 
 /* ---- L.1 · tipografia e tela --------------------------------------------- */
 :root{
-  --font-display:Georgia,"Iowan Old Style","Palatino Linotype","Times New Roman",serif;
-  --font-ui:"Inter","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",sans-serif;
-  --shadow-2:0 22px 54px var(--cardsh);
+  --font-display:"Sitka Display","Sitka Text","Palatino Linotype","Iowan Old Style",Georgia,serif;
+  --font-ui:"Inter","Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",sans-serif;
+  --shadow-2:0 24px 58px var(--cardsh);
 }
 body{
   background-image:
-    radial-gradient(1020px 560px at 90% -14%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 62%),
-    radial-gradient(840px 520px at -8% 2%, color-mix(in srgb, var(--accent2) 10%, transparent), transparent 60%),
-    linear-gradient(180deg, var(--bg2) 0, var(--bg) 430px);
+    radial-gradient(1040px 580px at 88% -16%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 62%),
+    radial-gradient(880px 540px at -10% 4%, color-mix(in srgb, var(--accent2) 13%, transparent), transparent 60%),
+    linear-gradient(180deg, var(--bg2) 0, var(--bg) 480px);
   background-attachment:fixed;
 }
-body::before{opacity:.72}
+body::before{opacity:.8}
 ::selection{background:color-mix(in srgb, var(--accent) 30%, transparent)}
 #slide a,.sumcard a{text-underline-offset:2px}
 .num,.dot,#dots button{font-variant-numeric:tabular-nums}
 
 /* ---- L.2 · testata ------------------------------------------------------- */
 header{
-  width:calc(100% - 24px);max-width:940px;margin:2px auto 0;
-  padding:4px 10px;gap:8px;border-radius:14px;
-  border:1px solid var(--hair);background:var(--card);
-  box-shadow:0 10px 28px var(--cardsh);
+  width:calc(100% - 24px);max-width:940px;margin:6px auto 0;
+  padding:4px 12px;gap:8px;border-radius:18px;
+  border:1px solid var(--hair);
+  background:linear-gradient(180deg,var(--card),color-mix(in srgb,var(--card) 88%,var(--card2)));
+  box-shadow:0 14px 34px var(--cardsh);
 }
 header h1{
   font-family:var(--font-display);font-style:normal;font-weight:700;
@@ -1503,7 +1505,7 @@ header .mk::after{display:none}
 #stage{padding:4px 12px 6px}
 #slide{
   width:min(940px,100%);max-width:940px;
-  border:1px solid var(--hair);border-radius:20px;padding:24px 34px 28px;
+  border:1px solid var(--hair);border-radius:24px;padding:28px 38px 32px;
   background-color:var(--card);
   background-image:
     linear-gradient(90deg,var(--accent) 0%,var(--accent2) 52%,rgba(0,0,0,0) 100%),
@@ -1582,9 +1584,9 @@ header .mk::after{display:none}
 #slide .quiz,#slide .scn,#slide .vf,#slide .seq,#slide .wbk,#slide .match,
 #slide .cmp,#slide .flash,#slide .classify{
   border:1px solid var(--hair);border-left:4px solid var(--accent);
-  border-radius:19px;padding:25px 27px;
-  background:linear-gradient(180deg,var(--card2) 0%,var(--card) 100%);
-  box-shadow:0 8px 24px var(--cardsh);
+  border-radius:22px;padding:26px 28px;
+  background:linear-gradient(160deg,var(--card2) 0%,var(--card) 62%);
+  box-shadow:0 12px 30px var(--cardsh);
 }
 .quiz q,.scn .q{
   font-family:var(--font-display);font-weight:700;letter-spacing:-.01em;
@@ -1637,9 +1639,9 @@ header .mk::after{display:none}
 
 /* ---- L.6 · navigazione --------------------------------------------------- */
 nav{
-  width:fit-content;max-width:calc(100vw - 24px);margin:2px auto 3px;padding:2px 6px;
-  border:1px solid var(--hair);border-radius:16px;background:var(--card);
-  box-shadow:0 14px 34px var(--cardsh);
+  width:fit-content;max-width:calc(100vw - 24px);margin:4px auto 5px;padding:3px 7px;
+  border:1px solid var(--hair);border-radius:20px;background:var(--card);
+  box-shadow:0 16px 38px var(--cardsh);
   backdrop-filter:none;-webkit-backdrop-filter:none;
 }
 nav button{border-radius:12px;padding:10px 18px;font-weight:800;flex:0 0 auto;white-space:nowrap}
@@ -1768,7 +1770,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
   .opt{padding-top:16px;padding-bottom:16px}
 }
 
-/* ---- L.11 · contrasto, sistema e stampa ---------------------------------- */
+/* ---- L.11 · contrasto, sistema e stampa ----------------------------------
+   Livrea Atlante — ardesia e nebbia, indaco e acqua. */
 @media (prefers-contrast:more){
   header,#slide,nav,.opt,.vfcard,.seqchip,.wbkitem,.clzone,.fcface,.sumcard,
   .narrazione,.slide-note,.studyplan,.ovtile,.cfcard{border-color:var(--ink2)}
@@ -1852,7 +1855,7 @@ html[data-contrast="1"] #map .stico{box-shadow:none}
    nessun token nuovo, nessuna sfocatura, nessuna transizione nuova. */
 .slide-note{
   margin:14px 0 0;padding:16px 18px;
-  border:1px solid var(--hair);border-left:4px solid var(--accent);border-radius:12px;
+  border:1px solid var(--hair);border-left:4px solid var(--accent);border-radius:16px;
   background:var(--card2);box-shadow:0 8px 22px var(--cardsh);
 }
 .slide-note[hidden]{display:none}
@@ -1880,13 +1883,38 @@ html[data-contrast="1"] #map .stico{box-shadow:none}
 .studyplan{
   margin:16px 0;padding:16px 18px;
   border:1px solid var(--hair);border-left:4px solid var(--accent);
-  border-radius:12px;background:var(--card2);box-shadow:none;
+  border-radius:16px;background:var(--card2);box-shadow:none;
 }
 .studyplan .callout{margin-bottom:10px}
 .studyplan-list{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:9px}
 .studyplan-list li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;line-height:1.5}
 .studyplan-list button{border-radius:8px}
 @media (max-width:760px){.studyplan{padding:13px 14px}.studyplan-list li{align-items:flex-start}}
+
+/* ---- A.1 · Atlante, finiture --------------------------------------------- */
+/* Rifiniture della livrea Atlante: titoli bilanciati, lettere delle opzioni
+   in cerchio, rilievo leggero sui riquadri delle attività. Nessun token nuovo,
+   nessuna animazione nuova: solo forma e luce. */
+#slide h1,#slide h2,.quiz q,.scn .q{text-wrap:balance}
+#slide p,#slide li{text-wrap:pretty}
+.opt .letter{border-radius:50%}
+.opt{border-radius:15px}
+.hbtn,.hchip{transition:background var(--dur) var(--ease),border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease),color var(--dur) var(--ease)}
+.hbtn:hover{box-shadow:0 6px 16px var(--cardsh)}
+#slide .quiz,#slide .scn,#slide .vf,#slide .seq,#slide .wbk,#slide .match,
+#slide .cmp,#slide .flash,#slide .classify{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.03),0 12px 30px var(--cardsh);
+}
+@media (prefers-contrast:more){
+  .opt .letter{border-color:var(--ink2)}
+}
+@media (forced-colors:active){
+  .opt .letter{border:1px solid CanvasText}
+}
+@media print{
+  #slide .quiz,#slide .scn,#slide .vf,#slide .seq,#slide .wbk,#slide .match,
+  #slide .cmp,#slide .flash,#slide .classify{box-shadow:none!important}
+}
 @media (forced-colors:active){.studyplan{border-color:CanvasText}}
 @media (prefers-contrast:more){.studyplan{border-color:var(--ink2)}}
 @media print{.studyplan{display:none!important;break-inside:avoid}}

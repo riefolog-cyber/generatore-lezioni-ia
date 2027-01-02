@@ -60,44 +60,44 @@ BASE = Path(__file__).resolve().parent.parent
 # sparisce da solo. Le risposte corrette NON vengono marcate nel ripiego.
 
 _IPH_FALLBACK_CSS = """
-/* livrea Inchiostro (giro 79): grazie nei titoli, angoli compatti, filetto
-   d'accento sui riquadri; stessi colori e ripieghi di prima. */
+/* livrea Atlante: grazie nei titoli, angoli morbidi, filetto d'accento sui
+   riquadri; stessi colori e ripieghi del tema. */
 .iph-fallback{font-size:19px;line-height:1.55;width:100%;overflow-wrap:anywhere}
-.iph-banner{background:#131e30;background:var(--card,#131e30);border:1px solid #26365a;
-border-color:var(--line,#332a21);border-left:3px solid #a8401c;border-radius:8px;padding:14px 16px;margin:0 0 18px}
-.iph-banner b{color:#ffb199;color:var(--accent,#ffb199)}
-.iph-slide{border-top:2px solid #26365a;border-color:var(--line,#332a21);margin:26px 0;padding-top:8px}
+.iph-banner{background:#111a2c;background:var(--card,#111a2c);border:1px solid #26334c;
+border-color:var(--line,#26334c);border-left:3px solid #86a6ff;border-radius:12px;padding:14px 16px;margin:0 0 18px}
+.iph-banner b{color:#9fbcff;color:var(--accent,#9fbcff)}
+.iph-slide{border-top:2px solid #26334c;border-color:var(--line,#26334c);margin:26px 0;padding-top:8px}
 .iph-slide h2,.iph-slide h3,.iph-slide h4{font-family:Georgia,"Times New Roman",serif;font-weight:700}
 .iph-slide h2{font-size:23px;line-height:1.3;margin:8px 0 10px}
 .iph-slide h3{font-size:24px;line-height:1.3;margin:12px 0 8px}
 .iph-slide h4{font-size:20px;margin:12px 0 6px}
 .iph-call{display:inline-block;font-size:13px;font-weight:700;text-transform:uppercase;
-letter-spacing:.08em;border:1px solid #e4734d;border-radius:4px;padding:4px 10px;margin:10px 0 4px}
-.iph-narr{background:#1e1914;background:var(--card,#1e1914);border-left:3px solid #a8401c;
-border-radius:8px;padding:10px 14px}
-.iph-fallback fieldset{border:1px solid #26365a;border-color:var(--line,#332a21);
-border-radius:8px;margin:14px 0;padding:12px 14px;min-width:0}
+letter-spacing:.08em;border:1px solid #86a6ff;border-radius:10px;padding:4px 10px;margin:10px 0 4px}
+.iph-narr{background:#111a2c;background:var(--card,#111a2c);border-left:3px solid #86a6ff;
+border-radius:12px;padding:10px 14px}
+.iph-fallback fieldset{border:1px solid #26334c;border-color:var(--line,#26334c);
+border-radius:12px;margin:14px 0;padding:12px 14px;min-width:0}
 .iph-fallback legend{font-size:19px;padding:0 6px}
-.iph-opt{display:block;padding:12px 10px;margin:8px 0;background:#29221b;
-background:var(--card2,#29221b);border:1px solid #26365a;border-color:var(--line,#332a21);
-border-radius:6px;font-size:19px}
-.iph-vf{display:inline-block;padding:10px 14px;margin:4px 8px 10px 0;background:#29221b;
-background:var(--card2,#29221b);border:1px solid #26365a;border-color:var(--line,#332a21);
-border-radius:6px}
-.iph-fallback input[type=radio]{width:22px;height:22px;vertical-align:middle;accent-color:var(--accent,#a8401c)}
+.iph-opt{display:block;padding:12px 10px;margin:8px 0;background:#19253c;
+background:var(--card2,#19253c);border:1px solid #26334c;border-color:var(--line,#26334c);
+border-radius:10px;font-size:19px}
+.iph-vf{display:inline-block;padding:10px 14px;margin:4px 8px 10px 0;background:#19253c;
+background:var(--card2,#19253c);border:1px solid #26334c;border-color:var(--line,#26334c);
+border-radius:10px}
+.iph-fallback input[type=radio]{width:22px;height:22px;vertical-align:middle;accent-color:var(--accent,#86a6ff)}
 .iph-fallback input[type=text],.iph-fallback input[type=number],.iph-fallback select{
 width:100%;box-sizing:border-box;font-size:17px;padding:12px;margin-top:6px;
-border-radius:6px;border:1px solid #d9ccb6;background:#fffcf5;color:#201a14}
+border-radius:10px;border:1px solid #bcc8da;background:#ffffff;color:#0e1726}
 .iph-fallback input[type=number]{width:auto;min-width:88px;display:inline-block;
 margin:0 6px 0 0;vertical-align:middle}
 .iph-fallback select.iph-inline{width:auto;display:inline-block;min-width:140px;margin:0 4px;vertical-align:middle}
-.iph-fallback details{background:#29221b;background:var(--card2,#29221b);
-border:1px solid #26365a;border-color:var(--line,#332a21);border-radius:8px;padding:12px 14px;margin:10px 0}
+.iph-fallback details{background:#19253c;background:var(--card2,#19253c);
+border:1px solid #26334c;border-color:var(--line,#26334c);border-radius:12px;padding:12px 14px;margin:10px 0}
 .iph-fallback summary{font-size:20px;padding:6px 0;cursor:pointer}
 .iph-fallback figure{margin:12px 0}
 .iph-fallback blockquote{margin:12px 0;padding:6px 0 6px 14px;
-border-left:3px solid var(--accent,#a8401c)}
-.iph-fallback img{max-width:100%;height:auto;border-radius:6px}
+border-left:3px solid var(--accent,#86a6ff)}
+.iph-fallback img{max-width:100%;height:auto;border-radius:10px}
 .iph-fallback figcaption{text-align:center;font-size:16px}
 /* se l'anteprima non esegue le animazioni, la slide non deve restare a
    opacity:0: l'ingresso animato viene spento solo finché c'è il ripiego. */

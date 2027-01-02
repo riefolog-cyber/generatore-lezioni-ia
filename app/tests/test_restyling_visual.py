@@ -56,7 +56,7 @@ def test_stampa_h1_escapato_e_in_livrea():
     corpo = PLAYER_JS.split("function printLesson()")[1].split("const _bPrnt")[0]
     assert "<h1>' + escTitle" in corpo
     assert "<h1>' + document.title" not in corpo
-    assert "#a8401c" in corpo
+    assert "#2b50e0" in corpo
 
 
 def test_template_player_cfbox_e_nmbox(tmp_path):
@@ -543,7 +543,7 @@ def test_player_scorciatoia_z_e_guida():
     assert "Dimensione del testo (Z)" in TEMPLATE
     assert '<span class="kkey">Z</span><span>testo più grande / normale</span>' in TEMPLATE
     assert "Dimensione del testo (F)" not in TEMPLATE
-    assert 'SHELL_VERSION = "68"' in TEMPLATE
+    assert 'SHELL_VERSION = "69"' in TEMPLATE
 
 
 def test_pannello_scorciatoia_ricerca_e_polling_adattivo():
@@ -624,7 +624,7 @@ def test_hub_css_in_cache_per_mtime(tmp_path, monkeypatch):
     assert sl._hub_css() == "/* due */ b{color:red}"
     # il foglio reale contiene l'identita' corrente
     monkeypatch.undo()
-    assert "Lumen" in sl._hub_css()
+    assert "Atlante" in sl._hub_css()
 
 
 def test_hub_link_codifica_il_nome(tmp_path, monkeypatch):
@@ -688,7 +688,7 @@ def test_token_css_tutti_usati():
 
 
 def test_shell_version_e_stampa_immagini():
-    assert 'SHELL_VERSION = "68"' in TEMPLATE
+    assert 'SHELL_VERSION = "69"' in TEMPLATE
     assert ('<img alt="" loading="lazy" decoding="async" '
             'style="max-width:100%"') in PLAYER_JS
 
@@ -763,8 +763,8 @@ MARK_r77 = "restyling 77 — Inchiostro"
 
 
 def test_shell_version_e_titoli_con_grazie():
-    assert 'SHELL_VERSION = "68"' in TEMPLATE
-    assert '--font-display:Georgia' in PLAYER_CSS
+    assert 'SHELL_VERSION = "69"' in TEMPLATE
+    assert '--font-display:"Sitka Display"' in PLAYER_CSS
 
 
 # ------------------------------------------------------- gzip documento pannello
@@ -966,14 +966,14 @@ def test_ripiego_iphone_in_livrea():
     css = export_single._IPH_FALLBACK_CSS
     assert "Georgia" in css
     assert "border-radius:999px" not in css
-    assert "border-left:3px solid #a8401c" in css
-    assert "var(--card,#1e1914)" in css
+    assert "border-left:3px solid #86a6ff" in css
+    assert "var(--card,#111a2c)" in css
     assert "#slide:has(> .iph-fallback){animation:none}" in css
 
 
 def test_errore_dello_zip_in_livrea():
     assert "Georgia" in ZIP_SRC
-    assert "#ff9db0" in ZIP_SRC
+    assert "#9fbcff" in ZIP_SRC
 
 
 def test_documento_pannello_compresso_una_volta():
@@ -1068,7 +1068,7 @@ MARK_r81 = "81 · Penna"
 
 
 def test_stampa_presente_nel_codino():
-    coda = PLAYER_CSS.split("Livrea Lumen", 1)[1]
+    coda = PLAYER_CSS.split("Livrea Atlante", 1)[1]
     assert "@media print" in coda
 
 

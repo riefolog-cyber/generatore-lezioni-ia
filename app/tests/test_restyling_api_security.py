@@ -592,14 +592,14 @@ def test_hub_ha_marchio_e_tema_coerenti(tmp_path, monkeypatch):
     assert "data-theme" in html and "prefers-color-scheme: light" in html
     assert "class=\"ic\"" in html and "class=\"body\"" in html
     assert ":focus-visible" in HUB_CSS
-    assert "#f0a35e" in HUB_CSS and "#e2704a" in HUB_CSS
+    assert "#86a6ff" in HUB_CSS and "#5fe3cd" in HUB_CSS
     assert "color-scheme:light" in HUB_CSS.replace(" ", "")
 
 
 def test_pannello_tema_nativo_e_meta_allineati():
     assert 'name="theme-color"' in PANEL_HTML
     assert "meta[name=\"theme-color\"]" in PANEL_JS
-    assert "#f4efe4" in PANEL_JS and "#14110d" in PANEL_JS
+    assert "#edf1f7" in PANEL_JS and "#090f1c" in PANEL_JS
     assert "color-scheme:dark" in CSS_PANEL.replace(" ", "")
     assert "color-scheme:light" in CSS_PANEL.replace(" ", "")
     assert "outline:2px solid color-mix(in srgb,var(--accent) 60%,transparent)" \
@@ -621,7 +621,7 @@ def test_player_dichiara_lo_scheme_di_colore(tmp_path):
     pt.write_player(tmp_path, "Prova 54 chiara", tema="light")
     css = (tmp_path / "main.css").read_text(encoding="utf-8")
     assert "color-scheme:light" in css.replace(" ", "")
-    assert pt.SHELL_VERSION == "68"
+    assert pt.SHELL_VERSION == "69"
 
 # ============================================================
 # Sezione originale: tests/test_restyling58.py

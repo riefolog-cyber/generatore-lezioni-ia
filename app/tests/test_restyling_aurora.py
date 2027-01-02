@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Identità "Lumen" 2027: pannello semplificato, hub/report/player coerenti."""
+"""Identità "Atlante" 2027: pannello semplificato, hub/report/player coerenti."""
 import re
 from pathlib import Path
 
@@ -88,15 +88,15 @@ def test_identita_lumen_sulle_quattro_superfici():
     hub = (BASE / "tools" / "hub.css").read_text(encoding="utf-8")
     player_css = (BASE / "tools" / "player_assets" / "base.css").read_text(encoding="utf-8")
     player_py = (BASE / "tools" / "player_template.py").read_text(encoding="utf-8")
-    assert "Lumen" in _css() and "Lumen" in hub and "Lumen" in report_style.REPORT_CSS
-    assert "--accent:#a8401c" in _css()
-    assert "--accent:#f0a35e" in hub
-    assert "#14110d" in report_style.REPORT_CSS and "#f4efe4" in report_style.REPORT_CSS
-    assert "'bg': '#14110d'" in player_py
-    assert "rgba(168, 64, 28" in player_css  # ripiego accento aggiornato
+    assert "Atlante" in _css() and "Atlante" in hub and "Atlante" in report_style.REPORT_CSS
+    assert "--accent:#2b50e0" in _css()
+    assert "--accent:#86a6ff" in hub
+    assert "#090f1c" in report_style.REPORT_CSS and "#edf1f7" in report_style.REPORT_CSS
+    assert "'bg': '#090f1c'" in player_py
+    assert "rgba(43, 80, 224" in player_css  # ripiego accento aggiornato
     start = (BASE / "src" / "start_lesson.py").read_text(encoding="utf-8")
-    assert "#14110d" in start and "#f4efe4" in start
-    assert "%23a8401c" in start and "%23a8401c" in _html()
+    assert "#090f1c" in start and "#edf1f7" in start
+    assert "%232b50e0" in start and "%232b50e0" in _html()
 
 
 def test_report_condiviso_tema_e_stampa():
