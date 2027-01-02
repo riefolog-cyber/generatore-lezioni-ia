@@ -539,10 +539,8 @@ def test_player_scorciatoia_z_e_guida():
     assert "if (btnZoom) btnZoom.onclick = cycleZoom;" in PLAYER_JS
     assert "(e.key === 'z' || e.key === 'Z')" in PLAYER_JS
     assert "cycleZoom();" in PLAYER_JS
-    # la guida e il titolo del bottone non citano più F per lo zoom
-    assert "Dimensione del testo (Z)" in TEMPLATE
+    # la guida tastiera resta, il bottone zoom e' stato rimosso
     assert '<span class="kkey">Z</span><span>testo più grande / normale</span>' in TEMPLATE
-    assert "Dimensione del testo (F)" not in TEMPLATE
     assert 'SHELL_VERSION = "69"' in TEMPLATE
 
 

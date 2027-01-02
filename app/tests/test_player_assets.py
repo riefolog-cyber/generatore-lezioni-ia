@@ -102,22 +102,19 @@ def test_l_accessibilita_e_nel_menu_attivita_e_non_piu_nel_menu_header(tmp_path)
     """
     pt.write_player(Path(tmp_path), "Prova Menu", tema="dark")
     html = (tmp_path / "index.html").read_text(encoding="utf-8")
-    assert 'id="btnAtt"' in html and 'id="actdrop"' in html
-    assert 'id="btnAcc"' not in html, "il vecchio bottone Accessibilita' e' tornato"
-    # i tre strumenti sono dentro #actdrop
-    i = html.index('id="actdrop"')
-    blocco = html[i:html.index("</header>", i)]
-    for b in ("btnZoom", "btnContrast"):
-        assert b in blocco, f"{b} non e' nel menu Attivita'"
-    assert "accMenu" in blocco
+    assert 'id="btnAtt"' not in html, "il bottone Attivita' e' tornato"
+    assert 'id="actdrop"' not in html, "il menu Attivita' e' tornato"
+    assert 'id="actmenu"' not in html, "il contenitore Attivita' e' tornato"
+    assert 'id="btnZoom"' not in html, "il bottone zoom e' tornato"
+    assert 'id="btnContrast"' not in html, "il bottone contrasto e' tornato"
 
 
-def test_il_menu_attivita_e_collegato_nel_js():
+def test_il_menu_attivita_e_rimosso_dal_js_e_dal_css():
     js = (ASSETS / "main.js").read_text(encoding="utf-8")
-    assert "btnAcc" not in js, "main.js cerca ancora il bottone rimosso"
-    assert "actdrop" in js and "btnAtt" in js
+    assert "btnAtt" not in js, "main.js cerca ancora il bottone rimosso"
+    assert "actdrop" not in js, "main.js cerca ancora il menu rimosso"
     css = (ASSETS / "base.css").read_text(encoding="utf-8")
-    assert "#actdrop" in css, "manca il CSS del menu Attivita'"
+    assert "#actdrop" not in css, "il CSS del menu Attivita' e' tornato"
 
 
 def _campi_annidati(valore, out=None):

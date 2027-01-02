@@ -209,13 +209,6 @@ window.addEventListener('load', () => setTimeout(() => {
     esito.punteggio = A.scoreMetrics();
     esito.feedback = !!document.querySelector('.wbkfb');
     esito.aiuto = !!document.querySelector('.wbkai');
-    // il menu ATTIVITA' deve aprire e contenere gli strumenti accessibilita'
-    const att = document.getElementById('btnAtt');
-    att.click();
-    const dd = document.getElementById('actdrop');
-    esito.menu_aperto = !dd.hidden;
-    esito.strumenti = ['btnZoom', 'btnContrast']
-      .every(id => dd.querySelector('#' + id));
     out.textContent = JSON.stringify(esito);
   } catch (e) { out.textContent = 'ERRORE: ' + e.message; }
 }, 1200));
@@ -254,14 +247,6 @@ def test_workbook_si_compila_e_si_verifica_nel_browser(lezione_wb):
     assert r["feedback"] is True, "manca il feedback alla risposta"
     assert r["aiuto"] is True, "manca il suggerimento"
 
-
-def test_il_menu_attivita_apre_e_contiene_l_accessibilita(lezione_wb):
-    """Il menu ATTIVITA' deve aprirsi e contenere i tre strumenti: era questo
-    il punto della richiesta (l'Accessibilita' era in fondo al menu ☰)."""
-    r = _autoavvanza_gen(lezione_wb, WB_JS)
-    assert r["menu_aperto"] is True, "il menu Attivita' non si e' aperto"
-    assert r["strumenti"] is True, (
-        "il menu Attivita' non contiene testo e contrasto")
 
 
 WB_SLIDES = [

@@ -178,16 +178,16 @@ header h1 {
 #examTimer { color: var(--warn); font-weight: 800; font-family: var(--font-mono); }
 
 /* menu a discesa: un solo pannello, non due varianti */
-#hmenu, #actmenu { position: relative; flex: 0 0 auto; }
-#hdrop, #actdrop {
+#hmenu { position: relative; flex: 0 0 auto; }
+#hdrop {
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 80;
   width: max-content; min-width: 224px; max-width: 88vw;
   display: flex; flex-direction: column; gap: 3px; padding: 6px;
   border-radius: var(--r-lg); border: 1px solid var(--hair2); background: var(--d0);
   box-shadow: var(--shadow-2); animation: rise .16s both;
 }
-#hdrop[hidden], #actdrop[hidden] { display: none; }
-#hdrop > button, #actdrop > button {
+#hdrop[hidden] { display: none; }
+#hdrop > button {
   display: flex; align-items: center; gap: 9px; width: 100%; text-align: left;
   border: none; background: transparent; color: var(--text); cursor: pointer;
   border-radius: var(--r-sm); padding: 9px 11px; font: inherit; font-size: 13.5px;
@@ -195,13 +195,7 @@ header h1 {
 }
 #hdrop > button:hover { background: var(--wash); color: var(--text); }
 #hdrop > button .ic { font-size: 15px; flex: 0 0 auto; }
-/* menu ATTIVITÀ: ospita gli strumenti di accessibilità. Sul telefono
-   appare sotto il bottone ⚙ dell'header, non in fondo al menu ☰. */
-#actdrop #accMenu { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  padding: 8px 5px 4px; border-top: 1px solid var(--hair); }
-.accLab { flex: 1 0 100%; font-size: 10.5px; font-weight: 750; color: var(--ink2);
-  letter-spacing: .07em; text-transform: uppercase; }
-#actdrop .abar { min-width: 52px; }
+
 /* progressione: filo sottile con gradiente */
 #pbar { position: relative; z-index: 5; }
 /* scaleX invece di width: animare la LARGHEZZA forza il layout (reflow) a ogni
@@ -1022,7 +1016,7 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
 @media (pointer: coarse) {
   nav button, .opt, .vfbtn, .match .chip, .fcctrl button, .cmpmenu button,
   .bdbox button, .fin button, .actrow button, .abar, #hdrop button,
-  #actdrop button, .bdcard button { min-height: 44px; }
+  .bdcard button { min-height: 44px; }
   /* I pallini di navigazione NON prendono i 44px: gonfiati così le slide
      andavano su tre righe e l'attività sotto spariva dal telefono.
      Restano piccoli e l'area di tocco si allarga con uno pseudo-elemento
@@ -1104,7 +1098,7 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
    i menu e le decorazioni, resta il contenuto su fondo bianco. */
 @media print {
   body::before, body::after, header, nav, #map, #pbar, #kbd, #sbox, #nmbox,
-  .badge-toast, #hmenu, #actmenu, #btnSearch, #btnModeExam, #btnFullTop,
+  .badge-toast, #hmenu, #btnSearch, #btnModeExam, #btnFullTop,
   .exprow, .namerow { display: none !important; }
   body { background: #fff; color: #000; padding: 0; }
   #stage { overflow: visible; padding: 0; display: block; }
@@ -1675,11 +1669,11 @@ button:disabled,.opt:disabled,.btn:disabled,nav button:disabled{opacity:.55;curs
 }
 
 /* ---- L.7 · menu, ricerca, finestre --------------------------------------- */
-#hdrop,#actdrop{
+#hdrop{
   border-radius:16px;border:1px solid var(--hair2);background:var(--card);
   box-shadow:var(--shadow-2);padding:7px;
 }
-#hdrop>button,#actdrop>button{border-radius:11px;padding:10px 12px}
+#hdrop>button{border-radius:11px;padding:10px 12px}
 #sbox,#kbd,#nmbox{
   border-radius:17px;border:1px solid var(--hair2);background:var(--card);
   box-shadow:var(--shadow-2);

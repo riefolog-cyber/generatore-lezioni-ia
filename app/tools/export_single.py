@@ -116,7 +116,7 @@ _FB_END = "<!-- iph-fallback:end -->"
 # il <noscript> del corpo e lo sostituisca col ripiego.
 _IPH_NOSCRIPT_HIDE = """<noscript id="iph-noscript-hide"><style>
 #prog,#stat,#score,#streak,#rvw,#examTimer,#btnModeExam,#btnFullTop,
-#actmenu,#btnSearch,#hmenu,#pbar,#map,nav,#sbox,#nmbox,#examBanner,
+#btnSearch,#hmenu,#pbar,#map,nav,#sbox,#nmbox,#examBanner,
 #ovbox,#cfbox,#btnCalmExit,#kbd,.resume-bar{display:none!important}
 </style></noscript>
 """

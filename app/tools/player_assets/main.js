@@ -2701,7 +2701,6 @@ function unmarkReview(i) {
 // il player non fa piu' alcuna chiamata al server.
 
 // ------------------------------------------------ accessibility
-const accMenu = _safe('accMenu');
 const btnZoom = _safe('btnZoom');
 let fsLvl = 0;
 try { fsLvl = +(localStorage.getItem('lesson-fs') || 0); } catch (e) {}
@@ -2738,29 +2737,6 @@ function toggleContrast() {
   try { c = localStorage.getItem('lesson-contrast') || '0'; } catch (e) {}
   if (c === '1') document.documentElement.dataset.contrast = '1';
 })();
-// L'Accessibilita' e' stata spostata dal menu header (☰) a un menu
-// ATTIVITA' dedicato: nel menu header finiva in fondo alla lista, sotto
-// Stampa/Tema, e sul telefono non si vedeva. `accMenu` resta il
-// contenitore degli strumenti (testo, contrasto).
-(function actMenu() {
-  const b = _btn('btnAtt'), drop = _btn('actdrop');
-  if (!b || !drop) return;
-  const apri = on => {
-    drop.hidden = !on;
-    b.setAttribute('aria-expanded', on ? 'true' : 'false');
-  };
-  b.onclick = e => { e.stopPropagation(); apri(drop.hidden); };
-  document.addEventListener('click', e => {
-    if (!drop.hidden && !drop.contains(e.target) && e.target !== b) apri(false);
-  });
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !drop.hidden) { apri(false); b.focus(); }
-  });
-  // dopo aver usato uno strumento il menu si richiude: altrimenti copre
-  // il testo mentre si guarda il risultato dell'ingrandimento
-  drop.querySelectorAll('button').forEach(x =>
-    x.addEventListener('click', () => setTimeout(() => apri(false), 60)));
-})();
 // L'alto contrasto era raggiungibile SOLO con Ctrl+Alt+T (una scorciatoia
 // che né studenti né docenti conoscono). Ora c'è un bottone che dice cosa fa.
 const btnContrast = _safe('btnContrast');
@@ -2789,8 +2765,7 @@ try {
 } catch (e) {}
 
 // contrasto e glossario vengono applicati piu' in basso.
-// menu header (Stampa / Tema / Badge: l'Accessibilita' ora sta nel menu
-// ATTIVITA', quindi qui basta chiudere il menu dopo ogni comando)
+// menu header (Stampa / Tema / Badge): chiude il menu dopo ogni comando
 (function headerMenu() {
   const btn = _btn('btnMenu'), drop = _btn('hdrop');
   if (!btn || !drop) return;

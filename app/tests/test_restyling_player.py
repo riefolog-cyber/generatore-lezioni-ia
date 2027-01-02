@@ -819,7 +819,7 @@ def test_fine_percorso_scrolla_stage_senza_scrollintoview():
 
 def test_menu_mobile_non_esce_dallo_schermo():
     assert "#hdrop, #actdrop { right: auto; left: 0; }" not in PLAYER_CSS
-    assert "#hdrop, #actdrop {" in PLAYER_CSS
+    assert "#hdrop {" in PLAYER_CSS
     assert "position: absolute; right: 0; top: calc(100% + 8px);" in PLAYER_CSS
 
 
