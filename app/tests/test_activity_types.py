@@ -40,7 +40,7 @@ def test_registro_completo_e_coerente():
     """Tutti i tipi del player/generatore sono nel registro una volta sola."""
     chiavi_attese = {"quiz", "vf", "seq", "compila", "workbook", "scenario",
                      "errore", "classifica", "flashcards", "match", "esame",
-                     "multi", "intruso"}
+                     "multi", "intruso", "invertita", "sondaggio"}
     assert set(act.SPECS) == chiavi_attese
     # ogni campo dello schema modulo ha un frammento
     for campo in act.SCHEMA_ORDER:
@@ -99,6 +99,15 @@ def test_ogni_attivita_arriva_alla_slide_e_si_valida(tmp_path):
         "intruso": {"intruso": {
             "elementi": ["mela", "pera", "banana", "martello"],
             "intruso": "martello", "spiegazione": "gli altri sono frutti"}},
+        "invertita": {"trova_domanda": {
+            "risposta": "E' il passaggio dallo stato liquido a quello gassoso.",
+            "opzioni": [{"testo": "Che cos'e' l'evaporazione?", "corretta": True},
+                        {"testo": "Che cos'e' la fusione?", "corretta": False}],
+            "ok": "Esatto", "ko": "Riprova"}},
+        "sondaggio": {"sondaggio": {
+            "domanda": "Dove hai visto evaporare l'acqua?",
+            "opzioni": ["In cucina", "In giardino"],
+            "riflessione": "L'evaporazione avviene anche a casa."}},
     }
     for tipo, extra in casi.items():
         struct = _struttura(**extra)
@@ -191,6 +200,37 @@ def test_piano_attivita_ricco_e_variato():
     assert schema.count('"corretta": false') == 3
 
 
+def test_extra_max_segue_la_durata():
+    """Lezione breve: 3 extra per modulo; standard 4; approfondita 5."""
+    assert act.extra_max({"durata": "breve"}) == 3
+    assert act.extra_max({"durata": "standard"}) == 4
+    assert act.extra_max({"durata": "approfondita"}) == 5
+    assert act.extra_max({}) == 4
+
+
+def test_piano_rispetta_il_mix_di_famiglie():
+    """Nelle attività extra di un modulo al massimo 2 per famiglia 
+    (es. non 3 scelte di fila)."""
+    base = {"quiz_narrazione", "quiz", "abbinamenti", "quiz_esame"}
+    per_campo = {sp.schema_field: sp.key for sp in act.EXTRA_SPECS.values()}
+    moduli = [_modulo_con(bloom="analisi") for _ in range(3)]
+    piano = act.piano_moduli(moduli, {"obiettivo": "analisi"})
+    for campi in piano:
+        famiglie = {}
+        for c in set(campi) - base:
+            k = per_campo.get(c, c)
+            fam = act.FAMIGLIA.get(k, k)
+            famiglie[fam] = famiglie.get(fam, 0) + 1
+        assert max(famiglie.values()) <= act.FAMILY_CAP, famiglie
+
+
+def test_varieta_attivita_conta_i_tipi_diversi():
+    stats = {"quiz": 2, "vf": 1, "multi": 0, "sondaggio": 1}
+    n, etichette = act.varieta_attivita(stats)
+    assert n == 3 and len(etichette) == 3
+    assert any("sondaggio" in e for e in etichette)
+
+
 def test_piano_lezione_alterna_i_tipi_tra_i_moduli():
     """Il piano dell'intera lezione non ripete lo stesso mix nei moduli vicini
     e, già con due moduli, copre tutti gli 8 tipi extra."""
@@ -202,8 +242,8 @@ def test_piano_lezione_alterna_i_tipi_tra_i_moduli():
     for e in extras:
         assert len(e) == 5, e  # 4 attività extra + 1 di riserva
     assert extras[0] != extras[1] and extras[1] != extras[2]
-    assert len(extras[0] | extras[1]) == len(act.EXTRA_ROTATION)
-    assert len(act.EXTRA_ROTATION) == 10
+    assert len(extras[0] | extras[1] | extras[2]) == len(act.EXTRA_ROTATION)
+    assert len(act.EXTRA_ROTATION) == 12
     # ogni campo del piano esiste nello schema del modulo
     for campi in piano:
         assert all(c in act.SCHEMA_ORDER for c in campi)
@@ -265,7 +305,7 @@ def test_prompt_modulo_chiede_solo_le_attivita_previste(monkeypatch):
     assert '"compila": [' not in prompts[0]
     # il secondo modulo riceve i tipi rimasti (intruso, scenari, flashcards…)
     assert '"flashcards": [' in prompts[1] and '"compila": [' in prompts[1]
-    assert '"vero_falso": [' in prompts[1] and '"intruso": {' in prompts[1]
+    assert '"intruso": {' in prompts[1] and '"sondaggio": {' in prompts[1]
     assert '"scenari": [' in prompts[1]
     assert '"sequenza": {' not in prompts[1]
     assert all(m.get("quiz") and m.get("quiz_esame") for m in struct["moduli"])
@@ -314,6 +354,13 @@ def test_ripiego_statico_gestito_dal_registro():
             {"t": "C", "ok": False}]},
         "intruso": {"instr": "Quale non c'entra?", "items": ["a", "b", "c", "d"],
                     "ok": 3, "fb": "perché"},
+        "invertita": {"instr": "Quale domanda corrisponde?",
+                      "risposta": "E' il vapore.", "opts": [
+                          {"t": "Che cos'e'?",
+                          "ok": True}, {"t": "Chi lo fa?", "ok": False}],
+                      "ok": "Esatto", "ko": "Riprova"},
+        "sondaggio": {"q": "Dove l'hai visto?", "opts": ["A casa", "A scuola"],
+                      "riflessione": "Succede ovunque."},
     }
     for chiave, payload in payloads.items():
         spec = act.SPECS[chiave]
@@ -365,6 +412,16 @@ def _att_completa(domanda="Cos'e' l'acqua?", esame="Spiega il ciclo dell'acqua."
     realtà: così i controlli anti-duplicato tra moduli non scattano a torto.
     """
     v = (" " + variante) if variante else ""
+    # sondaggio e trova la domanda: contenuti davvero diversi per variante,
+    # così il controllo anti-duplicato tra moduli non scatta a torto
+    sond = {
+        "Primo": ("Dove prepari di solito lo zaino?", ["In cameretta", "In cucina", "In salotto"]),
+        "Secondo": ("Quale attivita preferisci in classe?", ["Leggere", "Disegnare", "Spiegare"]),
+    }.get(variante, ("Dove hai visto l'acqua evaporare?", ["In cucina", "In giardino"]))
+    risposta_dom = {
+        "Primo": "E' il passaggio da liquido a vapore",
+        "Secondo": "Le nuvole sono fatte di goccioline",
+    }.get(variante, "E' il passaggio da liquido a vapore")
     return {
         "quiz_narrazione": "Ora verifica le tue conoscenze.",
         "quiz": {"domanda": domanda, "opzioni": [
@@ -416,6 +473,15 @@ def _att_completa(domanda="Cos'e' l'acqua?", esame="Spiega il ciclo dell'acqua."
             "elementi": ["uno", "due", "tre", "intruso" + v],
             "intruso": "intruso" + v,
             "spiegazione": "gli altri sono del gruppo"},
+        "trova_domanda": {
+            "risposta": risposta_dom + v,
+            "opzioni": [{"testo": "Che cos'e' l'evaporazione?" + v, "corretta": True},
+                        {"testo": "Che cos'e' la fusione?" + v, "corretta": False}],
+            "ok": "Esatto", "ko": "Riprova"},
+        "sondaggio": {
+            "domanda": sond[0] + v,
+            "opzioni": [o + v for o in sond[1]],
+            "riflessione": "L'esperienza personale aiuta a capire il concetto."},
     }
 
 

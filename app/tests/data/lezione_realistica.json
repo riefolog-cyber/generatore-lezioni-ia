@@ -231,6 +231,37 @@
         ],
         "intruso": "Combustione",
         "spiegazione": "La combustione non fa parte del ciclo dell'acqua."
+      },
+      "trova_domanda": {
+        "risposta": "L'acqua liquida diventa vapore acqueo.",
+        "opzioni": [
+          {
+            "testo": "Che cos'è l'evaporazione?",
+            "corretta": true,
+            "feedback": "Esatto: è il passaggio da liquido a vapore."
+          },
+          {
+            "testo": "Che cos'è la condensazione?",
+            "corretta": false,
+            "feedback": "La condensazione è il passaggio inverso."
+          },
+          {
+            "testo": "Che cos'è la precipitazione?",
+            "corretta": false,
+            "feedback": "La precipitazione riporta l'acqua al suolo."
+          }
+        ],
+        "ok": "Esatto!",
+        "ko": "Rileggi la definizione e riprova."
+      },
+      "sondaggio": {
+        "domanda": "Dove vedi più spesso l'acqua che evapora?",
+        "opzioni": [
+          "Nel bucato steso",
+          "In una pozzanghera",
+          "Sul vetro della doccia"
+        ],
+        "riflessione": "Il calore accelera l'evaporazione."
       }
     },
     {
@@ -455,6 +486,37 @@
         ],
         "intruso": "Fulmine",
         "spiegazione": "Nuvola, nebbia e rugiada sono acqua condensata; il fulmine è una scarica elettrica."
+      },
+      "trova_domanda": {
+        "risposta": "Il vapore acqueo, raffreddandosi, diventa goccioline.",
+        "opzioni": [
+          {
+            "testo": "Perché si formano le nuvole?",
+            "corretta": true,
+            "feedback": "Esatto: il vapore in quota si raffredda."
+          },
+          {
+            "testo": "Perché cade la pioggia?",
+            "corretta": false,
+            "feedback": "La pioggia riguarda la precipitazione."
+          },
+          {
+            "testo": "Perché soffia il vento?",
+            "corretta": false,
+            "feedback": "Il vento nasce da differenze di pressione."
+          }
+        ],
+        "ok": "Esatto!",
+        "ko": "Rileggi il modulo e riprova."
+      },
+      "sondaggio": {
+        "domanda": "Dove hai visto la condensa?",
+        "opzioni": [
+          "Sullo specchio del bagno",
+          "Sul vetro della macchina",
+          "Sulla bottiglia fredda"
+        ],
+        "riflessione": "La condensa nasce quando il vapore incontra una superficie fredda."
       }
     },
     {
@@ -678,6 +740,37 @@
         ],
         "intruso": "Polvere",
         "spiegazione": "Pioggia, neve e grandine cadono dalle nuvole come precipitazioni."
+      },
+      "trova_domanda": {
+        "risposta": "Le goccioline diventano pesanti e cadono al suolo.",
+        "opzioni": [
+          {
+            "testo": "Che cos'è la precipitazione?",
+            "corretta": true,
+            "feedback": "Esatto: è l'acqua che ricade al suolo."
+          },
+          {
+            "testo": "Che cos'è l'evaporazione?",
+            "corretta": false,
+            "feedback": "L'evaporazione va dal liquido al vapore."
+          },
+          {
+            "testo": "Che cos'è la condensazione?",
+            "corretta": false,
+            "feedback": "La condensazione forma le goccioline."
+          }
+        ],
+        "ok": "Esatto!",
+        "ko": "Rileggi il modulo e riprova."
+      },
+      "sondaggio": {
+        "domanda": "Quale precipitazione conosci meglio?",
+        "opzioni": [
+          "Pioggia",
+          "Neve",
+          "Grandine"
+        ],
+        "riflessione": "Tutte le precipitazioni riportano l'acqua al suolo."
       }
     }
   ]

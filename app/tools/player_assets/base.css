@@ -361,6 +361,10 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
 .opt.selected .letter { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .multi-hint { font-size: 12.5px; font-weight: 600; color: var(--ink2); margin: -2px 0 2px; }
 .multi-check { align-self: flex-start; margin-top: 2px; }
+.inv-risp { margin: 4px 0 2px; padding: 10px 14px; border-left: 3px solid var(--accent);
+  background: var(--wash); font-size: 14.5px; font-style: italic; }
+.quiz.sondaggio .revealed .opt:not(.selected) { opacity: .55; }
+.quiz.sondaggio .revealed .opt.selected { opacity: 1; }
 .opt.correct { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--d0)); }
 .opt.correct .letter { background: var(--ok); color: #04110a; border-color: var(--ok); }
 .opt.wrong { border-color: var(--ko); background: color-mix(in srgb, var(--ko) 10%, var(--d0)); }

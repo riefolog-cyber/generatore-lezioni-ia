@@ -519,7 +519,7 @@ def validate_lesson(out_dir, slides):
     stats = {"slide": len(slides)}
     for chiave in ("quiz", "vf", "seq", "compila", "scenario", "errore",
                    "flashcards", "classifica", "workbook", "glossario",
-                   "matching", "multi", "intruso"):
+                   "matching", "multi", "intruso", "invertita", "sondaggio"):
         stats[chiave] = stats_att.get(chiave, 0)
     return (len(errs) == 0, errs, stats)
 

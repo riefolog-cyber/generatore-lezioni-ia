@@ -51,7 +51,7 @@ def test_lezione_realistica_si_valida_senza_errori(tmp_path):
     assert ok, errs
     for tipo in ("quiz", "vf", "seq", "compila", "workbook", "scenario",
                  "errore", "classifica", "flashcards", "matching",
-                 "multi", "intruso"):
+                 "multi", "intruso", "invertita", "sondaggio"):
         assert stats[tipo] >= 1, tipo
 
 

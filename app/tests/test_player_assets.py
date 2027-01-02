@@ -177,6 +177,13 @@ def _blocchi_reali_dal_registro():
             "ok": "Esatto", "ko": "Riprova"},
         "intruso": {"elementi": ["a", "b", "c", "d"], "intruso": "d",
                     "spiegazione": "perché"},
+        "trova_domanda": {"risposta": "E' il vapore.", "opzioni": [
+            {"testo": "Che cos'e'?", "corretta": True, "feedback": "ok"},
+            {"testo": "Chi lo fa?", "corretta": False, "feedback": "no"}],
+            "ok": "Esatto", "ko": "Riprova"},
+        "sondaggio": {"domanda": "Dove l'hai visto?",
+                      "opzioni": ["A casa", "A scuola"],
+                      "riflessione": "Succede ovunque."},
     }
     struct = {"titolo": "T",
               "moduli": [dict(modulo, titolo=f"M{i}") for i in range(4)]}

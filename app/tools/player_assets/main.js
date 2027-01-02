@@ -217,7 +217,8 @@ if (HASH_SLIDE >= 0 && FOCUS_SLIDE < 0) cur = HASH_SLIDE;
 window.addEventListener('pagehide', saveProg);
 window.addEventListener('beforeunload', saveProg);
 const ACT_TYPES = ['quiz', 'match', 'vf', 'seq', 'compila', 'workbook',
-                   'scenario', 'errore', 'classifica', 'multi', 'intruso'];
+                   'scenario', 'errore', 'classifica', 'multi', 'intruso',
+                   'invertita', 'sondaggio'];
 // Modalità "una sola attività": il docente condivide ?attivita=N e gli alunni
 // vedono SOLO il percorso che parte da quella slide (niente mappa, ricerca,
 // esame né salti a slide esterne): cliccando Avanti si prosegue il modulo.
@@ -485,7 +486,7 @@ function slideTotal(i) {
   let t = 0;
   for (const b of slides[i].blocks || []) {
     if (b.quiz || b.scenario || b.seq || b.errore || b.match || b.flashcards
-        || b.multi || b.intruso) t += 1;
+        || b.multi || b.intruso || b.invertita || b.sondaggio) t += 1;
     else if (b.classifica) t += (b.classifica.items || []).length;
     else if (b.vf) t += b.vf.length;
     else if (b.compila) t += b.compila.reduce((n, it) => n + blankCount(it), 0);
@@ -522,6 +523,8 @@ function grade(i) {
       log('verofalso', b.vf.length === 0 || got === b.vf.length);
     }     else if (b.multi && r.multi !== undefined) { e += r.multi ? 1 : 0; log('multi', r.multi); }
     else if (b.intruso && r.intruso !== undefined) { e += r.intruso ? 1 : 0; log('intruso', r.intruso); }
+    else if (b.invertita && r.invertita !== undefined) { e += r.invertita ? 1 : 0; log('trova la domanda', r.invertita); }
+    else if (b.sondaggio && r.sondaggio !== undefined) { e += 1; log('sondaggio', true); }
     else if (b.compila && Array.isArray(r.compila)) {
       const tot = b.compila.reduce((n, it) => n + blankCount(it), 0);
       const got = r.compila.slice(0, tot).filter(Boolean).length;
@@ -1449,6 +1452,8 @@ function renderBlock(b, idx, bidx) {
   if (b.classifica) return blockClassify(b.classifica, idx);
   if (b.multi) return blockMulti(b.multi, idx, bidx);
   if (b.intruso) return blockIntruso(b.intruso, idx, bidx);
+  if (b.invertita) return blockInvertita(b.invertita, idx, bidx);
+  if (b.sondaggio) return blockSondaggio(b.sondaggio, idx, bidx);
   // tipo di blocco sconosciuto (o vuoto): niente da mostrare.
   // Restituiva un TextNode vuoto, che in render() finiva in
   // `b.style.animationDelay` -> TypeError e slide BLANKCA.
@@ -1682,6 +1687,109 @@ function blockIntruso(s, idx, bidx) {
       const cb = btns.find(x => +x.dataset.k === ri.intrusoK);
       if (cb) reveal(cb);
       else w.classList.add('revealed');
+    }
+  } catch (e) {}
+  return w;
+}
+
+function blockInvertita(s, idx, bidx) {
+  const w = el('div', 'quiz invertita');
+  w.appendChild(el('q', null, s.instr || 'Quale domanda corrisponde a questa risposta?'));
+  w.appendChild(el('blockquote', 'inv-risp', s.risposta || ''));
+  const shown = s.opts || [];
+  const order = stableOrder(idx, bidx, 'invertita', shown.length,
+                            () => shuffleOpts(shown));
+  order.forEach((k, pos) => {
+    const o = shown[k];
+    const btn = el('button', 'opt');
+    btn.type = 'button';
+    btn.appendChild(el('span', 'letter', String.fromCharCode(65 + pos)));
+    btn.appendChild(el('span', null, o.t));
+    btn.dataset.k = k;
+    w.appendChild(btn);
+  });
+  const fb = el('div', 'fb');
+  w.appendChild(fb);
+  const giIdx = shown.findIndex(o => o && o.ok);
+  const reveal = (btn) => {
+    const k = +btn.dataset.k;
+    const opt = shown[k];
+    const good = !!opt.ok;
+    w.classList.add('revealed');
+    w.querySelectorAll('.opt').forEach(b2 => b2.classList.remove('correct', 'wrong'));
+    btn.classList.add(good ? 'correct' : 'wrong');
+    btn.querySelector('.letter').textContent = good ? '✓' : '✗';
+    if (!good && giIdx >= 0) {
+      const g = [...w.querySelectorAll('.opt')].find(x => +x.dataset.k === giIdx);
+      if (g) { g.classList.add('correct'); g.querySelector('.letter').textContent = '✓'; }
+    }
+    fb.innerHTML = '';
+    fb.appendChild(answerFeedback(good, s.ok, s.ko, opt.fb || ''));
+    if (!good && giIdx >= 0) {
+      const fbOk = el('div', 'fb ok giusto');
+      fbOk.appendChild(el('div', 'verdict', '✓ La domanda giusta: ' + shown[giIdx].t));
+      if (shown[giIdx].fb) fbOk.appendChild(el('div', 'item', shown[giIdx].fb));
+      fb.appendChild(fbOk);
+    }
+    results[idx] = results[idx] || {};
+    results[idx].invertita = good;
+    results[idx].invertitaK = k;
+    paintDots();
+  };
+  w.querySelectorAll('.opt').forEach(btn => {
+    btn.onclick = () => {
+      if (w.classList.contains('revealed')) return;
+      reveal(btn);
+    };
+  });
+  try {
+    const ri = results[idx];
+    if (ri && ri.invertita !== undefined) {
+      const btns = [...w.querySelectorAll('.opt')];
+      const cb = btns.find(x => +x.dataset.k === ri.invertitaK);
+      if (cb) reveal(cb);
+      else w.classList.add('revealed');
+    }
+  } catch (e) {}
+  return w;
+}
+
+function blockSondaggio(s, idx, bidx) {
+  const w = el('div', 'quiz sondaggio');
+  w.appendChild(el('q', null, s.q));
+  w.appendChild(el('p', 'multi-hint', 'Non ci sono risposte sbagliate: scegli quella che ti rappresenta.'));
+  const items = s.opts || [];
+  const order = stableOrder(idx, bidx, 'sondaggio', items.length,
+                            () => shuffle(items.map((_, k) => k)));
+  order.forEach((k, pos) => {
+    const btn = el('button', 'opt');
+    btn.type = 'button';
+    btn.appendChild(el('span', 'letter', String.fromCharCode(65 + pos)));
+    btn.appendChild(el('span', null, items[k]));
+    btn.dataset.k = k;
+    w.appendChild(btn);
+  });
+  const fb = el('div', 'fb');
+  w.appendChild(fb);
+  const scegli = (btn) => {
+    if (w.classList.contains('revealed')) return;
+    const k = +btn.dataset.k;
+    w.classList.add('revealed');
+    btn.classList.add('selected');
+    btn.querySelector('.letter').textContent = '✓';
+    fb.innerHTML = '';
+    fb.appendChild(answerFeedback(true, 'Grazie per la tua opinione!', '', s.riflessione || ''));
+    results[idx] = results[idx] || {};
+    results[idx].sondaggio = k;
+    results[idx].sondaggioK = k;
+    paintDots();
+  };
+  w.querySelectorAll('.opt').forEach(btn => { btn.onclick = () => scegli(btn); });
+  try {
+    const rs = results[idx];
+    if (rs && rs.sondaggio !== undefined) {
+      const cb = [...w.querySelectorAll('.opt')].find(x => +x.dataset.k === rs.sondaggioK);
+      if (cb) scegli(cb);
     }
   } catch (e) {}
   return w;
@@ -3026,7 +3134,8 @@ const OV_LABELS = {quiz: 'Quiz', match: 'Abbinamenti', vf: 'Vero / falso',
   seq: 'Ordina la sequenza', compila: 'Compila il vuoto', workbook: 'Quaderno',
   scenario: 'Cosa faresti?', errore: "Trova l'errore", classifica: 'Smista',
   flashcards: 'Flashcard', multi: 'Più risposte corrette',
-  intruso: "Trova l'intruso"};
+  intruso: "Trova l'intruso", invertita: 'Trova la domanda',
+  sondaggio: 'La tua opinione'};
 function _ovTipo(i) {
   for (const b of (slides[i].blocks || []))
     for (const k in OV_LABELS) if (b && b[k]) return OV_LABELS[k];
@@ -3248,6 +3357,13 @@ function printLesson() {
       else if (b.intruso) body += '<p><b>Trova l\'intruso:</b> ' + esc(b.intruso.instr || '') + '</p><ul>'
         + (b.intruso.items || []).map((x, k) => '<li>' + esc(x)
           + (k === b.intruso.ok ? ' <i>(intruso)</i>' : '') + '</li>').join('') + '</ul>';
+      else if (b.invertita) body += '<p><b>Trova la domanda:</b> ' + esc(b.invertita.instr || '')
+        + '</p><blockquote>' + esc(b.invertita.risposta || '') + '</blockquote><ul>'
+        + (b.invertita.opts || []).map(o => '<li>' + esc(o.t || '')
+          + (o.ok ? ' <i>(domanda corretta)</i>' : '') + '</li>').join('') + '</ul>';
+      else if (b.sondaggio) body += '<p><b>La tua opinione:</b> ' + esc(b.sondaggio.q || '') + '</p><ul>'
+        + (b.sondaggio.opts || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>'
+        + (b.sondaggio.riflessione ? '<p><i>Riflessione: ' + esc(b.sondaggio.riflessione) + '</i></p>' : '');
       else if (b.img && /^data:image\//i.test(b.img.src || ''))
         body += '<p><img alt="" loading="lazy" decoding="async" style="max-width:100%" src="' + esc(b.img.src) + '"></p>';
     });

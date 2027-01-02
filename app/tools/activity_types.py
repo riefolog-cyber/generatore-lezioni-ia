@@ -2,7 +2,8 @@
 """Registro unico dei tipi di attività della lezione.
 
 Ogni tipo (quiz, vero/falso, sequenza, compila, quaderno, scenario, trova
-l'errore, classifica, flashcards, abbinamenti) è definito QUI una volta sola:
+l'errore, classifica, flashcards, abbinamenti, scelta multipla, trova
+l'intruso, trova la domanda, sondaggio) è definito QUI una volta sola:
 schema JSON per il prompt, normalizzazione della risposta LLM, soglia di
 utilizzabilità, costruzione del blocco per il player, validazione e conteggio
 per il report. Prima le stesse regole erano ripetute in cinque punti diversi
@@ -61,7 +62,16 @@ def norm_opts(raw, maxn=4):
 
 
 def extra_max(profilo: Any) -> int:
-    """Quante attività extra mostrare per modulo."""
+    """Quante attività extra mostrare per modulo, in base alla durata.
+
+    breve: 3 · standard: 4 · approfondita: 5. Prima erano sempre 4, quindi
+    una lezione da 6-8 moduli diventava lunghissima e una breve troppo densa.
+    """
+    durata = (profilo or {}).get("durata", "standard") if isinstance(profilo, dict) else "standard"
+    if durata == "breve":
+        return 3
+    if durata == "approfondita":
+        return 5
     return EXTRA_MAX
 
 
@@ -141,6 +151,37 @@ def _norm_intruso(value):
                               "Quale elemento non appartiene al gruppo?"),
             "elementi": items, "intruso": match,
             "spiegazione": str(value.get("spiegazione") or "")}
+
+
+def _norm_invertita(value):
+    """Trova la domanda: data una risposta, scegli la domanda che le corrisponde."""
+    if not (isinstance(value, dict) and value.get("risposta")):
+        return None
+    raw = value.get("opzioni") if isinstance(value.get("opzioni"), list) else []
+    opts = norm_opts(raw, maxn=4)
+    if len(opts) < 2:
+        return None
+    return {"risposta": str(value["risposta"]), "opzioni": opts,
+            "ok": str(value.get("ok") or ""), "ko": str(value.get("ko") or "")}
+
+
+def _norm_sondaggio(value):
+    """Sondaggio di opinione: domanda aperta a tutti, nessuna risposta giusta."""
+    if not (isinstance(value, dict) and value.get("domanda")):
+        return None
+    raw = value.get("opzioni") if isinstance(value.get("opzioni"), list) else []
+    opts = []
+    visti = set()
+    for o in raw:
+        t = " ".join(str(o.get("testo") if isinstance(o, dict) else o or "").split())[:140]
+        if not t or t.lower() in visti:
+            continue
+        visti.add(t.lower())
+        opts.append(t)
+    if len(opts) < 2:
+        return None
+    return {"domanda": str(value["domanda"])[:220], "opzioni": opts[:4],
+            "riflessione": str(value.get("riflessione") or "")[:300]}
 
 
 def _norm_abbinamenti(value):
@@ -382,6 +423,16 @@ def _usable_intruso(v):
             and v.get("intruso") in (v.get("elementi") or []))
 
 
+def _usable_invertita(v):
+    return (isinstance(v, dict) and bool(v.get("risposta"))
+            and len(v.get("opzioni") or []) >= 2)
+
+
+def _usable_sondaggio(v):
+    return (isinstance(v, dict) and bool(v.get("domanda"))
+            and len(v.get("opzioni") or []) >= 2)
+
+
 # --------------------------------------------------------------- costruttori slide
 def _build_vf(v, i, ctx):
     if len(v) < 2:
@@ -499,6 +550,34 @@ def _build_intruso(v, i, ctx):
                           "fb": v.get("spiegazione") or ""}}],
             "Uno di questi elementi non c'entra: individualo e leggi perché.",
             ctx["icons"]["intruso"])
+
+
+def _build_invertita(v, i, ctx):
+    if not (isinstance(v, dict) and v.get("risposta") and len(v.get("opzioni") or []) >= 2):
+        return None
+    opts = [{"t": o["testo"], "ok": bool(o["corretta"]),
+             "fb": o.get("feedback") or ""} for o in v.get("opzioni", [])]
+    if not any(o["ok"] for o in opts):
+        return None
+    return (f"Trova la domanda — modulo {i + 1}",
+            [{"callout": "Trova la domanda"},
+             {"invertita": {"instr": "Quale domanda corrisponde a questa risposta?",
+                            "risposta": v["risposta"], "opts": opts,
+                            "ok": v.get("ok") or "Esatto!",
+                            "ko": v.get("ko") or "Rileggi e prova di nuovo."}}],
+            "Data questa risposta, scegli la domanda che le corrisponde.",
+            ctx["icons"]["invertita"])
+
+
+def _build_sondaggio(v, i, ctx):
+    if not (isinstance(v, dict) and v.get("domanda") and len(v.get("opzioni") or []) >= 2):
+        return None
+    return (f"La tua opinione — modulo {i + 1}",
+            [{"callout": "Opinione"},
+             {"sondaggio": {"q": v["domanda"], "opts": list(v["opzioni"]),
+                            "riflessione": v.get("riflessione") or ""}}],
+            "Non ci sono risposte sbagliate: scegli quella che ti rappresenta e leggi la riflessione.",
+            ctx["icons"]["sondaggio"])
 
 
 def _build_classifica(v, i, ctx):
@@ -653,6 +732,32 @@ def _fb_intruso(block, nm, idx, bidx):
     out.append("</fieldset>")
     if it.get("fb"):
         out.append(f"<details><summary>Spiegazione</summary><p>{_fb_esc(it['fb'])}</p></details>")
+    return "".join(out)
+
+
+def _fb_invertita(block, nm, idx, bidx):
+    iv = block if isinstance(block, dict) else {}
+    out = [f"<p><b>Trova la domanda:</b> {_fb_esc(iv.get('instr') or '')}</p>",
+           f"<p><i>{_fb_esc(iv.get('risposta') or '')}</i></p>",
+           "<fieldset><legend>Scegli la domanda giusta</legend>"]
+    for oi, o in enumerate(_fb_dicts(iv.get("opts"))):
+        letter = chr(65 + oi)
+        out.append(f'<label class="iph-opt"><input type="radio" name="{nm}" '
+                   f'value="{letter}"> {letter}) {_fb_esc(o.get("t") or "")}</label>')
+    out.append("</fieldset>")
+    return "".join(out)
+
+
+def _fb_sondaggio(block, nm, idx, bidx):
+    sd = block if isinstance(block, dict) else {}
+    out = [f"<p><b>La tua opinione:</b> {_fb_esc(sd.get('q') or '')}</p>",
+           "<fieldset><legend>Scegli la risposta che ti rappresenta</legend>"]
+    for oi, testo in enumerate(sd.get("opts") or []):
+        out.append(f'<label class="iph-opt"><input type="radio" name="{nm}" '
+                   f'value="{oi}"> {_fb_esc(testo)}</label>')
+    out.append("</fieldset>")
+    if sd.get("riflessione"):
+        out.append(f"<details><summary>Riflessione</summary><p>{_fb_esc(sd['riflessione'])}</p></details>")
     return "".join(out)
 
 
@@ -853,6 +958,39 @@ def _val_intruso(block, slide_no):
     return []
 
 
+def _val_invertita(block, slide_no):
+    errs = []
+    if not isinstance(block, dict) or not block.get("risposta"):
+        return [f"slide {slide_no}: trova la domanda senza risposta di partenza"]
+    opts = block.get("opts") or []
+    if len(opts) < 2:
+        errs.append(f"slide {slide_no}: trova la domanda con meno di 2 opzioni")
+    dup = _opzioni_ripetute(opts)
+    if dup:
+        errs.append(f"slide {slide_no}: opzioni ripetute in trova la domanda: "
+                    + ", ".join(repr(t[:60]) for t in dup))
+    if not any(_opt_corretta(o) for o in opts if isinstance(o, dict)):
+        errs.append(f"slide {slide_no}: trova la domanda senza risposta corretta")
+    return errs
+
+
+def _val_sondaggio(block, slide_no):
+    errs = []
+    if not isinstance(block, dict) or not block.get("q"):
+        return [f"slide {slide_no}: sondaggio senza domanda"]
+    opts = block.get("opts") or []
+    if len(opts) < 2:
+        errs.append(f"slide {slide_no}: sondaggio con meno di 2 opzioni")
+    visti = set()
+    for t in opts:
+        chiave = domanda_norm(str(t))
+        if chiave and chiave in visti:
+            errs.append(f"slide {slide_no}: opzioni ripetute nel sondaggio: {t!r}")
+            break
+        visti.add(chiave)
+    return errs
+
+
 def _val_workbook(block, slide_no):
     errs = []
     for w in (block if isinstance(block, list) else []):
@@ -970,6 +1108,21 @@ SCHEMA_FRAGMENTS = {
                    "elemento del gruppo 3", "elemento intruso"],
       "intruso": "elemento intruso",
       "spiegazione": "perché è l'intruso, 1 frase"},''',
+    "trova_domanda": '''"trova_domanda": {
+      "risposta": "risposta o esempio dato, 1 frase",
+      "opzioni": [
+        {"testo": "domanda che corrisponde a questa risposta", "corretta": true, "feedback": "perché è giusta"},
+        {"testo": "domanda sbagliata", "corretta": false, "feedback": "perché è sbagliata"},
+        {"testo": "altra domanda sbagliata", "corretta": false, "feedback": "perché è sbagliata"}
+      ],
+      "ok": "feedback quando la scelta è giusta",
+      "ko": "feedback quando la scelta è errata"
+    }''',
+    "sondaggio": '''"sondaggio": {
+      "domanda": "domanda di opinione o esperienza sul modulo, nessuna risposta sbagliata",
+      "opzioni": ["prima opzione", "seconda opzione", "terza opzione"],
+      "riflessione": "1 frase che collega l'opinione al concetto del modulo"
+    }''',
     "quiz_esame": '''"quiz_esame": {
       "domanda": "domanda di SINTESI, mai identica a quella del quiz del modulo",
       "opzioni": [
@@ -987,7 +1140,7 @@ SCHEMA_FRAGMENTS = {
 SCHEMA_ORDER = ("quiz_narrazione", "quiz", "abbinamenti", "vero_falso",
                 "sequenza", "compila", "scenari", "errori",
                 "classificazione", "flashcards", "workbook", "multi",
-                "intruso", "quiz_esame")
+                "intruso", "trova_domanda", "sondaggio", "quiz_esame")
 
 
 def schema_modulo(campi: Optional[list[str]] = None) -> str:
@@ -1077,6 +1230,16 @@ _SPECS_LIST = [
                  _norm_intruso, _usable_intruso, _build_intruso,
                  _val_intruso, "intruso", fallback=_fb_intruso,
                  player_fields=("instr", "items", "ok", "fb")),
+    ActivitySpec("invertita", "trova_domanda", "invertita", "trova la domanda",
+                 "trova_domanda", _norm_invertita, _usable_invertita,
+                 _build_invertita, _val_invertita, "invertita",
+                 fallback=_fb_invertita,
+                 player_fields=("instr", "risposta", "opts", "t", "ok", "ko", "fb")),
+    ActivitySpec("sondaggio", "sondaggio", "sondaggio", "opinione (sondaggio)",
+                 "sondaggio", _norm_sondaggio, _usable_sondaggio,
+                 _build_sondaggio, _val_sondaggio, "sondaggio",
+                 fallback=_fb_sondaggio,
+                 player_fields=("q", "opts", "riflessione")),
     ActivitySpec("esame", "quiz_esame", "quiz", "esame", "quiz_esame",
                  _norm_quiz, _usable_quiz, None, _val_quiz, "quiz",
                  fallback=_fb_quiz,
@@ -1093,7 +1256,7 @@ EXTRA_SPECS = {s.key: s for s in _SPECS_LIST
 # Ordine storico di precedenza nel ripiego statico iPhone
 _FALLBACK_KEYS = ("quiz", "scenario", "vf", "seq", "compila", "workbook",
                   "errore", "match", "flashcards", "classifica",
-                  "multi", "intruso")
+                  "multi", "intruso", "invertita", "sondaggio")
 
 
 def render_fallback_block(block, nm, idx, bidx):
@@ -1112,14 +1275,15 @@ def render_fallback_block(block, nm, idx, bidx):
 MODULE_ACTIVITY_FIELDS = (
     "quiz_narrazione", "quiz", "quiz_esame", "abbinamenti", "vero_falso",
     "sequenza", "compila", "scenari", "errori", "classificazione",
-    "flashcards", "workbook", "multi", "intruso",
+    "flashcards", "workbook", "multi", "intruso", "trova_domanda",
+    "sondaggio",
 )
 
 # Tutti i campi con un normalizzatore, nell'ordine in cui _check_struct li tocca
 MODULE_SPEC_FIELDS = [
     SPECS[k] for k in ("quiz", "match", "vf", "seq", "compila", "workbook",
                        "scenario", "errore", "classifica", "flashcards",
-                       "multi", "intruso", "esame")
+                       "multi", "intruso", "invertita", "sondaggio", "esame")
 ]
 
 # Campo del modulo -> spec (normalizzazione, soglia, schema)
@@ -1140,16 +1304,55 @@ def normalize_module(modulo: dict) -> dict:
 # --------------------------------------------------------------- rotazione / Bloom
 # Rotazione dei tipi extra (match non entra: vive solo nel riepilogo finale).
 EXTRA_ROTATION = ["vf", "compila", "seq", "classifica", "errore", "scenario",
-                  "flashcards", "workbook", "multi", "intruso"]
+                  "flashcards", "workbook", "multi", "intruso", "invertita",
+                  "sondaggio"]
 EXTRA_PRIORITY = ["classifica", "errore", "scenario", "seq", "workbook",
-                  "multi", "intruso", "compila", "vf", "flashcards"]
+                  "multi", "intruso", "invertita", "sondaggio", "compila",
+                  "vf", "flashcards"]
 ROT_PER_BLOOM = {
-    "conoscenza":   ["vf", "compila", "flashcards", "intruso", "workbook", "seq", "classifica", "errore", "scenario", "multi"],
-    "comprensione": ["vf", "flashcards", "workbook", "intruso", "scenario", "seq", "compila", "multi", "classifica", "errore"],
-    "applicazione": ["scenario", "seq", "errore", "workbook", "multi", "intruso", "compila", "vf", "classifica", "flashcards"],
-    "analisi":      ["errore", "classifica", "workbook", "seq", "multi", "intruso", "scenario", "compila", "vf", "flashcards"],
+    "conoscenza":   ["vf", "compila", "flashcards", "intruso", "workbook", "seq", "classifica", "errore", "scenario", "multi", "invertita", "sondaggio"],
+    "comprensione": ["vf", "flashcards", "workbook", "intruso", "scenario", "seq", "compila", "multi", "classifica", "errore", "invertita", "sondaggio"],
+    "applicazione": ["scenario", "seq", "errore", "workbook", "multi", "intruso", "compila", "vf", "classifica", "flashcards", "invertita", "sondaggio"],
+    "analisi":      ["errore", "classifica", "workbook", "seq", "multi", "intruso", "scenario", "compila", "vf", "flashcards", "invertita", "sondaggio"],
     "auto":         EXTRA_ROTATION,
 }
+# Tipo di interazione di ogni attività: nelle attività extra di un modulo non
+# vogliamo più di FAMILY_CAP attività della stessa famiglia (es. 3 scelte
+# multiple di fila). Prima la varietà dipendeva solo dall'ordine della
+# rotazione; con questo vincolo ogni modulo ha forme di esercizio diverse.
+FAMIGLIA = {
+    "quiz": "quiz", "esame": "quiz", "vf": "scegli", "compila": "scegli",
+    "multi": "scegli", "intruso": "scegli", "invertita": "scegli",
+    "seq": "ordina", "classifica": "ordina", "scenario": "situazione",
+    "errore": "correggi", "flashcards": "memorizza", "workbook": "scrivi",
+    "match": "abbina", "sondaggio": "opinione",
+}
+FAMILY_CAP = 2
+
+
+def _bilancia_famiglie(candidati: list[str], quanti: int) -> list[str]:
+    """Prende i primi `quanti` candidati con al più FAMILY_CAP per famiglia.
+
+    Se il vincolo non lascia abbastanza attività, completa con gli scartati:
+    meglio un'attività in più della stessa famiglia che una slide in meno.
+    """
+    scelti: list[str] = []
+    conta: dict[str, int] = {}
+    scartati: list[str] = []
+    for k in candidati:
+        if len(scelti) >= quanti:
+            break
+        fam = FAMIGLIA.get(k, k)
+        if conta.get(fam, 0) >= FAMILY_CAP:
+            scartati.append(k)
+            continue
+        scelti.append(k)
+        conta[fam] = conta.get(fam, 0) + 1
+    for k in scartati:
+        if len(scelti) >= quanti:
+            break
+        scelti.append(k)
+    return scelti
 FOCUS_ROTATION = (
     "definizioni e concetti chiave",
     "passaggi, cause ed effetti",
@@ -1204,7 +1407,7 @@ def extra_keys(i: int, modulo: Optional[dict] = None, profilo: Optional[dict] = 
     gia = set(usati)
     nuove = [k for k in disp if k not in gia]
     vecchie = [k for k in disp if k in gia]
-    return (nuove + vecchie)[:maxn]
+    return _bilancia_famiglie(nuove + vecchie, maxn)
 
 
 def _bloom_norm(value: Any) -> str:
@@ -1327,7 +1530,7 @@ def piano_moduli(moduli: Any, profilo: Optional[dict] = None) -> list[list[str]]
         rot = ROT_PER_BLOOM.get(obiettivo) or EXTRA_ROTATION
         quanti = min(len(rot), maxn + 1)
         ordine = sorted(range(len(rot)), key=lambda k: (uso.get(rot[k], 0), k))
-        scelti = [rot[k] for k in ordine[:quanti]]
+        scelti = _bilancia_famiglie([rot[k] for k in ordine], quanti)
         for k in scelti:
             uso[k] = uso.get(k, 0) + 1
         campi_extra = {EXTRA_SPECS[k].schema_field for k in scelti if k in EXTRA_SPECS}
@@ -1424,6 +1627,14 @@ def regole_attivita(campi: Any, scarso: bool = False) -> str:
         regole.append("- Trova l'intruso: 4-5 elementi brevi che condividono un "
                       "criterio e UNO solo che non lo rispetta; 'intruso' deve "
                       "copiare ESATTAMENTE uno degli elementi, con una spiegazione breve.")
+    if "trova_domanda" in campi:
+        regole.append("- Trova la domanda: 1 risposta o esempio breve, poi 3-4 domande "
+                      "candidate (UNA sola corretta) con feedback; le domande sbagliate "
+                      "devono essere plausibili ma non corrispondere alla risposta.")
+    if "sondaggio" in campi:
+        regole.append("- Sondaggio: 1 domanda di opinione o esperienza personale "
+                      "(mai di verifica), 3 opzioni brevi e distinte, nessuna corretta, "
+                      "con 1 frase di riflessione che la collega al modulo.")
     if scarso:
         regole.append("- MATERIALE SCARSO: se un'attività richiede contenuti "
                       "che nel documento non esistono, rendila più semplice "
@@ -1448,6 +1659,10 @@ def _testi_campo(modulo: dict, campo: str) -> list[str]:
         testi = [v.get("domanda")]
     elif campo == "intruso" and isinstance(v, dict):
         testi = [v.get("intruso")]
+    elif campo == "trova_domanda" and isinstance(v, dict):
+        testi = [v.get("risposta")]
+    elif campo == "sondaggio" and isinstance(v, dict):
+        testi = [v.get("domanda")]
     else:
         testi = []
     return [str(t).strip() for t in testi if t and str(t).strip()]
@@ -1525,7 +1740,7 @@ def problemi_moduli_attivita(moduli: Any, profilo: Optional[dict] = None,
     # Attività extra: un'affermazione, una frase, un termine o una situazione
     # ripetuta (o troppo simile) in due moduli è contenuto ripetuto.
     for campo in ("vero_falso", "flashcards", "scenari", "compila", "workbook",
-                  "multi", "intruso"):
+                  "multi", "intruso", "trova_domanda", "sondaggio"):
         visti_campo: list[tuple[int, str]] = []
         for i, m in enumerate(norm):
             testi = _testi_campo(m, campo)
@@ -1546,6 +1761,24 @@ def problemi_moduli_attivita(moduli: Any, profilo: Optional[dict] = None,
         for campo, motivi in list(issue["duplicati"].items()):
             issue["duplicati"][campo] = list(dict.fromkeys(motivi))
     return problemi
+
+
+def varieta_attivita(stats: Any) -> tuple:
+    """Tipi di attività davvero presenti nella lezione, per il report docente.
+
+    Ritorna (numero di tipi diversi, etichette in ordine di registro).
+    """
+    if not isinstance(stats, dict):
+        return (0, [])
+    visti_stat: set[str] = set()
+    etichette: list[str] = []
+    for spec in _SPECS_LIST:
+        if spec.stat in visti_stat:
+            continue
+        visti_stat.add(spec.stat)
+        if (stats.get(spec.stat) or 0) > 0:
+            etichette.append(spec.label)
+    return (len(etichette), etichette)
 
 
 # --------------------------------------------------------------- validazione slide
@@ -1592,7 +1825,8 @@ def validate_slides_activities(slides: Any) -> tuple:
     ordine = [SPECS["quiz"], SPECS["match"], SPECS["vf"], SPECS["seq"],
               SPECS["compila"], SPECS["scenario"], SPECS["errore"],
               SPECS["flashcards"], SPECS["classifica"], SPECS["workbook"],
-              SPECS["multi"], SPECS["intruso"]]
+              SPECS["multi"], SPECS["intruso"], SPECS["invertita"],
+              SPECS["sondaggio"]]
     for i, s in enumerate(slides):
         slide_no = i + 1
         for b in s.get("blocks", []):

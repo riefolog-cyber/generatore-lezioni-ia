@@ -123,12 +123,15 @@ URL, modello, chiave o parametri. La configurazione locale non va su git.
 
 Le attività di verifica sono pianificate per modulo in base al livello Bloom:
 il prompt chiede solo i tipi previsti, con uno schema ridotto e un taglio
-specifico per ogni modulo; ogni modulo riceve 4 attività extra, scelte lungo
-la lezione tra i 10 tipi previsti (vero/falso, compila il vuoto, sequenza,
-classificazione, trova l'errore, scenario, flashcards, quaderno, scelta
-multipla con più risposte corrette, trova l'intruso) in modo che non si
-ripetano tra moduli vicini, più una di riserva, con più elementi per
-esercizio. La correzione
+specifico per ogni modulo; ogni modulo riceve attività extra (3 per una
+lezione breve, 4 standard, 5 approfondita), scelte lungo la lezione tra i 12
+tipi previsti (vero/falso, compila il vuoto, sequenza, classificazione, trova
+l'errore, scenario, flashcards, quaderno, scelta multipla con più risposte
+corrette, trova l'intruso, trova la domanda, sondaggio di opinione) in modo
+che non si ripetano tra moduli vicini e con al massimo 2 attività della stessa
+famiglia per modulo, più una di riserva, con più elementi per esercizio. Il
+report docente mostra la varietà: quanti tipi diversi compaiono nella lezione.
+La correzione
 mirata segnala anche affermazioni, frasi, termini, situazioni e domande
 ripetute tra moduli. Il registro
 unico `app/tools/activity_types.py` definisce schema, normalizzazione, soglie,
@@ -153,8 +156,9 @@ costruzione della slide e validazione di ogni tipo.
 - **Lezione** in `app/lezioni/Nome_lesson/` (o file unico
   `Nome_singola.html`): apertura, moduli con spiegazione scritta, attività
   interattive (quiz, vero/falso, completa, ordina, casi pratici, trova
-  l'errore, trova l'intruso, scelta multipla con più risposte corrette,
-  abbinamenti), conclusione e riepilogo.
+  l'errore, trova l'intruso, trova la domanda, sondaggio di opinione,
+  scelta multipla con più risposte corrette, abbinamenti), conclusione e
+  riepilogo.
 - Il player è autogenerato: tema chiaro/scuro, tinta d'accento derivata dal
   titolo, correzione locale, punteggi, salvataggio della progressione,
   stampa/PDF, report scaricabile in CSV/JSON, appunti per slide.

@@ -88,7 +88,7 @@ def _check_no_bozza(bozza):
 
 MIN_MODULI = int(CONFIG.get("num_moduli_min", 4))
 MAX_MODULI = int(CONFIG.get("num_moduli_max", 7))
-CACHE_VERSION = "v9"  # bump: nuovi tipi multi e intruso nel piano attività
+CACHE_VERSION = "v10"  # bump: tipi invertita/sondaggio, extra per durata, mix per famiglia
 
 
 def _is_retryable(msg):
@@ -2209,6 +2209,8 @@ ICONS = {
     "classifica": "🗂️",
     "multi": "☑️",
     "intruso": "🕵️",
+    "invertita": "🔄",
+    "sondaggio": "📊",
     "end": "🏁",
 }
 
@@ -2261,10 +2263,10 @@ BLOOM_LABEL = {"conoscenza": "Conoscenza", "comprensione": "Comprensione",
 # genera attività adatte all'obiettivo del singolo modulo e non sempre lo
 # stesso mix di quattro tipi.
 _ATTIVITA_PER_BLOOM = {
-    "conoscenza": "ricordare e riconoscere: vero/falso, compila il vuoto, flashcards, trova l'intruso, sequenza.",
-    "comprensione": "spiegare e collegare: vero/falso, sequenza, scenario, workbook, compila, intruso.",
-    "applicazione": "usare una regola o una procedura: scenario, sequenza, workbook, scelta multipla (più risposte), intruso, errore.",
-    "analisi": "distinguere e valutare: trova l'errore, classificazione, scelta multipla (più risposte), intruso, workbook, scenario.",
+    "conoscenza": "ricordare e riconoscere: vero/falso, compila il vuoto, flashcards, trova l'intruso, sequenza, trova la domanda.",
+    "comprensione": "spiegare e collegare: vero/falso, sequenza, scenario, workbook, compila, intruso, sondaggio.",
+    "applicazione": "usare una regola o una procedura: scenario, sequenza, workbook, scelta multipla (più risposte), intruso, errore, trova la domanda.",
+    "analisi": "distinguere e valutare: trova l'errore, classificazione, scelta multipla (più risposte), intruso, workbook, scenario, trova la domanda.",
 }
 
 
@@ -2282,6 +2284,9 @@ def bloom_rubric_text(profilo, stats):
     # conteggio dei livelli Bloom dichiarati per modulo: prima la scelta
     # dell'LLM andava e non tornava, e il report non poteva dire quale modulo
     # era a Conoscenza e quale ad Analisi
+    n_tipi, tipi = activities.varieta_attivita(stats)
+    varieta = (f"Varietà: {n_tipi} tipi di attività diversi"
+               + (f" ({', '.join(tipi)}). " if tipi else ". "))
     per_modulo = stats.get("bloom_per_modulo") or {}
     if per_modulo:
         from collections import Counter
@@ -2297,17 +2302,23 @@ def bloom_rubric_text(profilo, stats):
                 f"classifica {stats.get('classifica', 0)}, "
                 f"flashcards {stats.get('flashcards', 0)}, "
                 f"multi {stats.get('multi', 0)}, intruso {stats.get('intruso', 0)}, "
+                f"trova domanda {stats.get('invertita', 0)}, "
+                f"sondaggio {stats.get('sondaggio', 0)}, "
                 f"glossario {stats.get('glossario', 0)} termini, "
                 f"abbinamenti {stats.get('matching', 0)}. "
-                f"Profilo: {profilo.get('durata', '?')}/{profilo.get('livello', '?')}/{ob}.")
+                + varieta
+                + f"Profilo: {profilo.get('durata', '?')}/{profilo.get('livello', '?')}/{ob}.")
     return (f"Rubrica Bloom — obiettivo «{ob}»: quiz {stats.get('quiz', 0)}, "
             f"V/F {stats.get('vf', 0)}, sequenze {stats.get('seq', 0)}, "
             f"compila {stats.get('compila', 0)}, scenari {stats.get('scenario', 0)}, "
             f"errori {stats.get('errore', 0)}, flashcards {stats.get('flashcards', 0)}, "
             f"multi {stats.get('multi', 0)}, intruso {stats.get('intruso', 0)}, "
+            f"trova domanda {stats.get('invertita', 0)}, "
+            f"sondaggio {stats.get('sondaggio', 0)}, "
             f"glossario {stats.get('glossario', 0)} termini, "
             f"abbinamenti {stats.get('matching', 0)}. "
-            f"Profilo: {profilo.get('durata', '?')}/{profilo.get('livello', '?')}/{ob}.")
+            + varieta
+            + f"Profilo: {profilo.get('durata', '?')}/{profilo.get('livello', '?')}/{ob}.")
 
 # Rotazione, priorità e soglie vivono nel registro unico activity_types.py;
 # qui restano gli alias usati dalla pipeline.
@@ -3103,7 +3114,8 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
           f'Scenari: {stats.get("scenario", 0)} | Errori: {stats.get("errore", 0)} | '
           f'Matching: {stats["matching"]} | Flashcards: {stats.get("flashcards", 0)} | '
           f'Classifica: {stats.get("classifica", 0)} | Quaderno: {stats.get("workbook", 0)} | '
-          f'Multi: {stats.get("multi", 0)} | Intruso: {stats.get("intruso", 0)}')
+          f'Multi: {stats.get("multi", 0)} | Intruso: {stats.get("intruso", 0)} | '
+          f'Trova domanda: {stats.get("invertita", 0)} | Sondaggio: {stats.get("sondaggio", 0)}')
     if errs:
         print("ERRORI:")
         for err in errs:

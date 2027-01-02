@@ -148,7 +148,8 @@ def check_data(L, errs, stats):
         for b in s.get("blocks", []):
             if any(k in b for k in ("quiz", "match", "vf", "seq", "compila",
                                     "workbook", "scenario", "errore", "flashcards",
-                                    "classifica", "glossario")):
+                                    "classifica", "glossario", "multi", "intruso",
+                                    "invertita", "sondaggio")):
                 acts += 1
         if s.get("audio"):
             if not (L / s["audio"].lstrip("./")).exists():
