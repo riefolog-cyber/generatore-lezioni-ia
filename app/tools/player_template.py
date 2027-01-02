@@ -315,13 +315,13 @@ def write_player(out_dir: Path, titolo: str, tema: str = 'dark') -> None:
 </div>
 <div id="examBanner" hidden></div>
 <div id="pbar" role="progressbar" aria-label="Avanzamento lezione" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="pfill"></div></div>
-<div id="map"></div>
 <main><div id="stage"><div id="slide" tabindex="-1"><noscript><div class="noscript-msg">Per svolgere la lezione serve JavaScript: aprila in un browser moderno (Chrome, Edge, Firefox, Safari) con JavaScript attivo. Il file unico inviato per email, nell'anteprima senza JavaScript, mostra comunque tutte le slide e le attività compilabili.</div></noscript></div></div></main>
 <!-- regione live DEDICATA: prima era aria-live sul contenitore della slide,
      quindi il lettore di schermo annunciava l'intero testo del capitolo a ogni
      cambio (oltre 100 parole, interrotto a metà) invece del titolo. -->
 <div id="slideAnnounce" class="sr" aria-live="polite" aria-atomic="true"></div>
 <nav>
+  <div id="map"></div>
   <button id="btnPrev">← Indietro</button>
   <div id="dots"></div>
   <button id="btnNext" class="primary">Avanti →</button>

@@ -672,9 +672,11 @@ function paintMap() {
         const st = el('button', 'st');
         st.type = 'button';
         st.appendChild(el('div', 'stico', (slides[m.i] && slides[m.i].icon) || '📘'));
-        st.appendChild(el('div', 'stlab', 'M' + m.n + ' · ' + m.label));
+        // etichetta breve: la mappa sta nella barra in basso accanto ai pallini
+        st.appendChild(el('div', 'stlab', 'M' + m.n));
         st.onclick = () => go(m.i);
-        st.title = m.label;
+        st.title = 'Modulo ' + m.n + ': ' + m.label;
+        st.setAttribute('aria-label', st.title);
         map.appendChild(st);
         _mapStations.push({ el: st, i: m.i });
       });
@@ -683,6 +685,8 @@ function paintMap() {
       stEnd.appendChild(el('div', 'stico', '🏁'));
       stEnd.appendChild(el('div', 'stlab', 'Fine'));
       stEnd.onclick = () => go(LAST);
+      stEnd.title = 'Vai alla fine della lezione';
+      stEnd.setAttribute('aria-label', 'Vai alla fine della lezione');
       map.appendChild(stEnd);
       _mapStations.push({ el: stEnd, i: LAST });
     }

@@ -221,8 +221,10 @@ def test_player_contains_new_features(tmp_path):
     assert "/api/classifica" not in js and "sendbtn" not in js
     # F3: attività classifica
     assert "blockClassify" in js and "clzone" in css
-    # F4: mappa del percorso
+    # F4: mappa del percorso, dentro la barra di navigazione in basso
     assert 'id="map"' in html and "paintMap" in js
+    nav = html[html.index("<nav>"):html.index("</nav>")]
+    assert '<div id="map"></div>' in nav
     # F5: badge
     assert "BADGES" in js and "btnBadges" in html and "badge-toast" in css
     # hook di avanzamento disponibile per adattatori esterni
@@ -331,12 +333,16 @@ def test_topbar_pannello_appiccicosa():
     assert "position:sticky" in css and "backdrop-filter" in css
 
 
-def test_mappa_mobile_mostra_etichetta_del_modulo_corrente():
-    """Su telefono le etichette della mappa sono nascoste (icone anonime), ma
-    quella del modulo corrente resta visibile: e' l'ancora di orientamento."""
-    from player_assets import base_css
+def test_mappa_compatta_in_basso_accanto_ai_pallini():
+    """La mappa dei moduli sta nella barra di navigazione in basso: recupera
+    spazio in alto per la lezione. Su telefono restano solo le icone."""
+    from player_assets import base_css, main_js
 
-    assert "#map .st.now .stlab { display: block; }" in base_css()
+    css = base_css()
+    js = main_js()
+    assert "#map .stlab,#map .st.now .stlab{display:none}" in css
+    assert "st.appendChild(el('div', 'stlab', 'M' + m.n));" in js
+    assert "#map{grid-column:1;grid-row:1;" in css
 
 
 def test_panel_css_senza_classi_orfane_note():

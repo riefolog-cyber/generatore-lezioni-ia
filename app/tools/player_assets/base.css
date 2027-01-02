@@ -1459,29 +1459,37 @@ header .mk::after{display:none}
   background:linear-gradient(90deg,var(--accent),var(--accent2));
 }
 
-/* ---- L.3 · mappa moduli -------------------------------------------------- */
-#map{width:calc(100% - 24px);max-width:940px;margin:0 auto;padding:2px 4px 1px;gap:5px}
-#map .st{min-width:74px;gap:2px}
-#map .stico{
-  width:24px;height:24px;font-size:13px;border-radius:8px;border:1px solid var(--hair2);
-  background:linear-gradient(180deg,var(--card2),var(--card));
-  box-shadow:0 3px 10px var(--cardsh);
+/* ---- L.3 · mappa moduli (in basso, dentro la barra di navigazione) ------- */
+#map{
+  flex:0 0 auto;flex-wrap:nowrap;align-items:center;gap:2px;
+  width:auto;max-width:none;margin:0;padding:0 5px 0 2px;
+  border-right:1px solid var(--hair);
 }
-@media (min-width:761px){#map::before{top:14px}}
-#map .st:hover .stico{border-color:var(--accent);transform:translateY(-2px)}
+#map::before{display:none}
+#map .st{
+  flex:0 0 auto;flex-direction:row;width:auto;min-width:0;min-height:0;height:auto;gap:3px;
+  padding:2px 4px;border-radius:8px;
+}
+#map .stico{
+  width:22px;height:22px;font-size:12px;border-radius:7px;border:1px solid var(--hair2);
+  background:linear-gradient(180deg,var(--card2),var(--card));
+  box-shadow:0 2px 6px var(--cardsh);
+}
+#map .st:hover .stico{border-color:var(--accent);transform:translateY(-1px)}
 #map .st.now .stico{
   border-color:var(--accent);background:var(--wash);
-  box-shadow:0 0 0 4px var(--wash);
+  box-shadow:0 0 0 3px var(--wash);
 }
 #map .st.reached .stico{
   border-color:var(--ok);
   background:color-mix(in srgb, var(--ok) 10%, transparent);
 }
 #map .stlab{
-  font-family:var(--font-ui);font-size:9.5px;font-weight:650;line-height:1.2;
-  letter-spacing:0;text-transform:none;max-width:104px;min-height:0;
-  -webkit-line-clamp:3;
+  display:block;font-family:var(--font-ui);font-size:10.5px;font-weight:700;line-height:1;
+  letter-spacing:0;text-transform:none;max-width:none;min-height:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:1;
 }
+#map .st.now .stlab{color:var(--text)}
 
 /* ---- L.4 · foglio slide -------------------------------------------------- */
 #stage{padding:4px 12px 6px}
@@ -1621,7 +1629,7 @@ header .mk::after{display:none}
 
 /* ---- L.6 · navigazione --------------------------------------------------- */
 nav{
-  width:fit-content;max-width:940px;margin:2px auto 3px;padding:2px 6px;
+  width:fit-content;max-width:calc(100vw - 24px);margin:2px auto 3px;padding:2px 6px;
   border:1px solid var(--hair);border-radius:16px;background:var(--card);
   box-shadow:0 14px 34px var(--cardsh);
   backdrop-filter:none;-webkit-backdrop-filter:none;
@@ -1728,8 +1736,16 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
   #slide h2{font-size:20px}
   #slide .quiz,#slide .scn,#slide .vf,#slide .seq,#slide .wbk,#slide .match,
   #slide .cmp,#slide .flash,#slide .classify{padding:16px 14px;border-radius:15px}
-  nav{width:calc(100% - 18px);margin:2px auto 4px;padding:3px 6px calc(3px + env(safe-area-inset-bottom));border-radius:13px}
-  nav button{padding:8px 12px;flex:1 1 0}
+  nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 6px;width:calc(100% - 18px);margin:2px auto 4px;padding:3px 6px calc(3px + env(safe-area-inset-bottom));border-radius:13px}
+  nav button{padding:8px 12px;flex:0 0 auto;width:100%}
+  /* riga 1: mappa (solo icone) + pallini; riga 2: Indietro / Avanti */
+  #map{grid-column:1;grid-row:1;justify-self:start;width:auto;padding:0 4px 0 0}
+  #map .st{gap:0;padding:2px}
+  #map .stico{width:24px;height:24px;font-size:12px}
+  #map .stlab,#map .st.now .stlab{display:none}
+  #dots{grid-column:2;grid-row:1;flex:0 0 auto;width:auto;min-width:0;justify-content:flex-start}
+  #btnPrev{grid-column:1;grid-row:2}
+  #btnNext{grid-column:2;grid-row:2}
 }
 @media (max-width:440px){
   #slide{padding:18px 14px 22px;border-radius:16px}
@@ -1739,6 +1755,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
 }
 @media (pointer:coarse){
   .hbtn,nav button,.btn,.hchip{min-height:44px}
+  nav #map button{min-height:0;min-width:0}
   .hbtn{min-width:44px}
   .opt{padding-top:16px;padding-bottom:16px}
 }
