@@ -483,7 +483,7 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
    monca e non poteva sapere che il resto esisteva */
 .fcdef { font-size: 12.5px; line-height: 1.55; margin-top: 8px; overflow-y: auto; max-height: 9em; }
 .fchint { margin-top: auto; font-size: 10.5px; color: var(--ink2); font-style: italic; }
-/* carta già girata: non si torna indietro (si gira una volta sola) */
+/* carta girata: non si gira di nuovo finché non torna sulla faccia originale */
 .fcard.flip { cursor: default; }
 .fcard.flip .fchint { color: var(--ok); font-style: normal; font-weight: 700; }
 .fcdots { display: flex; gap: 7px; justify-content: center; margin-top: 12px; }
@@ -1084,7 +1084,7 @@ button, .hchip, .abar, .hbtn { touch-action: manipulation;
      il bordo dello schermo */
   .sumcard { flex: 1 1 100%; min-width: 0; }
   .modnav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .fcard { width: calc(50% - 6px); height: 124px; }
+  .fcard { height: 124px; }
 }
 @media (max-width: 360px) {
   /* iPhone SE 1a gen / 5s: a 320px l'header non ci sta e il titolo collassa */
