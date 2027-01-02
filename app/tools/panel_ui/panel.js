@@ -730,6 +730,10 @@ function _caricaOpzioni() {
       const el = document.getElementById(id);
       if (el && typeof p[id] === 'boolean') el.checked = p[id];
     });
+    // «File unico» è l'opzione predefinita: si ripristina a ogni apertura,
+    // così il docente non deve spuntarla a mano ogni volta.
+    const _su = document.getElementById('singleAll');
+    if (_su) _su.checked = true;
   } catch (e) {}
 }
 function _salvaOpzioni() {
