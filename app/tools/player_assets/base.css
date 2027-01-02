@@ -357,6 +357,10 @@ main { position: relative; z-index: 1; flex: 1; display: flex; min-height: 0; }
 }
 .quiz .revealed .opt:not(.correct):not(.wrong),
 .scn .revealed .opt:not(.correct):not(.wrong) { opacity: .55; }
+.opt.selected { border-color: var(--accent); background: var(--wash); }
+.opt.selected .letter { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.multi-hint { font-size: 12.5px; font-weight: 600; color: var(--ink2); margin: -2px 0 2px; }
+.multi-check { align-self: flex-start; margin-top: 2px; }
 .opt.correct { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--d0)); }
 .opt.correct .letter { background: var(--ok); color: #04110a; border-color: var(--ok); }
 .opt.wrong { border-color: var(--ko); background: color-mix(in srgb, var(--ko) 10%, var(--d0)); }
@@ -1475,7 +1479,7 @@ header .mk::after{display:none}
   background:linear-gradient(180deg,var(--card2),var(--card));
   box-shadow:0 2px 6px var(--cardsh);
 }
-#map .st:hover .stico{border-color:var(--accent);transform:translateY(-1px)}
+#map .st:hover .stico{border-color:var(--accent);transform:translateY(-2px)}
 #map .st.now .stico{
   border-color:var(--accent);background:var(--wash);
   box-shadow:0 0 0 3px var(--wash);

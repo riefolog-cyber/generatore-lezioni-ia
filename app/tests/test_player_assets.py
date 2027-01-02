@@ -170,6 +170,13 @@ def _blocchi_reali_dal_registro():
              "chiavi": ["unita", "vita"]},
             {"domanda": "D2?", "risposta": "processo piante",
              "chiavi": ["processo", "piante"]}],
+        "multi": {"domanda": "Quali sono vere?", "opzioni": [
+            {"testo": "A", "corretta": True, "feedback": "sì"},
+            {"testo": "B", "corretta": True, "feedback": "sì"},
+            {"testo": "C", "corretta": False, "feedback": "no"}],
+            "ok": "Esatto", "ko": "Riprova"},
+        "intruso": {"elementi": ["a", "b", "c", "d"], "intruso": "d",
+                    "spiegazione": "perché"},
     }
     struct = {"titolo": "T",
               "moduli": [dict(modulo, titolo=f"M{i}") for i in range(4)]}

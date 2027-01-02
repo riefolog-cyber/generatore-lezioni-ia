@@ -217,7 +217,7 @@ if (HASH_SLIDE >= 0 && FOCUS_SLIDE < 0) cur = HASH_SLIDE;
 window.addEventListener('pagehide', saveProg);
 window.addEventListener('beforeunload', saveProg);
 const ACT_TYPES = ['quiz', 'match', 'vf', 'seq', 'compila', 'workbook',
-                   'scenario', 'errore', 'classifica'];
+                   'scenario', 'errore', 'classifica', 'multi', 'intruso'];
 // Modalità "una sola attività": il docente condivide ?attivita=N e gli alunni
 // vedono SOLO il percorso che parte da quella slide (niente mappa, ricerca,
 // esame né salti a slide esterne): cliccando Avanti si prosegue il modulo.
@@ -484,7 +484,8 @@ function blankCount(it) {
 function slideTotal(i) {
   let t = 0;
   for (const b of slides[i].blocks || []) {
-    if (b.quiz || b.scenario || b.seq || b.errore || b.match || b.flashcards) t += 1;
+    if (b.quiz || b.scenario || b.seq || b.errore || b.match || b.flashcards
+        || b.multi || b.intruso) t += 1;
     else if (b.classifica) t += (b.classifica.items || []).length;
     else if (b.vf) t += b.vf.length;
     else if (b.compila) t += b.compila.reduce((n, it) => n + blankCount(it), 0);
@@ -519,7 +520,9 @@ function grade(i) {
       const got = r.vf.slice(0, b.vf.length).filter(Boolean).length;
       e += got;
       log('verofalso', b.vf.length === 0 || got === b.vf.length);
-    } else if (b.compila && Array.isArray(r.compila)) {
+    }     else if (b.multi && r.multi !== undefined) { e += r.multi ? 1 : 0; log('multi', r.multi); }
+    else if (b.intruso && r.intruso !== undefined) { e += r.intruso ? 1 : 0; log('intruso', r.intruso); }
+    else if (b.compila && Array.isArray(r.compila)) {
       const tot = b.compila.reduce((n, it) => n + blankCount(it), 0);
       const got = r.compila.slice(0, tot).filter(Boolean).length;
       e += got;
@@ -1444,6 +1447,8 @@ function renderBlock(b, idx, bidx) {
   if (b.match) return blockMatch(b.match, idx, bidx);
   if (b.flashcards) return blockFlashcards(b.flashcards, idx);
   if (b.classifica) return blockClassify(b.classifica, idx);
+  if (b.multi) return blockMulti(b.multi, idx, bidx);
+  if (b.intruso) return blockIntruso(b.intruso, idx, bidx);
   // tipo di blocco sconosciuto (o vuoto): niente da mostrare.
   // Restituiva un TextNode vuoto, che in render() finiva in
   // `b.style.animationDelay` -> TypeError e slide BLANKCA.
@@ -1547,6 +1552,134 @@ function blockQuiz(q, idx, bidx) {
       const btns = [...w.querySelectorAll('.opt')];
       let cb = btns.find(x => +x.dataset.k === rq.quizK);
       if (!cb && rq.quiz) cb = btns.find(x => +x.dataset.k === giIdx);
+      if (cb) reveal(cb);
+      else w.classList.add('revealed');
+    }
+  } catch (e) {}
+  return w;
+}
+
+function blockMulti(s, idx, bidx) {
+  const w = el('div', 'quiz multi');
+  w.appendChild(el('q', null, s.q));
+  w.appendChild(el('p', 'multi-hint', 'Più di una risposta è corretta: selezionale tutte, poi controlla.'));
+  const shown = s.opts || [];
+  const order = stableOrder(idx, bidx, 'multi', shown.length,
+                            () => shuffle(shown.map((_, k) => k)));
+  const scelti = new Set();
+  order.forEach((k, pos) => {
+    const o = shown[k];
+    const btn = el('button', 'opt');
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', 'false');
+    btn.appendChild(el('span', 'letter', String.fromCharCode(65 + pos)));
+    btn.appendChild(el('span', null, o.t));
+    btn.dataset.k = k;
+    btn.onclick = () => {
+      if (w.classList.contains('revealed')) return;
+      if (scelti.has(k)) scelti.delete(k); else scelti.add(k);
+      btn.classList.toggle('selected', scelti.has(k));
+      btn.setAttribute('aria-pressed', scelti.has(k) ? 'true' : 'false');
+    };
+    w.appendChild(btn);
+  });
+  const check = el('button', 'abar multi-check', 'Controlla');
+  w.appendChild(check);
+  const fb = el('div', 'fb');
+  w.appendChild(fb);
+  const reveal = () => {
+    if (w.classList.contains('revealed')) return;
+    w.classList.add('revealed');
+    check.hidden = true;
+    const good = shown.length > 0
+      && shown.every((o, k) => (!!o.ok) === scelti.has(k));
+    w.querySelectorAll('.opt').forEach(btn => {
+      const k = +btn.dataset.k;
+      const o = shown[k];
+      const sel = scelti.has(k);
+      btn.classList.remove('selected');
+      if (o.ok) {
+        btn.classList.add('correct');
+        btn.querySelector('.letter').textContent = '✓';
+      } else if (sel) {
+        btn.classList.add('wrong');
+        btn.querySelector('.letter').textContent = '✗';
+      }
+    });
+    fb.innerHTML = '';
+    const extra = shown.filter((o, k) => ((!!o.ok) !== scelti.has(k)) && o.fb)
+      .map(o => o.fb).join(' ');
+    fb.appendChild(answerFeedback(good, s.ok, s.ko, extra));
+    if (!good) {
+      const giuste = shown.filter(o => o.ok).map(o => o.t).join(' · ');
+      fb.appendChild(el('div', 'fb ok giusto', '✓ Risposte corrette: ' + giuste));
+    }
+    results[idx] = results[idx] || {};
+    results[idx].multi = good;
+    results[idx].multiSel = [...scelti];
+    paintDots();
+  };
+  check.onclick = reveal;
+  try {
+    const rm = results[idx];
+    if (rm && rm.multi !== undefined) {
+      (rm.multiSel || []).forEach(k => scelti.add(+k));
+      w.querySelectorAll('.opt').forEach(btn => {
+        const on = scelti.has(+btn.dataset.k);
+        btn.classList.toggle('selected', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      reveal();
+    }
+  } catch (e) {}
+  return w;
+}
+
+function blockIntruso(s, idx, bidx) {
+  const w = el('div', 'quiz intruso');
+  w.appendChild(el('q', null, s.instr));
+  const items = s.items || [];
+  const order = stableOrder(idx, bidx, 'intruso', items.length,
+                            () => shuffle(items.map((_, k) => k)));
+  order.forEach((k, pos) => {
+    const btn = el('button', 'opt');
+    btn.type = 'button';
+    btn.appendChild(el('span', 'letter', String.fromCharCode(65 + pos)));
+    btn.appendChild(el('span', null, items[k]));
+    btn.dataset.k = k;
+    w.appendChild(btn);
+  });
+  const fb = el('div', 'fb');
+  w.appendChild(fb);
+  const reveal = (btn) => {
+    const k = +btn.dataset.k;
+    const good = k === s.ok;
+    w.classList.add('revealed');
+    w.querySelectorAll('.opt').forEach(b2 => b2.classList.remove('correct', 'wrong'));
+    btn.classList.add(good ? 'correct' : 'wrong');
+    btn.querySelector('.letter').textContent = good ? '✓' : '✗';
+    if (!good) {
+      const g = [...w.querySelectorAll('.opt')].find(x => +x.dataset.k === s.ok);
+      if (g) { g.classList.add('correct'); g.querySelector('.letter').textContent = '✓'; }
+    }
+    fb.innerHTML = '';
+    fb.appendChild(answerFeedback(good, "Esatto: è l'intruso!", 'Non è lui.', s.fb || ''));
+    results[idx] = results[idx] || {};
+    results[idx].intruso = good;
+    results[idx].intrusoK = k;
+    paintDots();
+  };
+  w.querySelectorAll('.opt').forEach(btn => {
+    btn.onclick = () => {
+      if (w.classList.contains('revealed')) return;
+      reveal(btn);
+    };
+  });
+  try {
+    const ri = results[idx];
+    if (ri && ri.intruso !== undefined) {
+      const btns = [...w.querySelectorAll('.opt')];
+      const cb = btns.find(x => +x.dataset.k === ri.intrusoK);
       if (cb) reveal(cb);
       else w.classList.add('revealed');
     }
@@ -2892,7 +3025,8 @@ function go(i) {
 const OV_LABELS = {quiz: 'Quiz', match: 'Abbinamenti', vf: 'Vero / falso',
   seq: 'Ordina la sequenza', compila: 'Compila il vuoto', workbook: 'Quaderno',
   scenario: 'Cosa faresti?', errore: "Trova l'errore", classifica: 'Smista',
-  flashcards: 'Flashcard'};
+  flashcards: 'Flashcard', multi: 'Più risposte corrette',
+  intruso: "Trova l'intruso"};
 function _ovTipo(i) {
   for (const b of (slides[i].blocks || []))
     for (const k in OV_LABELS) if (b && b[k]) return OV_LABELS[k];
@@ -3108,6 +3242,12 @@ function printLesson() {
         + '<p><i>Correzione: ' + esc(b.errore.correzione || '') + '</i></p>';
       else if (b.workbook) body += '<p><b>Quaderno:</b></p><ul>' + (b.workbook || []).map(w =>
         '<li>' + esc(w.q || '') + ' <i>(parole chiave: ' + esc(w.k || '') + ')</i></li>').join('') + '</ul>';
+      else if (b.multi) body += '<p><b>Più risposte corrette:</b> ' + esc(b.multi.q || '') + '</p><ul>'
+        + (b.multi.opts || []).map(o => '<li>' + esc(o.t || '')
+          + (o.ok ? ' <i>(corretta)</i>' : '') + '</li>').join('') + '</ul>';
+      else if (b.intruso) body += '<p><b>Trova l\'intruso:</b> ' + esc(b.intruso.instr || '') + '</p><ul>'
+        + (b.intruso.items || []).map((x, k) => '<li>' + esc(x)
+          + (k === b.intruso.ok ? ' <i>(intruso)</i>' : '') + '</li>').join('') + '</ul>';
       else if (b.img && /^data:image\//i.test(b.img.src || ''))
         body += '<p><img alt="" loading="lazy" decoding="async" style="max-width:100%" src="' + esc(b.img.src) + '"></p>';
     });

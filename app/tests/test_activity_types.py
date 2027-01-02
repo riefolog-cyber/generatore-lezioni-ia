@@ -39,7 +39,8 @@ def _struttura(**extra):
 def test_registro_completo_e_coerente():
     """Tutti i tipi del player/generatore sono nel registro una volta sola."""
     chiavi_attese = {"quiz", "vf", "seq", "compila", "workbook", "scenario",
-                     "errore", "classifica", "flashcards", "match", "esame"}
+                     "errore", "classifica", "flashcards", "match", "esame",
+                     "multi", "intruso"}
     assert set(act.SPECS) == chiavi_attese
     # ogni campo dello schema modulo ha un frammento
     for campo in act.SCHEMA_ORDER:
@@ -89,6 +90,15 @@ def test_ogni_attivita_arriva_alla_slide_e_si_valida(tmp_path):
         "flashcards": {"flashcards": [
             {"termine": "Uno", "definizione": "Primo"},
             {"termine": "Due", "definizione": "Secondo"}]},
+        "multi": {"multi": {
+            "domanda": "Quali sono proprietà dell'acqua?",
+            "opzioni": [{"testo": "Liquida a 20 gradi", "corretta": True},
+                        {"testo": "Incolore", "corretta": True},
+                        {"testo": "Infiammabile", "corretta": False}],
+            "ok": "Esatto", "ko": "Riprova"}},
+        "intruso": {"intruso": {
+            "elementi": ["mela", "pera", "banana", "martello"],
+            "intruso": "martello", "spiegazione": "gli altri sono frutti"}},
     }
     for tipo, extra in casi.items():
         struct = _struttura(**extra)
@@ -157,9 +167,10 @@ def test_piano_attivita_segue_il_bloom_e_taglia_lo_schema():
     analisi = {"obiettivo": "analisi"}
     campi = act.planned_fields(0, analisi, {})
     for atteso in ("quiz", "quiz_esame", "abbinamenti", "errori",
-                   "classificazione", "workbook", "sequenza", "scenari"):
+                   "classificazione", "workbook", "sequenza", "multi"):
         assert atteso in campi
-    for escluso in ("flashcards", "compila", "vero_falso"):
+    for escluso in ("flashcards", "compila", "vero_falso", "scenari",
+                    "intruso"):
         assert escluso not in campi
     schema = act.schema_modulo(campi)
     assert '"errori":' in schema and '"flashcards":' not in schema
@@ -191,7 +202,8 @@ def test_piano_lezione_alterna_i_tipi_tra_i_moduli():
     for e in extras:
         assert len(e) == 5, e  # 4 attività extra + 1 di riserva
     assert extras[0] != extras[1] and extras[1] != extras[2]
-    assert len(extras[0] | extras[1]) == 8
+    assert len(extras[0] | extras[1]) == len(act.EXTRA_ROTATION)
+    assert len(act.EXTRA_ROTATION) == 10
     # ogni campo del piano esiste nello schema del modulo
     for campi in piano:
         assert all(c in act.SCHEMA_ORDER for c in campi)
@@ -247,12 +259,14 @@ def test_prompt_modulo_chiede_solo_le_attivita_previste(monkeypatch):
         assert "TAGLIO DI QUESTO MODULO:" in p
     # moduli consecutivi: mix di tipi diversi, non lo stesso elenco ripetuto
     assert '"errori": [' in prompts[0] and '"sequenza": {' in prompts[0]
-    assert '"scenari": [' in prompts[0]
+    assert '"multi": {' in prompts[0]
+    assert '"scenari": [' not in prompts[0]
     assert '"flashcards": [' not in prompts[0]
     assert '"compila": [' not in prompts[0]
-    # il secondo modulo riceve i tipi rimasti (flashcards, compila, vero/falso)
+    # il secondo modulo riceve i tipi rimasti (intruso, scenari, flashcards…)
     assert '"flashcards": [' in prompts[1] and '"compila": [' in prompts[1]
-    assert '"vero_falso": [' in prompts[1]
+    assert '"vero_falso": [' in prompts[1] and '"intruso": {' in prompts[1]
+    assert '"scenari": [' in prompts[1]
     assert '"sequenza": {' not in prompts[1]
     assert all(m.get("quiz") and m.get("quiz_esame") for m in struct["moduli"])
 
@@ -295,6 +309,11 @@ def test_ripiego_statico_gestito_dal_registro():
         "flashcards": {"cards": [{"t": "Termine", "d": "Definizione"}]},
         "classifica": {"cats": ["A", "B"], "items": [{"t": "x", "cat": 0}]},
         "workbook": [{"q": "Scrivi", "ai": "aiuto"}],
+        "multi": {"q": "Quali?", "opts": [
+            {"t": "A", "ok": True}, {"t": "B", "ok": True},
+            {"t": "C", "ok": False}]},
+        "intruso": {"instr": "Quale non c'entra?", "items": ["a", "b", "c", "d"],
+                    "ok": 3, "fb": "perché"},
     }
     for chiave, payload in payloads.items():
         spec = act.SPECS[chiave]
@@ -387,6 +406,16 @@ def _att_completa(domanda="Cos'e' l'acqua?", esame="Spiega il ciclo dell'acqua."
              "chiavi": ["unita", "vita"], "spiegazione": "perche'", "aiuto": "suggerimento"},
             {"domanda": "Definisci B?" + v, "risposta": "processo delle piante",
              "chiavi": ["processo", "piante"], "spiegazione": "perche'", "aiuto": "suggerimento"}],
+        "multi": {
+            "domanda": "Quali affermazioni sono vere?" + v,
+            "opzioni": [{"testo": "Giusta uno" + v, "corretta": True},
+                        {"testo": "Giusta due" + v, "corretta": True},
+                        {"testo": "Sbagliata" + v, "corretta": False}],
+            "ok": "Esatto", "ko": "Riprova"},
+        "intruso": {
+            "elementi": ["uno", "due", "tre", "intruso" + v],
+            "intruso": "intruso" + v,
+            "spiegazione": "gli altri sono del gruppo"},
     }
 
 

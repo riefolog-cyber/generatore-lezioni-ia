@@ -88,7 +88,7 @@ def _check_no_bozza(bozza):
 
 MIN_MODULI = int(CONFIG.get("num_moduli_min", 4))
 MAX_MODULI = int(CONFIG.get("num_moduli_max", 7))
-CACHE_VERSION = "v8"  # bump: 4 attività extra per modulo e piano vario su tutta la lezione
+CACHE_VERSION = "v9"  # bump: nuovi tipi multi e intruso nel piano attività
 
 
 def _is_retryable(msg):
@@ -2207,6 +2207,8 @@ ICONS = {
     "gloss": "📖",
     "exam": "🎓",
     "classifica": "🗂️",
+    "multi": "☑️",
+    "intruso": "🕵️",
     "end": "🏁",
 }
 
@@ -2259,10 +2261,10 @@ BLOOM_LABEL = {"conoscenza": "Conoscenza", "comprensione": "Comprensione",
 # genera attività adatte all'obiettivo del singolo modulo e non sempre lo
 # stesso mix di quattro tipi.
 _ATTIVITA_PER_BLOOM = {
-    "conoscenza": "ricordare e riconoscere: vero/falso, compila il vuoto, flashcards, sequenza.",
-    "comprensione": "spiegare e collegare: vero/falso, sequenza, scenario, workbook, compila.",
-    "applicazione": "usare una regola o una procedura: scenario, sequenza, workbook, compila, errore.",
-    "analisi": "distinguere e valutare: trova l'errore, classificazione, workbook, scenario, sequenza.",
+    "conoscenza": "ricordare e riconoscere: vero/falso, compila il vuoto, flashcards, trova l'intruso, sequenza.",
+    "comprensione": "spiegare e collegare: vero/falso, sequenza, scenario, workbook, compila, intruso.",
+    "applicazione": "usare una regola o una procedura: scenario, sequenza, workbook, scelta multipla (più risposte), intruso, errore.",
+    "analisi": "distinguere e valutare: trova l'errore, classificazione, scelta multipla (più risposte), intruso, workbook, scenario.",
 }
 
 
@@ -2294,6 +2296,7 @@ def bloom_rubric_text(profilo, stats):
                 f"errori {stats.get('errore', 0)}, "
                 f"classifica {stats.get('classifica', 0)}, "
                 f"flashcards {stats.get('flashcards', 0)}, "
+                f"multi {stats.get('multi', 0)}, intruso {stats.get('intruso', 0)}, "
                 f"glossario {stats.get('glossario', 0)} termini, "
                 f"abbinamenti {stats.get('matching', 0)}. "
                 f"Profilo: {profilo.get('durata', '?')}/{profilo.get('livello', '?')}/{ob}.")
@@ -2301,6 +2304,7 @@ def bloom_rubric_text(profilo, stats):
             f"V/F {stats.get('vf', 0)}, sequenze {stats.get('seq', 0)}, "
             f"compila {stats.get('compila', 0)}, scenari {stats.get('scenario', 0)}, "
             f"errori {stats.get('errore', 0)}, flashcards {stats.get('flashcards', 0)}, "
+            f"multi {stats.get('multi', 0)}, intruso {stats.get('intruso', 0)}, "
             f"glossario {stats.get('glossario', 0)} termini, "
             f"abbinamenti {stats.get('matching', 0)}. "
             f"Profilo: {profilo.get('durata', '?')}/{profilo.get('livello', '?')}/{ob}.")
@@ -3098,7 +3102,8 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
           f'Sequenze: {stats.get("seq", 0)} | Compila: {stats.get("compila", 0)} | '
           f'Scenari: {stats.get("scenario", 0)} | Errori: {stats.get("errore", 0)} | '
           f'Matching: {stats["matching"]} | Flashcards: {stats.get("flashcards", 0)} | '
-          f'Classifica: {stats.get("classifica", 0)} | Quaderno: {stats.get("workbook", 0)}')
+          f'Classifica: {stats.get("classifica", 0)} | Quaderno: {stats.get("workbook", 0)} | '
+          f'Multi: {stats.get("multi", 0)} | Intruso: {stats.get("intruso", 0)}')
     if errs:
         print("ERRORI:")
         for err in errs:

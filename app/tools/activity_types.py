@@ -93,6 +93,56 @@ def _norm_quiz(value):
             "ok": str(q.get("ok") or ""), "ko": str(q.get("ko") or "")}
 
 
+def _norm_multi(value):
+    """Scelta multipla con PIÙ risposte corrette: almeno 2 giuste e 1 errata."""
+    if not (isinstance(value, dict) and value.get("domanda")):
+        return None
+    raw = value.get("opzioni") if isinstance(value.get("opzioni"), list) else []
+    visti = set()
+    opts = []
+    for o in raw:
+        if not isinstance(o, dict) or not str(o.get("testo") or "").strip():
+            continue
+        t = str(o["testo"]).strip()
+        if t.lower() in visti:
+            continue
+        visti.add(t.lower())
+        opts.append({"testo": t, "corretta": bool(o.get("corretta")),
+                     "feedback": str(o.get("feedback") or "")})
+    if len(opts) > 5:
+        giuste = [o for o in opts if o["corretta"]][:3]
+        sbagliate = [o for o in opts if not o["corretta"]][:2]
+        opts = [o for o in opts if o in giuste or o in sbagliate]
+    n_ok = sum(1 for o in opts if o["corretta"])
+    if len(opts) < 3 or n_ok < 2 or n_ok == len(opts):
+        return None
+    return {"domanda": str(value["domanda"]), "opzioni": opts,
+            "ok": str(value.get("ok") or ""), "ko": str(value.get("ko") or "")}
+
+
+def _norm_intruso(value):
+    """Trova l'intruso: 4-5 elementi, uno non appartiene al gruppo."""
+    if not (isinstance(value, dict) and isinstance(value.get("elementi"), list)):
+        return None
+    visti = set()
+    items = []
+    for x in value["elementi"]:
+        t = " ".join(str(x).split())[:80]
+        if not t or t.lower() in visti:
+            continue
+        visti.add(t.lower())
+        items.append(t)
+    items = items[:5]
+    intruso = " ".join(str(value.get("intruso") or "").split())
+    match = next((x for x in items if x.lower() == intruso.lower()), None)
+    if len(items) < 4 or not match:
+        return None
+    return {"istruzione": str(value.get("istruzione") or
+                              "Quale elemento non appartiene al gruppo?"),
+            "elementi": items, "intruso": match,
+            "spiegazione": str(value.get("spiegazione") or "")}
+
+
 def _norm_abbinamenti(value):
     if not isinstance(value, list):
         return []
@@ -319,6 +369,19 @@ def _usable_workbook(v):
         for x in v))
 
 
+def _usable_multi(v):
+    if not (isinstance(v, dict) and v.get("domanda")):
+        return False
+    opts = v.get("opzioni") or []
+    n_ok = sum(1 for o in opts if isinstance(o, dict) and o.get("corretta"))
+    return len(opts) >= 3 and n_ok >= 2 and n_ok < len(opts)
+
+
+def _usable_intruso(v):
+    return (isinstance(v, dict) and len(v.get("elementi") or []) >= 4
+            and v.get("intruso") in (v.get("elementi") or []))
+
+
 # --------------------------------------------------------------- costruttori slide
 def _build_vf(v, i, ctx):
     if len(v) < 2:
@@ -405,6 +468,37 @@ def _build_errori(v, i, ctx):
                          "spiegazione": e0.get("spiegazione") or ""}}],
             "Caccia all'errore: leggi il brano, individua la parte sbagliata e correggila.",
             ctx["icons"]["errore"])
+
+
+def _build_multi(v, i, ctx):
+    if not (isinstance(v, dict) and v.get("domanda")):
+        return None
+    opts = [{"t": o["testo"], "ok": bool(o["corretta"]),
+             "fb": o.get("feedback") or ""} for o in v.get("opzioni", [])]
+    if sum(1 for o in opts if o["ok"]) < 2 or all(o["ok"] for o in opts):
+        return None
+    return (f"Scegli tutte le risposte corrette — modulo {i + 1}",
+            [{"callout": "Più risposte corrette"},
+             {"multi": {"q": v["domanda"], "opts": opts,
+                        "ok": v.get("ok") or "Esatto!",
+                        "ko": v.get("ko") or "Rileggi e prova di nuovo."}}],
+            "Qui più di una risposta è corretta: selezionale tutte e poi controlla.",
+            ctx["icons"]["multi"])
+
+
+def _build_intruso(v, i, ctx):
+    if not (isinstance(v, dict) and len(v.get("elementi") or []) >= 4
+            and v.get("intruso") in v["elementi"]):
+        return None
+    items = list(v["elementi"])
+    return (f"Trova l'intruso — modulo {i + 1}",
+            [{"callout": "Trova l'intruso"},
+             {"intruso": {"instr": v.get("istruzione")
+                          or "Quale elemento non appartiene al gruppo?",
+                          "items": items, "ok": items.index(v["intruso"]),
+                          "fb": v.get("spiegazione") or ""}}],
+            "Uno di questi elementi non c'entra: individualo e leggi perché.",
+            ctx["icons"]["intruso"])
 
 
 def _build_classifica(v, i, ctx):
@@ -535,6 +629,30 @@ def _fb_match(block, nm, idx, bidx):
             for di, d in enumerate(defs))
         out.append(f'<p><label><b>{mi + 1}. {_fb_esc(pr.get("term") or "")}</b><br>'
                    f'<select name="{nm}m{mi}">{opts}</select></label></p>')
+    return "".join(out)
+
+
+def _fb_multi(block, nm, idx, bidx):
+    mp = block if isinstance(block, dict) else {}
+    out = [f"<fieldset><legend><b>Più risposte corrette:</b> {_fb_esc(mp.get('q') or '')}</legend>"]
+    for oi, o in enumerate(_fb_dicts(mp.get("opts"))):
+        out.append(f'<label class="iph-opt"><input type="checkbox" name="{nm}m{oi}"> '
+                   f'{_fb_esc(o.get("t") or "")}</label>')
+    out.append("</fieldset>")
+    return "".join(out)
+
+
+def _fb_intruso(block, nm, idx, bidx):
+    it = block if isinstance(block, dict) else {}
+    out = [f"<p><b>Trova l'intruso:</b> {_fb_esc(it.get('instr') or '')}</p>"]
+    items = it.get("items") if isinstance(it.get("items"), list) else []
+    out.append("<fieldset><legend>Scegli l'elemento che non c'entra</legend>")
+    for ii, testo in enumerate(items):
+        out.append(f'<label class="iph-opt"><input type="radio" name="{nm}i" '
+                   f'value="{ii}"> {_fb_esc(testo)}</label>')
+    out.append("</fieldset>")
+    if it.get("fb"):
+        out.append(f"<details><summary>Spiegazione</summary><p>{_fb_esc(it['fb'])}</p></details>")
     return "".join(out)
 
 
@@ -704,6 +822,37 @@ def _val_classifica(block, slide_no):
     return errs
 
 
+def _val_multi(block, slide_no):
+    errs = []
+    if not isinstance(block, dict):
+        return [f"slide {slide_no}: scelta multipla malformata"]
+    opts = block.get("opts") or []
+    if len(opts) < 3:
+        errs.append(f"slide {slide_no}: scelta multipla con meno di 3 opzioni")
+    dup = _opzioni_ripetute(opts)
+    if dup:
+        errs.append(f"slide {slide_no}: opzioni ripetute nella scelta multipla: "
+                    + ", ".join(repr(t[:60]) for t in dup))
+    n_ok = sum(1 for o in opts if isinstance(o, dict) and _opt_corretta(o))
+    if n_ok < 2:
+        errs.append(f"slide {slide_no}: scelta multipla con meno di 2 risposte corrette")
+    if opts and n_ok == len(opts):
+        errs.append(f"slide {slide_no}: scelta multipla senza distrattori")
+    return errs
+
+
+def _val_intruso(block, slide_no):
+    if not isinstance(block, dict):
+        return [f"slide {slide_no}: trova l'intruso malformato"]
+    items = block.get("items") if isinstance(block.get("items"), list) else []
+    ok = block.get("ok")
+    if len(items) < 4:
+        return [f"slide {slide_no}: trova l'intruso con meno di 4 elementi"]
+    if not isinstance(ok, int) or not (0 <= ok < len(items)):
+        return [f"slide {slide_no}: trova l'intruso senza elemento corretto"]
+    return []
+
+
 def _val_workbook(block, slide_no):
     errs = []
     for w in (block if isinstance(block, list) else []):
@@ -805,6 +954,22 @@ SCHEMA_FRAGMENTS = {
        "spiegazione": "perché questa è la risposta, 1 frase",
        "aiuto": "suggerimento breve"}
     ],''',
+    "multi": '''"multi": {
+      "domanda": "domanda con PIÙ risposte corrette (es. quali di queste…?)",
+      "opzioni": [
+        {"testo": "risposta corretta 1", "corretta": true, "feedback": "perché è giusta"},
+        {"testo": "risposta corretta 2", "corretta": true, "feedback": "perché è giusta"},
+        {"testo": "distrattore", "corretta": false, "feedback": "perché è sbagliata"},
+        {"testo": "distrattore", "corretta": false, "feedback": "perché è sbagliata"}
+      ],
+      "ok": "feedback quando la selezione è giusta",
+      "ko": "feedback quando manca o avanza qualcosa"
+    }''',
+    "intruso": '''"intruso": {"istruzione": "Quale elemento non appartiene al gruppo?",
+      "elementi": ["elemento del gruppo 1", "elemento del gruppo 2",
+                   "elemento del gruppo 3", "elemento intruso"],
+      "intruso": "elemento intruso",
+      "spiegazione": "perché è l'intruso, 1 frase"},''',
     "quiz_esame": '''"quiz_esame": {
       "domanda": "domanda di SINTESI, mai identica a quella del quiz del modulo",
       "opzioni": [
@@ -821,7 +986,8 @@ SCHEMA_FRAGMENTS = {
 # Ordine in cui i campi compaiono nello schema completo e nel prompt
 SCHEMA_ORDER = ("quiz_narrazione", "quiz", "abbinamenti", "vero_falso",
                 "sequenza", "compila", "scenari", "errori",
-                "classificazione", "flashcards", "workbook", "quiz_esame")
+                "classificazione", "flashcards", "workbook", "multi",
+                "intruso", "quiz_esame")
 
 
 def schema_modulo(campi: Optional[list[str]] = None) -> str:
@@ -903,6 +1069,14 @@ _SPECS_LIST = [
                  _norm_workbook, _usable_workbook, _build_workbook,
                  _val_workbook, "workbook", fallback=_fb_workbook,
                  player_fields=("q", "r", "k", "sp", "ai")),
+    ActivitySpec("multi", "multi", "multi", "scelta multipla (più risposte)",
+                 "multi", _norm_multi, _usable_multi, _build_multi,
+                 _val_multi, "multi", fallback=_fb_multi,
+                 player_fields=("q", "opts", "t", "ok", "ko", "fb")),
+    ActivitySpec("intruso", "intruso", "intruso", "trova l'intruso", "intruso",
+                 _norm_intruso, _usable_intruso, _build_intruso,
+                 _val_intruso, "intruso", fallback=_fb_intruso,
+                 player_fields=("instr", "items", "ok", "fb")),
     ActivitySpec("esame", "quiz_esame", "quiz", "esame", "quiz_esame",
                  _norm_quiz, _usable_quiz, None, _val_quiz, "quiz",
                  fallback=_fb_quiz,
@@ -918,7 +1092,8 @@ EXTRA_SPECS = {s.key: s for s in _SPECS_LIST
                if s.key not in ("quiz", "match", "esame")}
 # Ordine storico di precedenza nel ripiego statico iPhone
 _FALLBACK_KEYS = ("quiz", "scenario", "vf", "seq", "compila", "workbook",
-                  "errore", "match", "flashcards", "classifica")
+                  "errore", "match", "flashcards", "classifica",
+                  "multi", "intruso")
 
 
 def render_fallback_block(block, nm, idx, bidx):
@@ -937,13 +1112,14 @@ def render_fallback_block(block, nm, idx, bidx):
 MODULE_ACTIVITY_FIELDS = (
     "quiz_narrazione", "quiz", "quiz_esame", "abbinamenti", "vero_falso",
     "sequenza", "compila", "scenari", "errori", "classificazione",
-    "flashcards", "workbook",
+    "flashcards", "workbook", "multi", "intruso",
 )
 
 # Tutti i campi con un normalizzatore, nell'ordine in cui _check_struct li tocca
 MODULE_SPEC_FIELDS = [
     SPECS[k] for k in ("quiz", "match", "vf", "seq", "compila", "workbook",
-                       "scenario", "errore", "classifica", "flashcards", "esame")
+                       "scenario", "errore", "classifica", "flashcards",
+                       "multi", "intruso", "esame")
 ]
 
 # Campo del modulo -> spec (normalizzazione, soglia, schema)
@@ -964,14 +1140,14 @@ def normalize_module(modulo: dict) -> dict:
 # --------------------------------------------------------------- rotazione / Bloom
 # Rotazione dei tipi extra (match non entra: vive solo nel riepilogo finale).
 EXTRA_ROTATION = ["vf", "compila", "seq", "classifica", "errore", "scenario",
-                  "flashcards", "workbook"]
-EXTRA_PRIORITY = ["classifica", "errore", "scenario", "seq",
-                  "workbook", "compila", "vf", "flashcards"]
+                  "flashcards", "workbook", "multi", "intruso"]
+EXTRA_PRIORITY = ["classifica", "errore", "scenario", "seq", "workbook",
+                  "multi", "intruso", "compila", "vf", "flashcards"]
 ROT_PER_BLOOM = {
-    "conoscenza":   ["vf", "compila", "flashcards", "workbook", "seq", "classifica", "errore", "scenario"],
-    "comprensione": ["vf", "flashcards", "workbook", "scenario", "seq", "compila", "classifica", "errore"],
-    "applicazione": ["scenario", "seq", "errore", "workbook", "compila", "vf", "classifica", "flashcards"],
-    "analisi":      ["errore", "classifica", "workbook", "seq", "scenario", "compila", "vf", "flashcards"],
+    "conoscenza":   ["vf", "compila", "flashcards", "intruso", "workbook", "seq", "classifica", "errore", "scenario", "multi"],
+    "comprensione": ["vf", "flashcards", "workbook", "intruso", "scenario", "seq", "compila", "multi", "classifica", "errore"],
+    "applicazione": ["scenario", "seq", "errore", "workbook", "multi", "intruso", "compila", "vf", "classifica", "flashcards"],
+    "analisi":      ["errore", "classifica", "workbook", "seq", "multi", "intruso", "scenario", "compila", "vf", "flashcards"],
     "auto":         EXTRA_ROTATION,
 }
 FOCUS_ROTATION = (
@@ -1240,6 +1416,14 @@ def regole_attivita(campi: Any, scarso: bool = False) -> str:
         regole.append(f"- Quaderno: {n} domande con RISPOSTA LIBERA e breve "
                       "(3-12 parole), con 2-3 'chiavi' obbligatorie mai pari "
                       "all'intera risposta; niente domande sì/no.")
+    if "multi" in campi:
+        regole.append("- Scelta multipla (più risposte): 1 domanda di analisi/confronto "
+                      "con 4-5 opzioni, ESATTAMENTE 2 o 3 corrette e almeno una "
+                      "sbagliata, con feedback per ogni opzione.")
+    if "intruso" in campi:
+        regole.append("- Trova l'intruso: 4-5 elementi brevi che condividono un "
+                      "criterio e UNO solo che non lo rispetta; 'intruso' deve "
+                      "copiare ESATTAMENTE uno degli elementi, con una spiegazione breve.")
     if scarso:
         regole.append("- MATERIALE SCARSO: se un'attività richiede contenuti "
                       "che nel documento non esistono, rendila più semplice "
@@ -1260,6 +1444,10 @@ def _testi_campo(modulo: dict, campo: str) -> list[str]:
         testi = [v.get("situazione")]
     elif campo == "workbook" and isinstance(v, list):
         testi = [x.get("domanda") for x in v if isinstance(x, dict)]
+    elif campo == "multi" and isinstance(v, dict):
+        testi = [v.get("domanda")]
+    elif campo == "intruso" and isinstance(v, dict):
+        testi = [v.get("intruso")]
     else:
         testi = []
     return [str(t).strip() for t in testi if t and str(t).strip()]
@@ -1336,7 +1524,8 @@ def problemi_moduli_attivita(moduli: Any, profilo: Optional[dict] = None,
 
     # Attività extra: un'affermazione, una frase, un termine o una situazione
     # ripetuta (o troppo simile) in due moduli è contenuto ripetuto.
-    for campo in ("vero_falso", "flashcards", "scenari", "compila", "workbook"):
+    for campo in ("vero_falso", "flashcards", "scenari", "compila", "workbook",
+                  "multi", "intruso"):
         visti_campo: list[tuple[int, str]] = []
         for i, m in enumerate(norm):
             testi = _testi_campo(m, campo)
@@ -1402,7 +1591,8 @@ def validate_slides_activities(slides: Any) -> tuple:
     # ordine dei controlli identico a quello storico (e ordinato per blocco)
     ordine = [SPECS["quiz"], SPECS["match"], SPECS["vf"], SPECS["seq"],
               SPECS["compila"], SPECS["scenario"], SPECS["errore"],
-              SPECS["flashcards"], SPECS["classifica"], SPECS["workbook"]]
+              SPECS["flashcards"], SPECS["classifica"], SPECS["workbook"],
+              SPECS["multi"], SPECS["intruso"]]
     for i, s in enumerate(slides):
         slide_no = i + 1
         for b in s.get("blocks", []):
