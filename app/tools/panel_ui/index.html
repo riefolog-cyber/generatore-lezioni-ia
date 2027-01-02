@@ -223,6 +223,16 @@
 
         <div class="techbox area-log logcard">
           <h3>Registro di generazione <span id="jobinfo" class="h2sub"></span> <span id="progTxt" class="prog"></span></h3>
+          <div class="genprogress" id="genProgress" hidden aria-live="polite" aria-label="Avanzamento generazione">
+            <div class="genprogress-head">
+              <span class="genprogress-phase" id="genProgressPhase">Generazione in corso…</span>
+              <span class="genprogress-pct" id="genProgressPct">0%</span>
+            </div>
+            <div class="genprogress-track">
+              <div class="genprogress-fill" id="genProgressFill"></div>
+            </div>
+            <div class="genprogress-extra" id="genProgressExtra"></div>
+          </div>
           <div class="btnrow mb8">
             <button class="mini ghost" id="btnLogBig" type="button" title="Ingrandisci il log">⤢ Ingrandisci</button>
             <button class="mini ghost" id="btnCopyLog" type="button" title="Copia il log negli appunti">Copia log</button>

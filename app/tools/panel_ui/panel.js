@@ -963,6 +963,11 @@ async function refreshProg(force) {
     if (!p) return;
     _progNext = p.job_running ? 0 : Date.now() + 8000;
     const t = $('#progTxt');
+    const gp = $('#genProgress');
+    const gphase = $('#genProgressPhase');
+    const gpct = $('#genProgressPct');
+    const gfill = $('#genProgressFill');
+    const gextra = $('#genProgressExtra');
     // nessun job in corso: la riga NON deve restare ferma sulla fase
     // intermediate letta 3 minuti fa ("strutturazione LLM — 15%") mentre la
     // lezione era gia' finita. Il polling del progresso parte infatti solo a
@@ -976,8 +981,19 @@ async function refreshProg(force) {
       } else {
         testo = '';
       }
+      if (gp) gp.hidden = true;
     } else {
-      testo = 'Fase: ' + (p.fase || '') + ' — ' + (p.pct || 0) + '% ' + (p.extra || '');
+      const pct = Math.max(0, Math.min(100, Number(p.pct) || 0));
+      const fase = p.fase || 'generazione';
+      const extra = p.extra || '';
+      testo = 'Fase: ' + fase + ' — ' + pct + '% ' + extra;
+      if (gp) {
+        gp.hidden = false;
+        if (gphase) gphase.textContent = fase.charAt(0).toUpperCase() + fase.slice(1);
+        if (gpct) gpct.textContent = pct + '%';
+        if (gfill) gfill.style.width = pct + '%';
+        if (gextra) gextra.textContent = extra;
+      }
     }
     // scrive nel DOM solo se il testo e' cambiato: meno layout/paint inutili
     if (t.textContent !== testo) t.textContent = testo;
