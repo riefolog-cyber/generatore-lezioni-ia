@@ -53,7 +53,7 @@ sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(BASE / "tools"))
 sys.path.insert(0, str(BASE / "src"))
 
-from common import load_config, write_text_atomic  # noqa: E402
+from common import load_config, rotate_log_file, rotate_logs, write_text_atomic  # noqa: E402
 from http_safety import (  # noqa: E402
     LOOPBACK_HOSTS, host_allowed, same_origin_post, safe_request_path)
 from sources import MAX_BUILD_LINKS, SUPPORTED_EXT, is_url, split_links  # noqa: E402
@@ -903,6 +903,7 @@ def redact_sensitive_text(s):
 def _maintenance_audit(action, detail):
     try:
         import json as _j, datetime as _dt
+        rotate_log_file(BASE / "logs" / "maintenance_audit.log")
         (BASE / "logs").mkdir(exist_ok=True)
         rec = {"ts": _dt.datetime.now().isoformat(timespec="seconds"), "action": action}
         if isinstance(detail, dict):
@@ -1055,6 +1056,66 @@ class PanelHandler(_RangeHandler):
         except Exception as e:  # noqa: BLE001
             return self._json({"ok": False, "error": f"{type(e).__name__}: {str(e)[:120]}", "models": []})
 
+    def _api_llm_cache(self, query):
+        try:
+            import new_lesson
+            return self._json({"ok": True, **new_lesson.llm_cache_stats()})
+        except Exception as e:  # noqa: BLE001
+            return self._json({"ok": False, "error": f"{type(e).__name__}: {str(e)[:120]}"})
+
+    def _api_backups(self, query):
+        try:
+            from tools import backup
+            return self._json({"ok": True, "backups": backup.list_backups(BASE)})
+        except Exception as e:  # noqa: BLE001
+            return self._json({"ok": False, "error": f"{type(e).__name__}: {str(e)[:120]}"})
+
+    def _api_prompt_preview(self, query):
+        """Stima prompt, token, chiamate e tempo senza chiamare l'LLM."""
+        from common import normalize_profilo
+        import new_lesson
+        q = query or {}
+
+        def _one(name):
+            v = q.get(name)
+            if isinstance(v, list):
+                v = v[0] if v else ""
+            return "" if v is None else str(v)
+
+        prof = {k: _one(k) for k in ("durata", "livello", "obiettivo")}
+        profilo = normalize_profilo({k: v for k, v in prof.items() if v})
+        topic = _one("topic").strip()[:2000]
+        text = _one("text").strip()
+        source = _one("source").strip()
+        try:
+            if topic:
+                if len(topic) < 10:
+                    return self._json({"ok": False, "error": "Descrizione troppo breve (min 10 caratteri)."}, 400)
+                titolo = topic.split("\n")[0].strip()[:70]
+                ext = {"title": titolo, "sections": [{"heading": titolo, "paras": [topic]}]}
+                stats = new_lesson.anteprima_prompt(ext, profilo=profilo, espandi_argomento=True)
+            elif text:
+                if len(text) < 50:
+                    return self._json({"ok": False, "error": "Testo troppo corto (min 50 caratteri)."}, 400)
+                from sources import extract_text_raw
+                ext = extract_text_raw(text, title=_one("title") or "Materiale incollato")
+                stats = new_lesson.anteprima_prompt(ext, profilo=profilo)
+            elif source:
+                if is_url(source):
+                    return self._json({"ok": False, "error": "Anteprima non disponibile per i link: il contenuto si scarica solo durante la generazione."})
+                name = Path(urllib.parse.unquote(source)).name
+                p = (BASE / name).resolve()
+                if p.parent != BASE or not p.is_file() or p.suffix.lower() not in SUPPORTED_EXT:
+                    return self._json({"ok": False, "error": f"Materiale non valido: {source}"}, 400)
+                from sources import extract_source
+                ext = extract_source(str(p))
+                stats = new_lesson.anteprima_prompt(ext, profilo=profilo)
+            else:
+                return self._json({"ok": False, "error": "Indica un testo, un argomento o un materiale da analizzare."}, 400)
+            return self._json({"ok": True, **stats})
+        except Exception as e:  # noqa: BLE001
+            return self._json({"ok": False, "error": f"Anteprima non disponibile: {type(e).__name__}: {str(e)[:120]}"})
+
     _LLM_PROBE_JOB = {"running": False, "result": None, "error": None, "started_at": None, "finished_at": None}
     _LLM_PROBE_LOCK = threading.Lock()
     _LLM_PROBE_LAST = 0.0
@@ -1083,6 +1144,32 @@ class PanelHandler(_RangeHandler):
                 f.write(line)
         except Exception:
             pass
+
+    def _post_llm_cache_clear(self):
+        self._drain_body()
+        try:
+            import new_lesson
+            res = new_lesson.llm_cache_clear()
+            self._audit_llm("cache_clear", f"removed={res.get('removed', 0)}")
+            return self._json({"ok": True, **res})
+        except Exception as e:  # noqa: BLE001
+            return self._json({"ok": False, "error": f"{type(e).__name__}: {str(e)[:120]}"})
+
+    def _post_restore_backup(self):
+        try:
+            data = self._read_json_body()
+        except Exception as e:  # noqa: BLE001
+            return self._json({"ok": False, "error": str(e)}, 400)
+        from tools import backup
+        try:
+            res = backup.restore_backup(BASE, data.get("backup"))
+        except ValueError as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+        except Exception as e:  # noqa: BLE001
+            return self._json({"ok": False, "error": f"Ripristino non riuscito: {type(e).__name__}: {str(e)[:120]}"}, 500)
+        _invalidate_lessons_cache()
+        _log(f"✔ backup ripristinato: {res['name']} (da {res['from']})")
+        self._json(res)
 
     _LLM_CLEAR_LAST = 0.0
     def _post_llm_history_clear(self):
@@ -2764,6 +2851,7 @@ def main():
     from common import (avvisi_avvio, migrate_generated_to_lezioni,
                         migrate_runtime_files, verifica_struttura)
     verifica_struttura()
+    rotate_logs(BASE)
     migrate_runtime_files()
     if os.environ.get("MINDSMITH_NO_AUTO_MIGRATE_LEZIONI") != "1":
         moved = migrate_generated_to_lezioni()

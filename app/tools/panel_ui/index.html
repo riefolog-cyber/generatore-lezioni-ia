@@ -106,7 +106,9 @@
             <option value="approfondita">Approfondita (circa 1 ora e mezza, 6-8 moduli)</option>
           </select></label>
         <span class="tempo" id="tempoStimato" aria-live="polite"></span>
+        <button class="mini ghost" id="btnPromptPreview" type="button" title="Calcola token, chiamate LLM e tempo stimato senza avviare la generazione">Anteprima prompt</button>
       </div>
+      <pre id="promptPreview" hidden aria-live="polite"></pre>
 
       <details class="adv">
         <summary>Opzioni avanzate: livello, obiettivo e formato</summary>
@@ -276,6 +278,10 @@
           <p class="upmsg" id="llmWarn" hidden></p>
           <div id="llmProbeOut" class="probeOut" hidden></div>
           <pre id="llmHistory" hidden></pre>
+          <p class="upmsg sm" id="llmCacheInfo" aria-live="polite">Cache LLM: …</p>
+          <div class="uprow">
+            <button class="mini ghost" id="btnLlmCacheClear" type="button" title="Svuota la cache locale delle generazioni LLM">Svuota cache LLM</button>
+          </div>
         </div>
 
         <div class="techbox area-maint">
@@ -287,8 +293,11 @@
             <button class="mini ghost" id="btnClearHist" type="button" title="Cancella la cronologia generazioni">🗑 Svuota cronologia</button>
             <button class="mini ghost" id="btnImportZip" type="button" title="Importa una lezione esportata in ZIP">⬆ Importa ZIP</button>
             <input type="file" id="importZipFile" accept=".zip,application/zip" aria-label="Scegli il file ZIP della lezione da importare" hidden>
+            <select id="backupSel" class="mini ghost" title="Backup automatici delle lezioni" aria-label="Backup automatici delle lezioni"></select>
+            <button class="mini ghost" id="btnBackupRestore" type="button" title="Ripristina il backup selezionato come nuova lezione">↩ Ripristina backup</button>
           </div>
           <div class="upmsg" id="importMsg" role="status" aria-live="polite" hidden></div>
+          <div class="upmsg" id="backupMsg" role="status" aria-live="polite" hidden></div>
           <div id="hist"><div class="hempty">Nessun job ancora.</div></div>
           <div id="maintMsg" class="sm mt8"></div>
         </div>

@@ -8,6 +8,7 @@ verso percorsi esterni tramite nomi inseriti dall'utente.
 import html
 import json
 
+from backup import snapshot_lesson
 from common import estrai_lesson_data, write_text_atomic
 import re
 import shutil
@@ -165,6 +166,7 @@ def rename_lesson(base, name, new_title):
     # la copia/rinomina resta nella stessa cartella (radice o lezioni/)
     dest = unique_destination(lesson.parent, new_name)
     if dest.name != old_name:
+        snapshot_lesson(base, lesson, "rename")
         lesson.rename(dest)
         _update_lesson_dir(dest, old_name, dest.name)
     # anche a parità di cartella il titolo del pannello va aggiornato
@@ -187,6 +189,7 @@ def archive_lesson(base, name):
     lesson = safe_lesson(base, name)
     archive = base / "archivio_lezioni"
     archive.mkdir(exist_ok=True)
+    snapshot_lesson(base, lesson, "archive")
     dest = unique_destination(archive, lesson.name)
     shutil.move(str(lesson), str(dest))
     return dest.name
@@ -211,6 +214,8 @@ def restore_lesson(base, name):
 
 
 def delete_lesson(base, name):
-    lesson = safe_lesson(Path(base), name)
+    base = Path(base)
+    lesson = safe_lesson(base, name)
+    snapshot_lesson(base, lesson, "delete")
     shutil.rmtree(lesson)
     return name

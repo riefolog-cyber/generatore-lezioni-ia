@@ -1835,12 +1835,16 @@ def llm_structure(ext, use_cache=True, profilo=None, primo_contenuto=None):
     Con use_cache (default), rigenerare lo stesso materiale non rifà la chiamata
     LLM (che può durare minuti): si usa --no-cache per forzare contenuti nuovi."""
     key = _llm_cache_key(ext, profilo) if use_cache else None
+    resume_struct = None
     if key:
-        hit = _llm_cache_get(key)
-        if hit is not None:
-            print("  cache LLM: struttura riusata (fonte, modello e profilo invariati; "
-                  "--no-cache per rigenerarla)", flush=True)
-            return hit, "cache"
+        entry = _llm_cache_get_raw(key)
+        if isinstance(entry, dict) and isinstance(entry.get("struct"), dict):
+            if not entry.get("parziale"):
+                print("  cache LLM: struttura riusata (fonte, modello e profilo invariati; "
+                      "--no-cache per rigenerarla)", flush=True)
+                return entry["struct"], "cache"
+            if LLM_MODO != "unica":
+                resume_struct = entry["struct"]
     testo = _flatten(ext)
     regole, nmin, nmax = _regole_adattive(len(testo), profilo)
     if (nmin, nmax) != profilo_moduli(profilo):
@@ -1864,6 +1868,28 @@ def llm_structure(ext, use_cache=True, profilo=None, primo_contenuto=None):
         raise LLMIndisponibile(
             "Nessun modello LLM raggiungibile al probe: " + ", ".join(candidati[:6]))
     _LLM_MORTE.clear()
+    if resume_struct is not None:
+        # La struttura era stata salvata prima di completare le attività: un
+        # timeout o un errore a metà non deve rifare da capo il lavoro. Le
+        # attività già riuscite sono nella cache per-modulo, mancano solo quelle
+        # dei moduli interrotti. Se la struttura non è più coerente col profilo
+        # richiesto si riparte normalmente.
+        try:
+            _check_struct(resume_struct)
+            valida = _accetta_moduli(len(resume_struct.get("moduli", [])), nmin, nmax)
+        except Exception:  # noqa: BLE001 - checkpoint non valido: si rigenera
+            valida = False
+        if valida:
+            print("  ripresa generazione interrotta: struttura dalla cache, "
+                  "completo le attività mancanti", flush=True)
+            struct = resume_struct
+            avvisi_att = _llm_attivita_moduli(struct, testo, regole, profilo, models)
+            _check_struct(struct)
+            if avvisi_att:
+                struct["_avvisi_attivita"] = avvisi_att
+            if key:
+                _llm_cache_put(key, struct)
+            return struct, "ripresa"
     if LLM_MODO == "unica":
         # una sola richiesta con tutte le attività: regge solo con modelli che
         # completano output lunghi (le rotte gratuite spesso li troncano)
@@ -1906,6 +1932,12 @@ def llm_structure(ext, use_cache=True, profilo=None, primo_contenuto=None):
     else:
         print(f"  struttura da {modello}: {nm} moduli", flush=True)
     if LLM_MODO != "unica":
+        # Salva subito lo scheletro: se la fase attività si interrompe (timeout,
+        # rete caduta), al tentativo successivo si riprende da qui invece di
+        # rifare la strutturazione da capo. `parziale` distingue questo
+        # checkpoint dalla struttura completa.
+        if key:
+            _llm_cache_put_raw(key, {"struct": struct, "parziale": True})
         # SECONDA FASE: attività di verifica, un modulo per chiamata (in parallelo)
         avvisi_att = _llm_attivita_moduli(struct, testo, regole, profilo, models)
         _check_struct(struct)
@@ -1914,6 +1946,68 @@ def llm_structure(ext, use_cache=True, profilo=None, primo_contenuto=None):
     if key:
         _llm_cache_put(key, struct)
     return struct, "llm"
+
+
+def anteprima_prompt(ext, profilo=None, espandi_argomento=False):
+    """Stima prompt, token, chiamate e tempo senza chiamare l'LLM.
+
+    Serve al pannello per mostrare al docente cosa sta per partire: quanto
+    materiale entra nel prompt, quanti token è grande (stima ~3.5 caratteri
+    per token), quante richieste LLM saranno fatte e quanto tempo ci vorrà.
+    Con `espandi_argomento` il testo di studio non esiste ancora: si stima
+    l'espansione (600-900 parole) e la chiamata in più.
+    """
+    from common import normalize_profilo
+    prof = normalize_profilo({"durata": CONFIG.get("profilo_durata"),
+                              "livello": CONFIG.get("profilo_livello"),
+                              "obiettivo": CONFIG.get("profilo_obiettivo"),
+                              **(profilo or {})})
+    testo = _flatten(ext)
+    materiale = len(testo)
+    if espandi_argomento:
+        testo = "x" * min(5400, FLATTEN_LIMIT)
+    regole, nmin, nmax = _regole_adattive(len(testo), prof)
+    istruzioni = profilo_istruzioni(prof)
+    n_mod = max(nmin, min(nmax, (nmin + nmax) // 2))
+    if LLM_MODO == "unica":
+        prompt = PROMPT_TMPL.format(
+            nmin=nmin, nmax=nmax, regole=regole, profilo_istruzioni=istruzioni,
+            schema=SCHEMA, testo=testo)
+        chiamate = 1
+        caratteri_prompt = len(prompt)
+        token_uscita = 800 + n_mod * 1600
+        tempo = 10 + caratteri_prompt / 260.0 + n_mod * 25.0
+    else:
+        prompt = PROMPT_SCHELETRO.format(
+            nmin=nmin, nmax=nmax, regole=regole, profilo_istruzioni=istruzioni,
+            obiettivo=prof.get("obiettivo", "auto"), schema=SCHEMA_SCHELETRO,
+            testo=testo)
+        per_mod = len(PROMPT_ATTIVITA) + 1600 + min(3000, len(testo) // max(1, n_mod))
+        caratteri_prompt = len(prompt) + n_mod * per_mod
+        chiamate = 1 + n_mod
+        token_uscita = 900 + n_mod * 1900
+        tempo_scheletro = 8 + len(prompt) / 260.0
+        tempo_moduli = n_mod * (12 + per_mod / 260.0) / max(1, LLM_PARALLEL)
+        tempo = 3 + tempo_scheletro + tempo_moduli * 1.15
+    if espandi_argomento:
+        chiamate += 1
+        token_uscita += 1300
+        tempo += 25 + 5400 / 260.0
+    key = _llm_cache_key(ext, prof)
+    return {
+        "modalita": LLM_MODO,
+        "moduli_min": nmin,
+        "moduli_max": nmax,
+        "moduli_stimati": n_mod,
+        "chiamate_stimate": chiamate,
+        "caratteri_materiale": materiale,
+        "caratteri_prompt": caratteri_prompt,
+        "token_ingresso_stimati": int(caratteri_prompt / 3.5),
+        "token_uscita_stimati": token_uscita,
+        "tempo_stimato_s": int(round(tempo)),
+        "modello": LLM_MODEL or "comboact",
+        "cache_struttura": bool(_llm_cache_get_raw(key)),
+    }
 
 
 def _norm_opts(raw, maxn=4):
@@ -2062,6 +2156,44 @@ def _llm_cache_prune():
                     pass
     except Exception:
         pass
+
+
+def llm_cache_stats():
+    """Uso corrente della cache LLM: voci, byte e limite."""
+    sizes = []
+    try:
+        with LLM_CACHE_LOCK:
+            if LLM_CACHE_DIR.is_dir():
+                with os.scandir(LLM_CACHE_DIR) as it:
+                    for e in it:
+                        try:
+                            if e.name.endswith(".json") and e.is_file():
+                                sizes.append(e.stat().st_size)
+                        except OSError:
+                            pass
+    except OSError:
+        pass
+    return {"entries": len(sizes), "bytes": sum(sizes), "max": LLM_CACHE_MAX}
+
+
+def llm_cache_clear():
+    """Svuota la cache LLM (solo i file .json della cartella cache)."""
+    removed = 0
+    freed = 0
+    try:
+        with LLM_CACHE_LOCK:
+            if LLM_CACHE_DIR.is_dir():
+                for p in LLM_CACHE_DIR.glob("*.json"):
+                    try:
+                        if p.is_file():
+                            freed += p.stat().st_size
+                            p.unlink()
+                            removed += 1
+                    except OSError:
+                        pass
+    except OSError:
+        pass
+    return {"removed": removed, "freed_bytes": freed}
 
 
 # ================================================================== 3. slide
@@ -2902,6 +3034,8 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
             struct, _via = llm_structure(ext, use_cache=not no_cache, profilo=profilo)
         if _via == "cache":
             print("  (struttura dalla cache LLM: stessa fonte e modello)", flush=True)
+        elif _via == "ripresa":
+            print("  (ripresa: struttura dalla cache, attività completate ora)", flush=True)
     except LLMIndisponibile:
         raise
     except Exception as e:  # noqa: BLE001
@@ -2939,6 +3073,11 @@ def _build_impl(source, force=False, bozza=False, no_cache=False,
             # rigenerazione esplicita su una lezione gia' buona: lo dice, cosi'
             # il docente non crede di aver generato una lezione nuova
             print(f"  → rigenero {out_dir.name} (sostituisco la lezione esistente)")
+        try:
+            from backup import snapshot_lesson
+            snapshot_lesson(BASE, out_dir, "rigenera")
+        except Exception:  # noqa: BLE001 - il backup non deve bloccare la build
+            pass
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True)
 

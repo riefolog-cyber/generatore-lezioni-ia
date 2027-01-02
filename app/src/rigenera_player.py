@@ -139,6 +139,11 @@ def rigenera(base=None, log=print, color=False):
         sw = d / "sw.js"
         prima = sw.read_text(encoding="utf-8").splitlines()[0] if sw.exists() else "(assente)"
         try:
+            try:
+                from backup import snapshot_lesson
+                snapshot_lesson(base, d, "player")
+            except Exception:  # noqa: BLE001 - il backup non deve bloccare
+                pass
             write_player(d, _titolo(d), tema=tema)
             # Il ripiego iPhone vive SOLO nel file unico: iniettarlo anche
             # nell'index servito in classe duplicherebbe testi e immagini in

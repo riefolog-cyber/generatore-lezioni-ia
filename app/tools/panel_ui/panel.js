@@ -356,6 +356,7 @@ async function _refreshNow() {
     const s = await api('state');
     window._stateLessons = s.lessons || [];
     window._stateSingles = s.singles || [];
+    window._stateMaterials = s.materials || [];
     serverRetryAt = 0;
     serverRetryStep = 0;
     // Se l'ultima risposta era un errore la pillola di stato mostra il
@@ -544,6 +545,8 @@ async function pollLog() {
       if (s.error) addLog(['✗ ' + s.error], true);
       refreshProg(true);   // stato finale della fase, non quello lasciato a meta'
       refresh();
+      refreshLlmCache();
+      loadBackups();
       return;
     }
     await new Promise(r => setTimeout(r, 1200));
@@ -635,6 +638,86 @@ window.addEventListener('storage', e => {
   if (e.key === PROF_KEY) _caricaProfilo();
 });
 
+// ------------------------------------------------- anteprima prompt e stime
+// Calcola lato server (nessuna chiamata LLM) quanto materiale entra nel prompt,
+// quanti token servono e quanto tempo ci vorra'. Serve a decidere prima di
+// lanciare una generazione che puo' durare minuti.
+function _previewParamsFromTab() {
+  const params = new URLSearchParams();
+  const prof = profilo();
+  params.set('durata', prof.durata);
+  params.set('livello', prof.livello);
+  params.set('obiettivo', prof.obiettivo);
+  const active = document.querySelector('.gentabs [role="tab"][aria-selected="true"]');
+  const tab = active ? active.id : 'tabFile';
+  if (tab === 'tabText') {
+    const t = ($('#txtBody')?.value || '').trim();
+    if (t.length < 50) return { error: 'Incolla almeno 50 caratteri di testo.' };
+    params.set('text', t);
+    params.set('title', ($('#txtTitle')?.value || '').trim() || 'Materiale incollato');
+  } else if (tab === 'tabTopic') {
+    const t = ($('#topicText')?.value || '').trim();
+    if (t.length < 10) return { error: 'Descrizione troppo breve: aggiungi argomento, livello o focus desiderato.' };
+    params.set('topic', t);
+  } else if (tab === 'tabLink') {
+    const urls = parseLinks($('#url')?.value || '');
+    if (!urls.length) return { error: 'Incolla almeno un indirizzo completo (https://…).' };
+    params.set('source', urls[0]);
+  } else {
+    const mats = window._stateMaterials || [];
+    if (!mats.length) return { error: 'Carica prima un file: l’anteprima lavora sui materiali caricati.' };
+    params.set('source', mats[0].name);
+  }
+  return { params };
+}
+async function anteprimaPrompt() {
+  const box = $('#promptPreview');
+  const btn = $('#btnPromptPreview');
+  const sel = _previewParamsFromTab();
+  if (sel.error) {
+    if (box) { box.hidden = false; box.textContent = sel.error; }
+    return;
+  }
+  _busy(btn, true);
+  if (box) { box.hidden = false; box.textContent = 'Calcolo della stima…'; }
+  try {
+    const d = await api('prompt_preview?' + sel.params.toString());
+    const min = Math.max(1, Math.round((d.tempo_stimato_s || 0) / 60));
+    const lines = [
+      'Anteprima (nessuna chiamata LLM): ' + (d.modalita || ''),
+      'Modello: ' + (d.modello || '-') + ' · moduli stimati: ' + (d.moduli_stimati || 0) + ' (' + (d.moduli_min || 0) + '-' + (d.moduli_max || 0) + ')',
+      'Materiale: ' + (d.caratteri_materiale || 0) + ' caratteri · prompt: ' + (d.caratteri_prompt || 0) + ' caratteri',
+      'Token stimati: ~' + (d.token_ingresso_stimati || 0) + ' ingresso + ~' + (d.token_uscita_stimati || 0) + ' uscita · ' + (d.chiamate_stimate || 0) + ' chiamate LLM',
+      'Tempo stimato: circa ' + (d.tempo_stimato_s || 0) + ' s (' + min + ' min)' + (d.cache_struttura ? ' · struttura già in cache (più veloce)' : ''),
+    ];
+    if (box) box.textContent = lines.join('\n');
+  } catch (e) {
+    if (box) box.textContent = 'Anteprima non disponibile: ' + e.message;
+  } finally { _busy(btn, false); }
+}
+const _btnPP = $('#btnPromptPreview');
+if (_btnPP) _btnPP.onclick = anteprimaPrompt;
+
+// Conferma esplicita quando la stima supera 4 minuti: l'anteprima e' gia'
+// calcolata dal server, qui si mostra il costo prima di partire davvero.
+async function confermaStimata(path, payload) {
+  try {
+    const prof = payload.profilo || profilo();
+    const params = new URLSearchParams({durata: prof.durata, livello: prof.livello, obiettivo: prof.obiettivo});
+    if (path === 'build_text') { params.set('text', payload.text || ''); params.set('title', payload.title || ''); }
+    else if (path === 'build_topic') { params.set('topic', payload.topic || ''); }
+    else if (path === 'build' && payload.source) { params.set('source', payload.source); }
+    else return true;
+    const d = await api('prompt_preview?' + params.toString());
+    if (!d || d.ok === false) return true;
+    if ((d.tempo_stimato_s || 0) < 240) return true;
+    const min = Math.round(d.tempo_stimato_s / 60);
+    return await dlgConferma(
+      'Stima prima di partire: circa ' + min + ' minuti, ~' + (d.token_ingresso_stimati || 0) +
+      ' token di prompt, ' + (d.chiamate_stimate || 0) + ' chiamate LLM (modello ' + (d.modello || '-') + ').\n\nGenerare adesso?', 'Genera');
+  } catch (e) { return true; }
+}
+
 // Anche le opzioni avanzate della generazione (forza, file unico,
 // Whisper) restano memorizzate: il docente le sceglie una volta e le ritrova
 // a ogni riapertura del pannello, come per il profilo.
@@ -673,9 +756,11 @@ async function gen(name) {
     upMsg('Per generare da audio devi spuntare «Trascrizione audio con Whisper».', false);
     return;
   }
-  startJob('build', { source: name, force: $('#forceAll').checked,
-                      single: $('#singleAll').checked,
-                      whisper: $('#whisperAudio').checked, profilo: profilo() });
+  const payload = { source: name, force: $('#forceAll').checked,
+                    single: $('#singleAll').checked,
+                    whisper: $('#whisperAudio').checked, profilo: profilo() };
+  if (!await confermaStimata('build', payload)) return;
+  startJob('build', payload);
 }
 
 // ------------------------------------------------- lezione da mostrare agli alunni
@@ -857,6 +942,7 @@ async function lessonAction(lesson, action) {
       loadLan();
     }
     await refresh();
+    loadBackups();
   } catch (e) { await dlgMsg(e.message); }
 }
 
@@ -921,6 +1007,7 @@ async function refreshPlayer() {
     const j = await teacherPost('refresh_player', {});
     m.textContent = j.messaggio || 'Player aggiornato.';
     refresh();
+    loadBackups();
   } catch (e) { m.textContent = 'Errore: ' + e.message; }
   finally { _busy(btn, false); }
 }
@@ -931,9 +1018,11 @@ function visibile() { return !document.hidden; }
 $('#btnText').onclick = async () => {
   const t = $('#txtBody').value.trim();
   if (t.length < 50) { await dlgMsg('Incolla almeno 50 caratteri di testo.'); return; }
-  startJob('build_text', { text: t, title: $('#txtTitle').value.trim() || 'Materiale incollato',
-    force: $('#forceAll').checked, 
-    single: $('#singleAll').checked, profilo: profilo() });
+  const payload = { text: t, title: $('#txtTitle').value.trim() || 'Materiale incollato',
+    force: $('#forceAll').checked,
+    single: $('#singleAll').checked, profilo: profilo() };
+  if (!await confermaStimata('build_text', payload)) return;
+  startJob('build_text', payload);
 };
 
 function _topicCount() {
@@ -986,9 +1075,11 @@ $('#btnTopic').onclick = async () => {
     return;
   }
   if (tm) tm.hidden = true;
-  const ok = await startJob('build_topic', { topic,
-    force: $('#forceAll').checked, 
-    single: $('#singleAll').checked, profilo: profilo() });
+  const payload = { topic,
+    force: $('#forceAll').checked,
+    single: $('#singleAll').checked, profilo: profilo() };
+  if (!await confermaStimata('build_topic', payload)) return;
+  const ok = await startJob('build_topic', payload);
   if (ok) $('#topicText').value = '';
 };
 
@@ -1891,6 +1982,7 @@ $('#btnUrl').onclick = async () => {
     if (!await dlgConferma(urls.length + ' link: verrà generata UNA lezione che ne unisce i contenuti.\nProcedere?', "Genera un'unica lezione")) return;
   }
   const payload = Object.assign(urls.length > 1 ? { sources: urls } : { source: urls[0] }, opts);
+  if (urls.length === 1 && !await confermaStimata('build', payload)) return;
   // svuota il campo solo se la richiesta e' partita: se viene rifiutata
   // (coda piena, PIN, link non valido) i link restano da riprovare
   const campo = $('#url');
@@ -2129,6 +2221,71 @@ if (_selLm) _selLm.onchange = () => {
   if (opt && /non in \/v1\/models/.test(opt.textContent || '')) { warn.hidden=false; warn.className='upmsg warn'; warn.textContent='⚠ Il modello selezionato non risulta in /v1/models.'; }
   else { warn.hidden=true; warn.textContent=''; }
 };
+async function refreshLlmCache() {
+  const el = $('#llmCacheInfo');
+  if (!el) return;
+  try {
+    const c = await api('llm_cache');
+    el.textContent = 'Cache LLM: ' + (c.entries || 0) + '/' + (c.max || 0) + ' voci · ' + fmtSize(c.bytes || 0);
+    el.className = 'upmsg sm';
+  } catch (e) {
+    el.textContent = 'Cache LLM: non disponibile (' + e.message + ')';
+    el.className = 'upmsg sm err';
+  }
+}
+const _btnLcc = $('#btnLlmCacheClear');
+if (_btnLcc) _btnLcc.onclick = async () => {
+  if (!await dlgConferma('Svuotare la cache LLM? Le prossime generazioni rifaranno le chiamate al modello.', 'Svuota cache')) return;
+  try {
+    const j = await teacherPost('llm_cache_clear', {});
+    if (j.ok === false) throw new Error(j.error || 'errore');
+    const info = $('#llmCacheInfo');
+    if (info) {
+      info.textContent = 'Cache LLM svuotata: ' + (j.removed || 0) + ' voci, ' + fmtSize(j.freed_bytes || 0) + ' liberati.';
+      info.className = 'upmsg sm ok';
+    }
+    refreshLlmStatus();
+  } catch (e) {
+    const info = $('#llmCacheInfo');
+    if (info) { info.textContent = 'Svuota cache non riuscita: ' + e.message; info.className = 'upmsg sm err'; }
+  }
+};
+
+async function loadBackups() {
+  const sel = $('#backupSel');
+  if (!sel) return;
+  try {
+    const j = await api('backups');
+    const bs = j.backups || [];
+    sel.innerHTML = bs.length ? bs.map(b => {
+      const d = b.created ? new Date(b.created * 1000).toLocaleString('it-IT') : '';
+      return '<option value="' + escAttr(b.file) + '">' + esc(b.lesson.replace(/_lesson$/, '')) + ' · ' + esc(d) + ' · ' + esc(b.reason || '') + ' · ' + fmtSize(b.size || 0) + '</option>';
+    }).join('') : '<option value="">Nessun backup</option>';
+    sel.disabled = !bs.length;
+  } catch (e) { /* ignora: il pannello resta usabile */ }
+}
+const _btnBR = $('#btnBackupRestore');
+if (_btnBR) _btnBR.onclick = async () => {
+  const sel = $('#backupSel');
+  const file = sel ? sel.value : '';
+  const msg = $('#backupMsg');
+  if (!file) {
+    if (msg) { msg.hidden = false; msg.className = 'upmsg sm err'; msg.textContent = 'Nessun backup da ripristinare.'; }
+    return;
+  }
+  if (!await dlgConferma('Ripristinare il backup selezionato come nuova lezione?', 'Ripristina')) return;
+  _busy(_btnBR, true);
+  try {
+    const j = await teacherPost('restore_backup', {backup: file});
+    if (j.ok === false) throw new Error(j.error || 'errore');
+    if (msg) { msg.hidden = false; msg.className = 'upmsg sm ok'; msg.textContent = '✔ Backup ripristinato: ' + j.name; }
+    await refresh();
+    loadBackups();
+  } catch (e) {
+    if (msg) { msg.hidden = false; msg.className = 'upmsg sm err'; msg.textContent = 'Ripristino non riuscito: ' + e.message; }
+  } finally { _busy(_btnBR, false); }
+};
+
 const _btnLc = $('#btnLlmClearHistory');
 if (_btnLc) _btnLc.onclick = async () => {
   try {
@@ -2226,6 +2383,8 @@ loadSettings();
 _refreshTrashBatches();
 refreshProg();
 refreshLlmStatus();
+refreshLlmCache();
+loadBackups();
 loadLlmModels();
 // il progresso si legge anche a job fermo: altrimenti la riga resta con la
 // fase intermedia dell'ultima generazione ("strutturazione LLM — 15%")
@@ -2235,5 +2394,5 @@ setInterval(() => { if (visibile()) refreshLlmStatus(); }, 15000);
 // tornando in primo piano l'elenco va ricaricato subito: con la scheda
 // nascosta i timer sono throttlati e la lista potrebbe essere vecchia
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { refresh(); refreshProg(true); refreshLlmStatus(); }
+  if (!document.hidden) { refresh(); refreshProg(true); refreshLlmStatus(); refreshLlmCache(); loadBackups(); }
 });

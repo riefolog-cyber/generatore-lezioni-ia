@@ -16,6 +16,7 @@ import shutil
 import urllib.parse
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 try:  # importato come tools.common (test, pannello)
@@ -371,6 +372,73 @@ def migrate_runtime_files(base=None):
                 pass
 
 
+LOG_ROTATE_NAMES = ("panel_errors.log", "maintenance_audit.log", "llm_audit.log",
+                    "panel_req_debug.log", ".9router.log")
+LOG_ROTATE_MAX_BYTES = 2 * 1024 * 1024
+LOG_ROTATE_BACKUP = 3
+LOG_ROTATE_MAX_AGE_DAYS = 30
+
+
+def rotate_log_file(path, max_bytes=LOG_ROTATE_MAX_BYTES, backup=LOG_ROTATE_BACKUP):
+    """Ruota un log quando supera `max_bytes` (file -> .1 -> .2 ...).
+
+    I file aperti da un altro processo (es. .9router.log su Windows) non si
+    possono rinominare: in quel caso si ignora e si riprova al prossimo
+    avvio, senza mai bloccare chi chiama.
+    """
+    path = Path(path)
+    try:
+        if not path.is_file() or path.stat().st_size <= max_bytes:
+            return False
+    except OSError:
+        return False
+    try:
+        for i in range(max(1, backup) - 1, 0, -1):
+            src = path.with_name(f"{path.name}.{i}")
+            dst = path.with_name(f"{path.name}.{i + 1}")
+            if src.exists():
+                try:
+                    os.replace(src, dst)
+                except OSError:
+                    pass
+        os.replace(path, path.with_name(f"{path.name}.1"))
+        return True
+    except OSError:
+        return False
+
+
+def rotate_logs(base=None, max_bytes=LOG_ROTATE_MAX_BYTES,
+                backup=LOG_ROTATE_BACKUP,
+                max_age_days=LOG_ROTATE_MAX_AGE_DAYS, names=None):
+    """Ruota i log di `logs/` e cancella le copie ruotate troppo vecchie.
+
+    generazione.log e' gestito da RotatingFileHandler (setup_logging): qui
+    si coprono gli altri log che prima crescevano senza limite.
+    """
+    root = Path(base) if base is not None else BASE
+    logs_dir = root / "logs"
+    ruotati = []
+    if not logs_dir.is_dir():
+        return ruotati
+    for name in (names if names is not None else LOG_ROTATE_NAMES):
+        if rotate_log_file(logs_dir / name, max_bytes=max_bytes, backup=backup):
+            ruotati.append(name)
+    if max_age_days and max_age_days > 0:
+        limite = time.time() - max_age_days * 86400
+        try:
+            copie = [p for p in logs_dir.iterdir()
+                     if ".log." in p.name and p.name.rsplit(".", 1)[-1].isdigit()]
+        except OSError:
+            copie = []
+        for p in copie:
+            try:
+                if p.is_file() and p.stat().st_mtime < limite:
+                    p.unlink()
+            except OSError:
+                pass
+    return ruotati
+
+
 def setup_logging(name="lezioni", max_bytes=2 * 1024 * 1024, backup=3, base=None):
     """Log su console + <base>/logs/generazione.log.
 
@@ -380,6 +448,7 @@ def setup_logging(name="lezioni", max_bytes=2 * 1024 * 1024, backup=3, base=None
     """
     root = Path(base) if base is not None else BASE
     migrate_runtime_files(root)
+    rotate_logs(root)
     logs_dir = root / "logs"
     logfile = logs_dir / "generazione.log"
     logger = logging.getLogger(name)

@@ -380,7 +380,7 @@ label.check,label.mini{flex-direction:row; align-items:center; gap:7px; color:va
 }
 .logcard.big #log{max-height:70vh}
 .logbottom{position:absolute; right:12px; bottom:12px; background:var(--card) !important; box-shadow:var(--shadow-sm)}
-.probeOut,#llmHistory,#diagnostica{
+.probeOut,#llmHistory,#diagnostica,#promptPreview{
   margin-top:10px; padding:12px 13px; background:var(--d0); border:1px solid var(--hair);
   border-radius:12px; font-family:var(--mono); font-size:12px; line-height:1.5;
   white-space:pre-wrap; overflow:auto; max-height:320px; color:var(--ink);
